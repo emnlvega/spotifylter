@@ -1393,14 +1393,28 @@ function syncPipState() {
   }
 
   const pipSongsProgress = doc.getElementById("pip-songs-progress");
-  if (pipSongsProgress && typeof sourceName === "function" && typeof cache !== "undefined" && typeof isHidden === "function") {
-    const src = sourceName();
+  if (pipSongsProgress && typeof cache !== "undefined" && typeof isHidden === "function") {
+    const src = (typeof getPlaybackSource === "function" && getPlaybackSource()) || (typeof sourceName === "function" ? sourceName() : "");
     const all = (cache[src] && cache[src].tracks) || [];
     let hidden = 0;
     for (const t of all) if (isHidden(src, t.uri)) hidden++;
     const total = all.length;
     const pct = total ? Math.round((hidden / total) * 100) : 0;
+    const isComplete = total > 0 && hidden >= total;
+    const wasComplete = pipSongsProgress.dataset.fullFiltered === "1";
+    pipSongsProgress.dataset.fullFiltered = isComplete ? "1" : "0";
     pipSongsProgress.textContent = hidden + "/" + total + " (" + pct + "%)";
+    pipSongsProgress.classList.toggle("is-complete", isComplete);
+    if (isComplete && !wasComplete && typeof pipSongsProgress.animate === "function") {
+      pipSongsProgress.animate(
+        [
+          { transform: "scale(1)", filter: "brightness(1)" },
+          { transform: "scale(1.08)", filter: "brightness(1.4)" },
+          { transform: "scale(1)", filter: "brightness(1)" }
+        ],
+        { duration: 500, easing: "ease-out" }
+      );
+    }
   }
 
   const mainArtWrap = document.querySelector("#player-view .np-art-wrap");

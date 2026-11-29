@@ -3177,7 +3177,7 @@ body.pip-body {
   height: 25px;
   min-width: 25px;
   padding: 0;
-  border-radius: 30%;
+  border-radius: 100%;
   background: var(--darkGrad);
   border: 2px solid color-mix(in srgb, var(--white) 10%, transparent);
   cursor: pointer;
@@ -3208,7 +3208,7 @@ body.pip-body {
 .np-rating-pill:has(.np-rating-dot.active.rating-2) .np-rating-dot:hover,
 .np-rating-pill:has(.np-rating-dot.active.rating-3) .np-rating-dot:hover {
   background: var(--darkGrad);
-  border-radius: 30%;
+  border-radius: 100%;
   border-color: var(--accent);
   border: 2px solid color-mix(in srgb, var(--accent) 100%, transparent);
   opacity: 1;

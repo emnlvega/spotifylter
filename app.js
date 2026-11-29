@@ -1,4 +1,4 @@
-const VERSION_NUMBER = "v1.29f"
+const VERSION_NUMBER = "v1.29g"
 let OFFLINE = localStorage.getItem("sp_offline") === "1";
 const CLIENT_ID = "ERROR";
 const ACCESS_TOKEN = "ERROR";
@@ -2043,6 +2043,7 @@ function setPlaybackSource(name) {
   playbackSourceName = name;
   localStorage.setItem("sp_playback_source", name);
   paintPlayingFromLabel();
+  paintSongsProgress(name)
   renderGrid("source");
 }
 
@@ -2241,13 +2242,47 @@ function displayTracks(name) {
 }
 
 function paintSongsProgress(name) {
-  const all = (cache[name] && cache[name].tracks) || [];
+  const activeName = (typeof getPlaybackSource === "function" && getPlaybackSource()) || name || sourceName();
+  const all = (cache[activeName] && cache[activeName].tracks) || [];
   let hidden = 0;
-  for (const t of all) if (isHidden(name, t.uri)) hidden++;
+  for (const t of all) if (isHidden(activeName, t.uri)) hidden++;
   const total = all.length;
   const pct = total ? Math.round((hidden / total) * 100) : 0;
+  const isComplete = total > 0 && hidden >= total;
   const node = document.getElementById("songs-progress");
-  if (node) node.textContent = hidden + " filtered · " + total + " total · " + pct + "%";
+  if (node) {
+    const wasComplete = node.dataset.fullFiltered === "1";
+    node.dataset.fullFiltered = isComplete ? "1" : "0";
+    node.textContent = hidden + "/" + total + " (" + pct + "%)";
+    node.classList.toggle("is-complete", isComplete);
+    if (isComplete && !wasComplete) {
+      node.animate(
+        [
+          { transform: "scale(1)", filter: "brightness(1)" },
+          { transform: "scale(1.08)", filter: "brightness(1.4)" },
+          { transform: "scale(1)", filter: "brightness(1)" }
+        ],
+        { duration: 500, easing: "ease-out" }
+      );
+    }
+  }
+  const tile = document.querySelector(`#source-grid .source-tile[data-name="${CSS.escape(activeName)}"], #target-grid button[data-name="${CSS.escape(activeName)}"]`);
+  if (tile) {
+    const wasTileComplete = tile.dataset.fullFiltered === "1";
+    tile.dataset.fullFiltered = isComplete ? "1" : "0";
+    tile.classList.toggle("playlist-filtered-100", isComplete);
+    if (isComplete && !wasTileComplete) {
+      tile.animate(
+        [
+          { transform: "scale(1)" },
+          { transform: "scale(0.96)" },
+          { transform: "scale(1.02)" },
+          { transform: "scale(1)" }
+        ],
+        { duration: 450, easing: "ease-out" }
+      );
+    }
+  }
 }
 
 function queueTracks(name) {
@@ -3677,7 +3712,8 @@ function startProgress(state) {
     const dur = duration || lastState.duration || 1;
     const clamped = Math.min(dur, Math.max(0, pos));
     el.progress.style.width = (clamped / dur * 100) + "%";
-    el.time.textContent = formatMs(clamped) + " / " + formatMs(dur);
+    const hoverText = el.progress && el.progress.parentElement && el.progress.parentElement._hoverTimeText;
+    el.time.textContent = hoverText || (formatMs(clamped) + " / " + formatMs(dur));
     paintPresetsFromPosition(clamped, dur);
 
     if (!lastState.paused && dur > 1000 && clamped >= dur - 300) {
@@ -4551,6 +4587,7 @@ function setHidden(name, uri, value) {
   if (!value && idx !== -1) list.splice(idx, 1);
   map[name] = list;
   localStorage.setItem(HIDDEN_KEY, JSON.stringify(map));
+  paintSongsProgress();
   const entry = PLAYLISTS[name];
   if (entry && entry.id) {
     getToken()
@@ -4741,14 +4778,8 @@ async function playAdjacent(dir, hide) {
 
   const original = currentTrack;
   const shouldHide = dir === 1 && hide !== false && !playAll && !isSpotifyLocalTrack(original.uri);
-
-  if (shouldHide) {
-    setHidden(name, original.uri, true);
-    lastAutoHidden = { playlistName: name, track: original };
-  }
-
-  const activeBefore = allTracks.filter(t => isPlayableTrack(name, t));
-  if (!activeBefore.length) {
+  const playableList = allTracks.filter(t => isPlayableTrack(name, t) || sameRecording(t, original));
+  if (!playableList.length) {
     currentTrack = original;
     updatePlayerBar(original);
     renderTracks();
@@ -4756,19 +4787,31 @@ async function playAdjacent(dir, hide) {
     return;
   }
 
-  let idx = activeBefore.findIndex(t => sameRecording(t, original));
+  let idx = playableList.findIndex(t => sameRecording(t, original));
   if (idx === -1) idx = 0;
 
   let candidate = null;
-  for (let step = 1; step <= activeBefore.length; step++) {
-    const nextIdx = (idx + dir * step + activeBefore.length * 2) % activeBefore.length;
-    const nextTrack = activeBefore[nextIdx];
-    if (nextTrack && isPlayableTrack(name, nextTrack)) {
+  for (let step = 1; step <= playableList.length; step++) {
+    const nextIdx = (idx + dir * step + playableList.length * 2) % playableList.length;
+    const nextTrack = playableList[nextIdx];
+    if (nextTrack && isPlayableTrack(name, nextTrack) && !sameRecording(nextTrack, original)) {
       candidate = nextTrack;
       break;
     }
   }
-  if (!candidate) candidate = activeBefore[0];
+  if (!candidate) candidate = playableList.find(t => isPlayableTrack(name, t));
+  if (!candidate) {
+    currentTrack = original;
+    updatePlayerBar(original);
+    renderTracks();
+    setFeedback("ERROR no playable track", true);
+    return;
+  }
+
+  if (shouldHide) {
+    setHidden(name, original.uri, true);
+    lastAutoHidden = { playlistName: name, track: original };
+  }
 
   const token = !OFFLINE ? await getToken() : "";
   try {
@@ -5726,6 +5769,18 @@ function buildPlayer() {
   }, 150);
   if (!progressWrap.dataset.pipBound) {
     progressWrap.dataset.pipBound = "1";
+    let hoverActive = false;
+    progressWrap._hoverTimeText = null;
+    const restoreTimeDisplay = () => {
+      hoverActive = false;
+      progressWrap._hoverTimeText = null;
+      const dur = Math.max(1, (currentTrack && currentTrack.durationMs) || (lastState && lastState.duration) || 1);
+      const pos = lastState
+        ? (lastState.paused ? lastState.position : lastState.position + (Date.now() - lastState.timestamp))
+        : 0;
+      const clamped = Math.min(dur, Math.max(0, pos));
+      el.time.textContent = formatMs(clamped) + " / " + formatMs(dur);
+    };
     progressWrap.addEventListener("pointermove", ev => {
       const ranges = getPresetRanges();
       const hitIdx = findSplitIdxAt(ev.clientX, ranges);
@@ -5733,12 +5788,30 @@ function buildPlayer() {
       for (let i = 0; i < splitsLayer.children.length; i++) {
         splitsLayer.children[i].classList.toggle("is-hover", i === hitIdx);
       }
+      const dur = Math.max(1, (currentTrack && currentTrack.durationMs) || (lastState && lastState.duration) || 1);
+      if (hitIdx >= 0 && ranges[hitIdx]) {
+        hoverActive = true;
+        const hoverMs = Math.min(dur, Math.max(0, ranges[hitIdx].seekMs));
+        const txt = formatMs(hoverMs) + " / " + formatMs(dur);
+        progressWrap._hoverTimeText = txt;
+        el.time.textContent = txt;
+      } else {
+        const rect = progressWrap.getBoundingClientRect();
+        if (rect.width > 0) {
+          hoverActive = true;
+          const fraction = Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width));
+          const txt = formatMs(Math.floor(fraction * dur)) + " / " + formatMs(dur);
+          progressWrap._hoverTimeText = txt;
+          el.time.textContent = txt;
+        }
+      }
     });
     progressWrap.addEventListener("pointerleave", () => {
       progressWrap.style.cursor = "";
       for (let i = 0; i < splitsLayer.children.length; i++) {
         splitsLayer.children[i].classList.remove("is-hover");
       }
+      if (hoverActive) restoreTimeDisplay();
     });
     progressWrap.addEventListener("click", async ev => {
       const ranges = getPresetRanges();
@@ -8246,7 +8319,8 @@ function tickOfflineSimulation() {
   if (el && el.time) {
     const curStr = typeof formatMs === "function" ? formatMs(pos) : "0:00";
     const totStr = typeof formatMs === "function" ? formatMs(dur) : "0:00";
-    el.time.textContent = curStr + " / " + totStr;
+    const hoverText = el && el.progress && el.progress.parentElement && el.progress.parentElement._hoverTimeText;
+    el.time.textContent = hoverText || (curStr + " / " + totStr);
   }
   if (typeof updateToggleButton === "function") {
     updateToggleButton(!lastState.paused);
@@ -8364,9 +8438,14 @@ async function startOfflineSession() {
   }
   const activeEntry = getRatingListEntry(defaultSource) || cache[defaultSource];
   if (!currentTrack && activeEntry && activeEntry.tracks && activeEntry.tracks.length) {
-    currentTrack = activeEntry.tracks[0];
-    updatePlayerBar(currentTrack);
-    applyAdaptiveColor(currentTrack);
+    const firstPlayable = activeEntry.tracks.find(t =>
+      !isSpotifyLocalTrack(t) && (playAll || !isHidden(defaultSource, t.uri))
+    );
+    if (firstPlayable) {
+      currentTrack = firstPlayable;
+      updatePlayerBar(currentTrack);
+      applyAdaptiveColor(currentTrack);
+    }
   }
   ensureOfflineSimState();
   startOfflineSimLoop();
