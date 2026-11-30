@@ -509,15 +509,40 @@ function safeSetLocalStorage(key, value) {
   }
 }
 
-function slimTracksForCache(tracks) {
-  if (!Array.isArray(tracks)) return [];
-  return tracks.map(t => {
-    if (!t || typeof t !== "object") return t;
-    return {
-      spotifylterId: t.spotifylterId,
-      uri: t.uri || t.trackUri || ""
-    };
-  });
+function slimTrackRef(track) {
+  if (!track || typeof track !== "object") return track;
+  const uri = track.uri || track.trackUri || (track.spotifyId ? "spotify:track:" + track.spotifyId : "");
+  const store = typeof readTracksMetadataStore === "function" ? readTracksMetadataStore() : null;
+  const idVal = Number(track.spotifylterId);
+  const id = Number.isFinite(idVal) && idVal > 0
+    ? idVal
+    : (store && uri ? Number(store.uriToId[uri] || 0) : 0);
+  return id > 0 ? { spotifylterId: id, uri } : { uri };
+}
+
+function resolveFullTrackRef(refOrUri) {
+  const isObj = refOrUri && typeof refOrUri === "object";
+  const uri = isObj
+    ? (refOrUri.uri || refOrUri.trackUri || (refOrUri.spotifyId ? "spotify:track:" + refOrUri.spotifyId : ""))
+    : String(refOrUri || "");
+  const idVal = isObj ? Number(refOrUri.spotifylterId) : NaN;
+  const store = typeof readTracksMetadataStore === "function" ? readTracksMetadataStore() : null;
+
+  if (store) {
+    const id = Number.isFinite(idVal) && idVal > 0
+      ? idVal
+      : (uri ? Number(store.uriToId[uri] || 0) : 0);
+    const rec = id > 0 ? store.byId[String(id)] : null;
+    if (rec && typeof toRuntimeTrackFromMeta === "function") {
+      return toRuntimeTrackFromMeta(rec);
+    }
+  }
+
+  if (isObj) {
+    const hasFull = Boolean(refOrUri.name || refOrUri.artists || refOrUri.durationMs || refOrUri.image);
+    if (hasFull) return refOrUri;
+  }
+  return uri ? { uri, name: "Track " + uri.replace(/^spotify:track:/, ""), artists: "Unknown", durationMs: 0, image: null, isrc: null } : null;
 }
 
 function migrateLocalCacheToV4() {

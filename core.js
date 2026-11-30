@@ -452,13 +452,32 @@ async function openManualPlaylist(token) {
     }
     create.disabled = true;
     create.textContent = "…";
+    const withTimeout = (promise, ms, label) => Promise.race([
+      promise,
+      new Promise((_, reject) => setTimeout(() => reject(new Error("ERROR timeout " + label)), ms))
+    ]);
     try {
       const baseName = nameInput.value.trim() || ("Manual " + new Date().toISOString().slice(0, 10));
+      const activeToken = token || (typeof getToken === "function" ? await withTimeout(getToken(), 8000, "getToken") : "");
       if (isLocal) {
         const name = "local: " + baseName;
         const playlistId = "local_" + Date.now();
-        const activeToken = token || (!OFFLINE ? await getToken() : "");
-        const tracks = await resolveTracksByIds(ids, activeToken);
+        const tracks = await withTimeout(resolveTracksByIds(ids, activeToken), 15000, "resolveTracksByIds");
+        const trackIds = [];
+        for (const t of tracks) {
+          if (!t) continue;
+          const sid = typeof ensureTrackSpotifylterId === "function"
+            ? await withTimeout(ensureTrackSpotifylterId(t, activeToken), 15000, "ensureTrackSpotifylterId")
+            : t.spotifylterId;
+          const numId = Number(sid || t.spotifylterId || 0);
+          if (numId > 0) {
+            t.spotifylterId = numId;
+            trackIds.push(numId);
+          }
+        }
+        if (activeToken && typeof pushTracksMetadataToWix === "function" && (!metaSyncJob || !metaSyncJob.running)) {
+          await withTimeout(pushTracksMetadataToWix(activeToken), 30000, "pushTracksMetadataToWix");
+        }
         const image = (tracks.find(t => t.image) || {}).image || null;
         PLAYLISTS[name] = { id: playlistId, label: name, image, local: true };
         if (!SOURCE_CANDIDATES.includes(name)) SOURCE_CANDIDATES.push(name);
@@ -469,11 +488,12 @@ async function openManualPlaylist(token) {
           loadedAt: Date.now(),
           total: tracks.length,
           tracks,
+          trackIds,
           local: true
         };
         writeCache();
         if (activeToken) {
-          const wixRes = await fetch(LOCAL_PLAYLISTS_URL, {
+          const wixRes = await withTimeout(fetch(SPOT_PLAYLISTS_URL, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -481,13 +501,15 @@ async function openManualPlaylist(token) {
               playlistId,
               label: name,
               image,
-              tracks
+              isLocal: true,
+              trackIds
             })
-          });
+          }), 15000, "SPOT_PLAYLISTS_URL");
           if (!wixRes.ok) throw new Error("ERROR wix save " + wixRes.status);
           const wixJson = await wixRes.json().catch(() => ({}));
           if (wixJson.error) throw new Error("ERROR wix save " + wixJson.error);
         }
+        clearPlaylistsCache();
         localStorage.setItem(SOURCE_KEY, name);
         renderSourceGrid();
         renderTracks();
@@ -514,6 +536,14 @@ async function openManualPlaylist(token) {
       PLAYLISTS[baseName] = { id: pl.id, label: baseName, image: null };
       SOURCE_CANDIDATES.push(baseName);
       await loadPlaylist(baseName, token);
+      const loadedTracks = (cache[baseName] && cache[baseName].tracks) || [];
+      for (const t of loadedTracks) {
+        if (!t) continue;
+        const sid = typeof ensureTrackSpotifylterId === "function"
+          ? await ensureTrackSpotifylterId(t, activeToken)
+          : t.spotifylterId;
+        if (sid) t.spotifylterId = sid;
+      }
       try { await syncPlaylistToWix(baseName, token); } catch (_) {}
       clearPlaylistsCache();
       localStorage.setItem(SOURCE_KEY, baseName);
