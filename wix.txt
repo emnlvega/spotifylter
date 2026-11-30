@@ -1,0 +1,729 @@
+import { ok, response } from 'wix-http-functions';
+import wixData from 'wix-data';
+
+const COLLECTION = 'SpotHidden';
+
+function corsHeaders() {
+    console.log('corsHeaders called');
+    return {
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Methods": "POST, GET, OPTIONS, DELETE",
+        "Access-Control-Allow-Headers": "Content-Type"
+    };
+}
+
+async function verify(token) {
+    console.log('verify: start');
+    if (!token) {
+        console.log('verify: ERROR no token');
+        throw new Error('ERROR no token');
+    }
+    console.log('verify: fetching spotify me');
+    const res = await fetch('https://api.spotify.com/v1/me', {
+        headers: { Authorization: 'Bearer ' + token }
+    });
+    if (!res.ok) {
+        console.log('verify: ERROR token status ' + res.status);
+        throw new Error('ERROR token ' + res.status);
+    }
+    const me = await res.json();
+    console.log('verify: ok userId=' + me.id);
+    return me.id;
+}
+
+async function allRows(userId) {
+    console.log('allRows: start userId=' + userId);
+    const out = [];
+    let page = await wixData.query(COLLECTION).eq('spotifyUser', userId).limit(1000).find();
+    out.push(...page.items);
+    console.log('allRows: first page items=' + page.items.length + ' total=' + out.length);
+    while (page.hasNext()) {
+        page = await page.next();
+        out.push(...page.items);
+        console.log('allRows: next page total=' + out.length);
+    }
+    console.log('allRows: done total=' + out.length);
+    return out;
+}
+
+export function options_hidden() {
+    console.log('options_hidden called');
+    return response({ status: 204, headers: corsHeaders() });
+}
+
+export async function get_hidden(request) {
+    console.log('get_hidden: start');
+    try {
+        const userId = await verify(request.query.accessToken);
+        console.log('get_hidden: verified userId=' + userId);
+        const rows = await allRows(userId);
+        const items = rows.filter(r => r.hidden).map(r => ({ playlistId: r.playlistId, trackUri: r.trackUri }));
+        console.log('get_hidden: returning items=' + items.length);
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ items })
+        });
+    } catch (error) {
+        console.log('get_hidden: ERROR ' + error.message);
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ error: error.message })
+        });
+    }
+}
+
+export async function post_hidden(request) {
+    console.log('post_hidden: start');
+    try {
+        const bodyText = await request.body.text();
+        const data = JSON.parse(bodyText);
+        console.log('post_hidden: body parsed playlistId=' + data.playlistId + ' trackUri=' + data.trackUri + ' hidden=' + data.hidden);
+        const userId = await verify(data.accessToken);
+        console.log('post_hidden: verified userId=' + userId);
+        const existing = await wixData.query(COLLECTION)
+            .eq('spotifyUser', userId)
+            .eq('playlistId', data.playlistId)
+            .eq('trackUri', data.trackUri)
+            .find();
+        console.log('post_hidden: existing rows=' + existing.items.length);
+        if (data.hidden) {
+            if (!existing.items.length) {
+                await wixData.insert(COLLECTION, {
+                    spotifyUser: userId,
+                    playlistId: data.playlistId,
+                    trackUri: data.trackUri,
+                    hidden: true
+                });
+                console.log('post_hidden: inserted');
+            } else {
+                console.log('post_hidden: already exists, skip insert');
+            }
+        } else {
+            for (const item of existing.items) {
+                await wixData.remove(COLLECTION, item._id);
+                console.log('post_hidden: removed _id=' + item._id);
+            }
+        }
+        console.log('post_hidden: done');
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ ok: true })
+        });
+    } catch (error) {
+        console.log('post_hidden: ERROR ' + error.message);
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ error: error.message })
+        });
+    }
+}
+
+const HIERARCHY_COLLECTION = 'SpotHierarchy';
+
+export function options_hierarchy() {
+    return response({ status: 204, headers: corsHeaders() });
+}
+
+export async function get_hierarchy(request) {
+    try {
+        const userId = await verify(request.query.accessToken);
+        const rows = await wixData.query(HIERARCHY_COLLECTION)
+            .eq('spotifyUser', userId)
+            .limit(1)
+            .find();
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ data: rows.items.length ? rows.items[0].data : null })
+        });
+    } catch (error) {
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ error: error.message })
+        });
+    }
+}
+
+export async function post_hierarchy(request) {
+    try {
+        const bodyText = await request.body.text();
+        const body = JSON.parse(bodyText);
+        const userId = await verify(body.accessToken);
+        const existing = await wixData.query(HIERARCHY_COLLECTION)
+            .eq('spotifyUser', userId)
+            .limit(1)
+            .find();
+        if (existing.items.length) {
+            await wixData.update(HIERARCHY_COLLECTION, { ...existing.items[0], data: body.data });
+        } else {
+            await wixData.insert(HIERARCHY_COLLECTION, { spotifyUser: userId, data: body.data });
+        }
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ ok: true })
+        });
+    } catch (error) {
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ error: error.message })
+        });
+    }
+}
+
+const OPS_COLLECTION = 'SpotOps';
+
+export function options_ops() {
+    return response({ status: 204, headers: corsHeaders() });
+}
+
+export async function get_ops(request) {
+    try {
+        const userId = await verify(request.query.accessToken);
+        const since = request.query.since ? new Date(request.query.since) : new Date(0);
+        const cutoff = isNaN(since.getTime()) ? new Date(0) : since;
+        const items = [];
+        let page = await wixData.query(OPS_COLLECTION)
+            .eq('spotifyUser', userId)
+            .gt('_createdDate', cutoff)
+            .ascending('_createdDate')
+            .limit(100)
+            .find({ suppressAuth: true });
+        items.push(...page.items);
+        while (page.hasNext() && items.length < 1000) {
+            page = await page.next();
+            items.push(...page.items);
+        }
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({
+                items: items.map(r => ({
+                    opId: r.opId,
+                    playlistId: r.playlistId,
+                    trackUri: r.trackUri,
+                    action: r.action,
+                    trackJson: r.trackJson || null,
+                    createdAt: r._createdDate ? new Date(r._createdDate).toISOString() : null
+                }))
+            })
+        });
+    } catch (error) {
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ error: error.message })
+        });
+    }
+}
+
+export async function post_ops(request) {
+    try {
+        const bodyText = await request.body.text();
+        const body = JSON.parse(bodyText);
+        const userId = await verify(body.accessToken);
+        const op = body.op || {};
+        if (!op.opId || !op.playlistId || !op.action) {
+            throw new Error('ERROR missing op fields');
+        }
+        const dup = await wixData.query(OPS_COLLECTION)
+            .eq('spotifyUser', userId)
+            .eq('opId', op.opId)
+            .limit(1)
+            .find({ suppressAuth: true });
+        if (!dup.items.length) {
+            await wixData.insert(OPS_COLLECTION, {
+                spotifyUser: userId,
+                opId: op.opId,
+                playlistId: op.playlistId,
+                trackUri: op.trackUri || '',
+                action: op.action,
+                trackJson: op.trackJson || '',
+                createdAt: op.createdAt ? new Date(op.createdAt) : new Date()
+            }, { suppressAuth: true });
+        }
+        const pruneCutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+        const old = await wixData.query(OPS_COLLECTION)
+            .eq('spotifyUser', userId)
+            .lt('createdAt', pruneCutoff)
+            .limit(200)
+            .find({ suppressAuth: true });
+        for (const r of old.items) {
+            await wixData.remove(OPS_COLLECTION, r._id, { suppressAuth: true });
+        }
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ ok: true })
+        });
+    } catch (error) {
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ error: error.message })
+        });
+    }
+}
+
+const HOLD_COLLECTION = 'SpotHold';
+
+export function options_hold() {
+    return response({ status: 204, headers: corsHeaders() });
+}
+
+export async function get_hold(request) {
+    try {
+        const userId = await verify(request.query.accessToken);
+        const rows = await wixData.query(HOLD_COLLECTION)
+            .eq('spotifyUser', userId)
+            .limit(1)
+            .find({ suppressAuth: true });
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ holdUntil: rows.items.length ? rows.items[0].holdUntil : 0 })
+        });
+    } catch (error) {
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ error: error.message })
+        });
+    }
+}
+
+export async function post_hold(request) {
+    try {
+        const bodyText = await request.body.text();
+        const body = JSON.parse(bodyText);
+        const userId = await verify(body.accessToken);
+        const existing = await wixData.query(HOLD_COLLECTION)
+            .eq('spotifyUser', userId)
+            .limit(1)
+            .find({ suppressAuth: true });
+        if (existing.items.length) {
+            await wixData.update(HOLD_COLLECTION, {
+                ...existing.items[0],
+                holdUntil: Number(body.holdUntil) || 0
+            }, { suppressAuth: true });
+        } else {
+            await wixData.insert(HOLD_COLLECTION, {
+                spotifyUser: userId,
+                holdUntil: Number(body.holdUntil) || 0
+            }, { suppressAuth: true });
+        }
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ ok: true })
+        });
+    } catch (error) {
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ error: error.message })
+        });
+    }
+}
+
+const PLAYLIST_DATA_COLLECTION = 'SpotPlaylistData';
+
+export function options_playlistdata() {
+    return response({ status: 204, headers: corsHeaders() });
+}
+
+export async function get_playlistdata(request) {
+    try {
+        const userId = await verify(request.query.accessToken);
+        const playlistId = request.query.playlistId;
+        if (!playlistId) throw new Error('ERROR no playlistId');
+        const rows = await wixData.query(PLAYLIST_DATA_COLLECTION)
+            .eq('spotifyUser', userId)
+            .eq('playlistId', playlistId)
+            .limit(1)
+            .find({ suppressAuth: true });
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ data: rows.items.length ? rows.items[0].data : null })
+        });
+    } catch (error) {
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ error: error.message })
+        });
+    }
+}
+
+export async function post_playlistdata(request) {
+    try {
+        const bodyText = await request.body.text();
+        const body = JSON.parse(bodyText);
+        const userId = await verify(body.accessToken);
+        const parsed = JSON.parse(body.data);
+        const loadedAt = Number(parsed && parsed.loadedAt) || Date.now();
+        const snapshotId = parsed && parsed.snapshot_id ? parsed.snapshot_id : '';
+        if (!parsed || !Array.isArray(parsed.tracks) || !parsed.tracks.length) {
+            throw new Error('ERROR invalid playlist data');
+        }
+        const existing = await wixData.query(PLAYLIST_DATA_COLLECTION)
+            .eq('spotifyUser', userId)
+            .eq('playlistId', body.playlistId)
+            .limit(1)
+            .find({ suppressAuth: true });
+        if (existing.items.length) {
+            await wixData.update(PLAYLIST_DATA_COLLECTION, {
+                ...existing.items[0],
+                data: body.data,
+                loadedAt: loadedAt,
+                snapshotId: snapshotId
+            }, { suppressAuth: true });
+        } else {
+            await wixData.insert(PLAYLIST_DATA_COLLECTION, {
+                spotifyUser: userId,
+                playlistId: body.playlistId,
+                data: body.data,
+                loadedAt: loadedAt,
+                snapshotId: snapshotId
+            }, { suppressAuth: true });
+        }
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ ok: true })
+        });
+    } catch (error) {
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ error: error.message })
+        });
+    }
+}
+
+export function options_clearops() {
+    return response({ status: 204, headers: corsHeaders() });
+}
+
+export async function post_clearops(request) {
+    try {
+        const bodyText = await request.body.text();
+        const body = JSON.parse(bodyText);
+        const userId = await verify(body.accessToken);
+        if (!body.playlistId) throw new Error('ERROR no playlistId');
+        const rows = await wixData.query(OPS_COLLECTION)
+            .eq('spotifyUser', userId)
+            .eq('playlistId', body.playlistId)
+            .limit(1000)
+            .find({ suppressAuth: true });
+        for (const r of rows.items) {
+            await wixData.remove(OPS_COLLECTION, r._id, { suppressAuth: true });
+        }
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ ok: true, cleared: rows.items.length })
+        });
+    } catch (error) {
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ error: error.message })
+        });
+    }
+}
+
+export async function get_playlistdata_index(request) {
+    try {
+        const userId = await verify(request.query.accessToken);
+        const items = [];
+        let page = await wixData.query(PLAYLIST_DATA_COLLECTION)
+            .eq('spotifyUser', userId)
+            .limit(1000)
+            .find({ suppressAuth: true });
+        items.push(...page.items);
+        while (page.hasNext()) {
+            page = await page.next();
+            items.push(...page.items);
+        }
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({
+                items: items.map(r => ({
+                    playlistId: r.playlistId,
+                    loadedAt: Number(r.loadedAt) || 0,
+                    snapshotId: r.snapshotId || ''
+                }))
+            })
+        });
+    } catch (error) {
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ error: error.message })
+        });
+    }
+}
+
+const PENDING_COLLECTION = 'SpotPending';
+
+export function options_pending() {
+    return response({ status: 204, headers: corsHeaders() });
+}
+
+export async function get_pending(request) {
+    try {
+        const userId = await verify(request.query.accessToken);
+        const items = [];
+        let page = await wixData.query(PENDING_COLLECTION)
+            .eq('spotifyUser', userId)
+            .ascending('createdAt')
+            .limit(100)
+            .find({ suppressAuth: true });
+        items.push(...page.items);
+        while (page.hasNext()) {
+            page = await page.next();
+            items.push(...page.items);
+        }
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({
+                items: items.map(r => ({
+                    opId: r.opId,
+                    playlistId: r.playlistId,
+                    trackUri: r.trackUri,
+                    action: r.action,
+                    trackJson: r.trackJson || null,
+                    createdAt: r.createdAt ? new Date(r.createdAt).toISOString() : null
+                }))
+            })
+        });
+    } catch (error) {
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ error: error.message })
+        });
+    }
+}
+
+export async function post_pending(request) {
+    try {
+        const bodyText = await request.body.text();
+        const body = JSON.parse(bodyText);
+        const userId = await verify(body.accessToken);
+        const op = body.op || {};
+        if (!op.opId || !op.playlistId || !op.action) {
+            throw new Error('ERROR missing op fields');
+        }
+        await wixData.insert(PENDING_COLLECTION, {
+            spotifyUser: userId,
+            opId: op.opId,
+            playlistId: op.playlistId,
+            trackUri: op.trackUri || '',
+            action: op.action,
+            trackJson: op.trackJson || '',
+            createdAt: new Date()
+        }, { suppressAuth: true });
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ ok: true })
+        });
+    } catch (error) {
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ error: error.message })
+        });
+    }
+}
+
+export async function post_pending_delete(request) {
+    try {
+        const bodyText = await request.body.text();
+        const body = JSON.parse(bodyText);
+        const userId = await verify(body.accessToken);
+        const rows = await wixData.query(PENDING_COLLECTION)
+            .eq('spotifyUser', userId)
+            .eq('opId', body.opId)
+            .limit(1)
+            .find({ suppressAuth: true });
+        for (const r of rows.items) {
+            await wixData.remove(PENDING_COLLECTION, r._id, { suppressAuth: true });
+        }
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ ok: true })
+        });
+    } catch (error) {
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ error: error.message })
+        });
+    }
+}
+
+const LOCAL_COLLECTION = 'SpotLocalPlaylists';
+
+export function options_localplaylists() {
+    return response({ status: 204, headers: corsHeaders() });
+}
+
+export async function get_localplaylists(request) {
+    try {
+        const userId = await verify(request.query.accessToken);
+        const rows = await wixData.query(LOCAL_COLLECTION)
+            .eq('spotifyUser', userId)
+            .limit(1000)
+            .find({ suppressAuth: true });
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({
+                items: rows.items.map(r => ({
+                    playlistId: r.playlistId,
+                    label: r.label,
+                    image: r.image || null,
+                    tracks: JSON.parse(r.tracksJson || '[]'),
+                    loadedAt: Number(r.loadedAt) || Date.now()
+                }))
+            })
+        });
+    } catch (error) {
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ error: error.message })
+        });
+    }
+}
+
+export async function post_localplaylists(request) {
+    try {
+        const bodyText = await request.body.text();
+        const body = JSON.parse(bodyText);
+        const userId = await verify(body.accessToken);
+        if (!body.playlistId || !body.label) {
+            throw new Error('ERROR missing local playlist fields');
+        }
+        const existing = await wixData.query(LOCAL_COLLECTION)
+            .eq('spotifyUser', userId)
+            .eq('playlistId', body.playlistId)
+            .limit(1)
+            .find({ suppressAuth: true });
+        
+        const record = {
+            spotifyUser: userId,
+            playlistId: body.playlistId,
+            label: body.label,
+            image: body.image || '',
+            tracksJson: JSON.stringify(body.tracks || []),
+            loadedAt: Date.now()
+        };
+
+        if (existing.items.length) {
+            await wixData.update(LOCAL_COLLECTION, {
+                ...existing.items[0],
+                ...record
+            }, { suppressAuth: true });
+        } else {
+            await wixData.insert(LOCAL_COLLECTION, record, { suppressAuth: true });
+        }
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ ok: true })
+        });
+    } catch (error) {
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ error: error.message })
+        });
+    }
+}
+
+export function options_localplaylists_delete() {
+    return response({ status: 204, headers: corsHeaders() });
+}
+
+export async function post_localplaylists_delete(request) {
+    try {
+        const bodyText = await request.body.text();
+        const body = JSON.parse(bodyText);
+        const userId = await verify(body.accessToken);
+        const rows = await wixData.query(LOCAL_COLLECTION)
+            .eq('spotifyUser', userId)
+            .eq('playlistId', body.playlistId)
+            .limit(1)
+            .find({ suppressAuth: true });
+        for (const r of rows.items) {
+            await wixData.remove(LOCAL_COLLECTION, r._id, { suppressAuth: true });
+        }
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ ok: true })
+        });
+    } catch (error) {
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ error: error.message })
+        });
+    }
+}
+
+
+const RATINGS_COLLECTION = 'SpotRatings';
+
+export function options_ratings() {
+    return response({ status: 204, headers: corsHeaders() });
+}
+
+export async function get_ratings(request) {
+    try {
+        const q = request.query || {};
+        const userId = await verify(q.accessToken);
+        const items = [];
+        let page = await wixData.query(RATINGS_COLLECTION)
+            .eq('spotifyUser', userId)
+            .limit(1000)
+            .find({ suppressAuth: true });
+        items.push(...page.items);
+        while (page.hasNext()) {
+            page = await page.next();
+            items.push(...page.items);
+        }
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({
+                items: items.map(r => ({
+                    trackUri: r.trackUri,
+                    rating: Number(r.rating) || 1
+                }))
+            })
+        });
+    } catch (error) {
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ error: error.message })
+        });
+    }
+}
+
+export async function post_ratings(request) {
+    try {
+        const bodyText = await request.body.text();
+        const body = JSON.parse(bodyText);
+        const userId = await verify(body.accessToken);
+        const rating = Math.min(3, Math.max(1, Number(body.rating) || 1));
+        if (!body.trackUri) throw new Error('ERROR no trackUri');
+        const existing = await wixData.query(RATINGS_COLLECTION)
+            .eq('spotifyUser', userId)
+            .eq('trackUri', body.trackUri)
+            .limit(1)
+            .find({ suppressAuth: true });
+        if (body.action === 'delete' || rating === 1) {
+            if (existing.items.length) {
+                await wixData.remove(RATINGS_COLLECTION, existing.items[0]._id, { suppressAuth: true });
+            }
+        } else if (existing.items.length) {
+            await wixData.update(RATINGS_COLLECTION, {
+                ...existing.items[0],
+                rating
+            }, { suppressAuth: true });
+        } else {
+            await wixData.insert(RATINGS_COLLECTION, {
+                spotifyUser: userId,
+                trackUri: body.trackUri,
+                rating
+            }, { suppressAuth: true });
+        }
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ ok: true })
+        });
+    } catch (error) {
+        return ok({
+            headers: { ...corsHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ error: error.message })
+        });
+    }
+}

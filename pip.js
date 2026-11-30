@@ -1056,7 +1056,7 @@ function bindTrackListCoverTriggers(doc) {
   }
 }
 
-function paintRatingPill() {
+function paintRatingPillPip() {
   const docs = [document];
   if (typeof pipWindow !== "undefined" && pipWindow && !pipWindow.closed && pipWindow.document) {
     docs.push(pipWindow.document);
@@ -1243,7 +1243,7 @@ function buildPipLayout(doc) {
       if (typeof RATING_ON_KEY !== "undefined") {
         localStorage.setItem(RATING_ON_KEY, ratingOn ? "1" : "0");
       }
-      if (typeof paintRatingPill === "function") paintRatingPill();
+      if (typeof paintRatingPill === "function") paintRatingPillPip();
       if (typeof applyRatingGridVisibility === "function") applyRatingGridVisibility();
     }
     syncPipState();
@@ -1345,7 +1345,7 @@ function buildPipLayout(doc) {
   doc.body.appendChild(root);
 
   bindTrackListCoverTriggers(doc);
-  if (typeof paintRatingPill === "function") paintRatingPill();
+  if (typeof paintRatingPill === "function") paintRatingPillPip();
 }
 
 function syncPipState() {
@@ -1455,7 +1455,7 @@ function syncPipState() {
     pipRatingBtn.classList.toggle("on", ratingOn);
   }
 
-  if (typeof paintRatingPill === "function") paintRatingPill();
+  if (typeof paintRatingPill === "function") paintRatingPillPip();
 
   const pipTrackListBtn = doc.getElementById("pip-track-list-btn");
   if (pipTrackListBtn) {
