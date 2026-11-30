@@ -1,4 +1,4 @@
-const VERSION_NUMBER = "v1.30"
+const VERSION_NUMBER = "v1.30a"
 let OFFLINE = localStorage.getItem("sp_offline") === "1";
 const CLIENT_ID = "ERROR";
 const ACCESS_TOKEN = "ERROR";
@@ -301,12 +301,12 @@ async function extractHueFromImageUrl(url) {
     img.crossOrigin = "Anonymous";
     img.onload = () => {
       const canvas = document.createElement("canvas");
-      canvas.width = 100;
-      canvas.height = 100;
+      canvas.width = 500;
+      canvas.height = 500;
       const ctx = canvas.getContext("2d");
-      ctx.drawImage(img, 0, 0, 100, 100);
+      ctx.drawImage(img, 0, 0, 500, 500);
       try {
-        const data = ctx.getImageData(0, 0, 100, 100).data;
+        const data = ctx.getImageData(0, 0, 500, 500).data;
         let colorBuckets = {};
         let bucketSatSum = {};
         let bucketWeightSum = {};
@@ -724,7 +724,15 @@ function enqueueNext(track) {
   setFeedback("added to queue: " + track.name, false);
 }
 
+let _trackContextDismiss = null;
+
 function closeTrackContextMenu() {
+  if (_trackContextDismiss) {
+    document.removeEventListener("click", _trackContextDismiss);
+    document.removeEventListener("contextmenu", _trackContextDismiss);
+    window.removeEventListener("scroll", _trackContextDismiss, true);
+    _trackContextDismiss = null;
+  }
   const existing = document.getElementById("track-context-menu");
   if (existing) existing.remove();
 }
@@ -767,18 +775,15 @@ function openTrackContextMenu(x, y, track) {
   menu.style.left = Math.max(8, left) + "px";
   menu.style.top = Math.max(8, top) + "px";
 
-  setTimeout(() => {
-    const dismiss = ev => {
-      if (menu.contains(ev.target)) return;
-      closeTrackContextMenu();
-      document.removeEventListener("click", dismiss);
-      document.removeEventListener("contextmenu", dismiss);
-      window.removeEventListener("scroll", dismiss, true);
-    };
-    document.addEventListener("click", dismiss);
-    document.addEventListener("contextmenu", dismiss);
-    window.addEventListener("scroll", dismiss, true);
-  }, 300);
+  const dismiss = ev => {
+    if (menu.contains(ev.target)) return;
+    if (ev.target && ev.target.closest("#track-list .track")) return;
+    closeTrackContextMenu();
+  };
+  _trackContextDismiss = dismiss;
+  document.addEventListener("click", dismiss);
+  document.addEventListener("contextmenu", dismiss);
+  window.addEventListener("scroll", dismiss, true);
 }
 
 async function playFromManualQueue(hide) {
@@ -2699,6 +2704,7 @@ function renderTracks() {
       }
     });
     el.list.appendChild(card);
+    
   }
   paintSongsProgress(name);
   refreshNpPanel();
@@ -4675,9 +4681,11 @@ function setHidden(name, uri, value) {
 
 function playableTracks(name) {
   const targetName = name || getPlaybackSource();
-  const all = typeof getTracksForSource === "function"
-    ? getTracksForSource(targetName)
-    : ((cache[targetName] && cache[targetName].tracks) || []);
+  const all = filterQueue
+    ? queueTracks(targetName)
+    : (typeof getTracksForSource === "function"
+      ? getTracksForSource(targetName)
+      : ((cache[targetName] && cache[targetName].tracks) || []));
   return all.filter(t => !isHidden(targetName, t.uri) && !isSpotifyLocalTrack(t));
 }
 
@@ -5055,6 +5063,13 @@ async function previewAdvance() {
   const tracks = queueTracks(name);
   if (!tracks.length && !manualQueue.length) return false;
   if (!currentTrack) return false;
+  if (!manualQueue.length && shuffleOn) {
+    changedPlayingNow();
+    previewRunning = false;
+    previewAbort = false;
+    await playNextShuffled(hideOnSkip);
+    return true;
+  }
   if (hideOnSkip && !playAll && !isSpotifyLocalTrack(currentTrack.uri)) {
     setHidden(name, currentTrack.uri, true);
     lastAutoHidden = { playlistName: name, track: currentTrack };
@@ -8850,6 +8865,10 @@ async function boot() {
     filterQueue = !filterQueue;
     localStorage.setItem("sp_filter_queue", filterQueue ? "1" : "0");
     paintQueue();
+    if (shuffleOn) {
+      resetShuffleQueue(getPlaybackSource(), currentTrack && currentTrack.uri);
+      refreshNpPanel();
+    }
   });
 
   const playAllBtn = document.createElement("button");

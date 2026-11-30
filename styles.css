@@ -22,10 +22,10 @@
   --scndry2: rgb(110, 120, 130);
   --scndry3: rgb(70, 78, 86);
   --scndry4: rgb(22, 26, 30);
-  --trtry1: rgb(180, 165, 195);
-  --trtry2: rgb(135, 120, 150);
-  --trtry3: rgb(90, 78, 102);
-  --trtry4: rgb(32, 26, 40);
+  --trtry1: rgb(155, 165, 175);
+  --trtry2: rgb(110, 120, 130);
+  --trtry3: rgb(70, 78, 86);
+  --trtry4: rgb(22, 26, 30);
   --tertiaryGrad: linear-gradient(135deg, var(--trtry1), var(--trtry2));
   --darkGrad: linear-gradient(135deg, var(--surface-2), var(--bg));
   --darkGrad2: linear-gradient(135deg, var(--bg), var(--surface-2));
