@@ -22,6 +22,11 @@
   --scndry2: rgb(110, 120, 130);
   --scndry3: rgb(70, 78, 86);
   --scndry4: rgb(22, 26, 30);
+  --trtry1: rgb(180, 165, 195);
+  --trtry2: rgb(135, 120, 150);
+  --trtry3: rgb(90, 78, 102);
+  --trtry4: rgb(32, 26, 40);
+  --tertiaryGrad: linear-gradient(135deg, var(--trtry1), var(--trtry2));
   --darkGrad: linear-gradient(135deg, var(--surface-2), var(--bg));
   --darkGrad2: linear-gradient(135deg, var(--bg), var(--surface-2));
   --primaryGrad: linear-gradient(135deg, var(--accent), var(--action));
@@ -34,6 +39,9 @@
     var(--surface);
   --backgroundGrad4: linear-gradient(90deg, var(--darkG), color-mix(in srgb, var(--surface) 50%, transparent), var(--scndry4)),
   var(--surface);
+  --backgroundGrad5: linear-gradient(90deg, var(--trtry4), color-mix(in srgb, var(--surface) 50%, transparent), var(--trtry4)),
+    var(--surface);
+
 }
 
 @keyframes ani-your_css_selector_here {
@@ -180,20 +188,19 @@ html {
     background-image: 
         radial-gradient(circle at var(--x-0) var(--y-0), var(--bg) var(--s-start-0), transparent var(--s-end-0)), 
         radial-gradient(circle at var(--x-1) var(--y-1), var(--bg) var(--s-start-1), transparent var(--s-end-1)), 
-        radial-gradient(circle at var(--x-2) var(--y-2), var(--darkG) var(--s-start-2), transparent var(--s-end-2)), 
-        radial-gradient(circle at var(--x-3) var(--y-3), var(--darkG) var(--s-start-3), transparent var(--s-end-3)), 
-        radial-gradient(circle at var(--x-4) var(--y-4), var(--scndry4) var(--s-start-4), transparent var(--s-end-4)), 
-        radial-gradient(circle at var(--x-5) var(--y-5), var(--darkG) var(--s-start-5), transparent var(--s-end-5)), 
-        radial-gradient(circle at var(--x-6) var(--y-6), var(--scndry4) var(--s-start-6), transparent var(--s-end-6)), 
-        radial-gradient(circle at var(--x-7) var(--y-7), var(--scndry3) var(--s-start-7), transparent var(--s-end-7)), 
-        radial-gradient(circle at var(--x-8) var(--y-8), var(--darkG) var(--s-start-8), transparent var(--s-end-8)), 
+        radial-gradient(circle at var(--x-2) var(--y-2), var(--action) var(--s-start-2), transparent var(--s-end-2)), 
+        radial-gradient(circle at var(--x-3) var(--y-3), var(--action) var(--s-start-3), transparent var(--s-end-3)), 
+        radial-gradient(circle at var(--x-4) var(--y-4), var(--scndry2) var(--s-start-4), transparent var(--s-end-4)), 
+        radial-gradient(circle at var(--x-5) var(--y-5), var(--action) var(--s-start-5), transparent var(--s-end-5)), 
+        radial-gradient(circle at var(--x-6) var(--y-6), var(--trtry2) var(--s-start-6), transparent var(--s-end-6)), 
+        radial-gradient(circle at var(--x-7) var(--y-7), var(--scndry2) var(--s-start-7), transparent var(--s-end-7)), 
+        radial-gradient(circle at var(--x-8) var(--y-8), var(--action) var(--s-start-8), transparent var(--s-end-8)), 
         radial-gradient(circle at var(--x-9) var(--y-9), var(--blackG) var(--s-start-9), transparent var(--s-end-9));
     animation: ani-your_css_selector_here 15s linear infinite alternate;
     background-blend-mode: normal;
     background-attachment: fixed;
     contain: none;
 }
-
 
 
 body::after {
@@ -354,13 +361,13 @@ select:focus, input:focus, textarea:focus {
   align-items: center;
   padding: 4px 8px;
   background: var(--darkGrad2);
-  border: 1px solid var(--scndry4);
+  border: 1px solid var(--trtry3);
   border-radius: var(--r-sm);
 }
 
 .zoom-group i {
   font-size: 11px;
-  color: var(--scndry1);
+  color: var(--trtry2);
   margin-right: 2px;
 }
 
@@ -449,7 +456,7 @@ select:focus, input:focus, textarea:focus {
 @property --c-0 {
     syntax: '<color>';
     inherits: false;
-    initial-value: rgb(29, 185, 84);
+    initial-value: rgb(255, 255, 255);
 }
 
 @property --x-0 {
@@ -491,7 +498,7 @@ select:focus, input:focus, textarea:focus {
     --aura-c0: var(--accent);
     --aura-c1: var(--scndry1);
     --aura-c2: var(--action);
-    --aura-c3: var(--scndry2);
+    --aura-c3: var(--trtry1);
 }
 
 #player-view .np-art-wrap::after {
@@ -585,8 +592,15 @@ select:focus, input:focus, textarea:focus {
   width: 72px;
 }
 
+
+
 #player-view .np-toggle:hover {
   color: var(--darkG);
+}
+
+.songs-tools .np-toggle {
+  height: 40px;
+  width: 40px;
 }
 
 .songs-tools .np-toggle:hover,
@@ -855,7 +869,7 @@ input[type="range"]::-moz-range-thumb {
   margin-top: -20px;
   margin-bottom: 10px;
 
-  background: var(--backgroundGrad3);
+  background: var(--backgroundGrad5);
   color: var(--white);
   font-size: 10px;
   font-weight: 700;
@@ -933,7 +947,7 @@ input[type="range"]::-moz-range-thumb {
 #player-view .np-progress {
   width: 100%;
   height: 6px;
-  background: var(--backgroundGrad2);
+  background: var(--backgroundGrad5);
   border-radius: 3px;
   overflow: hidden;
   cursor: pointer;
@@ -1042,7 +1056,7 @@ input[type="range"]::-moz-range-thumb {
   padding: 0;
   color: transparent;
   border: none;
-  border-right: 1px solid var(--scndry3);
+  border-right: 1px solid var(--trtry3);
   border-radius: 0;
   box-shadow: none;
   cursor: pointer;
@@ -1228,18 +1242,18 @@ input[type="range"]::-moz-range-thumb {
   gap: 6px;
   padding: 14px 8px;
   background: var(--darkGrad2);
-  border: 1px solid var(--scndry3);
+  border: 1px solid var(--trtry3);
   border-radius: var(--r-sm);
   font-size: 11px;
   text-align: center;
 }
 .tool-tile:hover {
   background: var(--surface-2);
-  border-color: var(--scndry1);
+  border-color: var(--trtry1);
 }
 .tool-tile i {
   font-size: 22px;
-  color: var(--scndry1);
+  color: var(--trtry1);
 }
 .tool-panel {
   margin: 12px 0;
@@ -1624,8 +1638,8 @@ body.auth-mode #auth-box {
   height: 28px;
   padding: 0;
   border-radius: 50%;
-  background: var(--scndry1);
-  border: 1px solid var(--scndry1);
+  background: var(--trtry1);
+  border: 1px solid var(--trtry1);
   color: var(--bg);
   font-size: 15px;
 }
@@ -2201,7 +2215,7 @@ body.auth-mode #auth-box {
   min-width: 40px;
   height: 30px;
   padding: 0;
-  background: var(--action);
+  background: var(--trtry1);
   color: transparent;
   box-shadow: none;
   font-size: 0;
@@ -2210,7 +2224,7 @@ body.auth-mode #auth-box {
   transition: opacity var(--fast);
 }
 #player-view .np-seeks button.np-preset-adj:hover {
-  background: var(--scndry1);
+  background: var(--trtry2);
 }
 
 #player-view .np-seeks button.np-preset-back {
@@ -2450,6 +2464,8 @@ body.auth-mode #auth-box {
   background: var(--text);
   color: var(--bg);
 }
+
+
 #player-view .np-shuffle {
   user-select: none;
   -webkit-user-select: none;
@@ -2838,7 +2854,7 @@ body.pip-body {
   margin: 0;
   overflow: visible;
   border-radius: 3px;
-  background: var(--backgroundGrad2);
+  background: var(--backgroundGrad5);
 }
 
 #player-view .np-progress.pip-progress #pip-progress-bar {
@@ -3005,13 +3021,13 @@ body.pip-body {
 
 .pip-preset-seg {
   height: 100%;
-  border-right: 1px solid var(--accent);
+  border-right: 2px solid var(--scndry1);
   pointer-events: none;
   z-index: 2;
 }
 
 .pip-preset-seg.is-hover {
-  border-right-width: 3px;
+  border-color: var(--action);
 }
 
 .pip-preset-seg:last-child {
@@ -3025,7 +3041,7 @@ body.pip-body {
   position: fixed;
   z-index: 5;
   padding: 0 6px;
-  background: var(--darkG);
+  background: var(--trtry4);
   border-radius: 3px;
   display: flex;
   align-items: center;
@@ -3093,7 +3109,6 @@ body.pip-body {
   bottom: 0;
   z-index: 0;
   pointer-events: none;
-  background: var(--blackG);
 }
 
 .fill-btn {
@@ -3124,15 +3139,14 @@ body.pip-body {
   border-color: var(--white);
 }
 
-/* Filter toggle */
 .stage-toggle-group {
   display: inline-flex;
   align-items: center;
   gap: 2px;
   padding: 2px;
   border-radius: var(--r-sm);
-  border: 1px solid var(--line);
-  background: var(--backgroundGrad2);
+  border: 1px solid var(--trtry4);
+  background: var(--backgroundGrad5);
   flex-shrink: 0;
   min-height: 35px;
 }
@@ -3179,13 +3193,19 @@ body.pip-body {
   padding: 0;
   border-radius: 100%;
   background: var(--darkGrad);
-  border: 2px solid color-mix(in srgb, var(--white) 10%, transparent);
+  border: 2px solid color-mix(in srgb, var(--trtry1) 35%, transparent);
   cursor: pointer;
 }
 
+.np-rating-dot.active.rating-1 {
+  background: var(--tertiaryGrad);
+  border-color: var(--trtry1);
+  opacity: 1;
+}
+
 .np-rating-dot.active.rating-2 {
-  background: var(--primaryGrad);
-  border-color: var(--accent);
+  background: var(--secondaryGrad);
+  border-color: var(--scndry1);
   opacity: 1;
 }
 
@@ -3197,18 +3217,36 @@ body.pip-body {
 
 .np-rating-pill:not(:has(.active)) .np-rating-dot[data-rating="1"]:hover,
 .np-rating-pill:not(:has(.active)) .np-rating-dot[data-rating="2"]:hover ~ .np-rating-dot[data-rating="1"],
-.np-rating-pill:not(:has(.active)) .np-rating-dot[data-rating="2"]:hover,
-.np-rating-pill:not(:has(.active)) .np-rating-dot[data-rating="3"]:hover ~ .np-rating-dot,
-.np-rating-pill:not(:has(.active)) .np-rating-dot[data-rating="3"]:hover,
 .np-rating-pill:has(.np-rating-dot.active.rating-1) .np-rating-dot[data-rating="1"]:hover,
 .np-rating-pill:has(.np-rating-dot.active.rating-1) .np-rating-dot[data-rating="2"]:hover ~ .np-rating-dot[data-rating="1"],
-.np-rating-pill:has(.np-rating-dot.active.rating-1) .np-rating-dot[data-rating="2"]:hover,
-.np-rating-pill:has(.np-rating-dot.active.rating-1) .np-rating-dot[data-rating="3"]:hover ~ .np-rating-dot,
-.np-rating-pill:has(.np-rating-dot.active.rating-1) .np-rating-dot[data-rating="3"]:hover,
-.np-rating-pill:has(.np-rating-dot.active.rating-2) .np-rating-dot:hover,
-.np-rating-pill:has(.np-rating-dot.active.rating-3) .np-rating-dot:hover {
-  background: var(--darkGrad);
+.np-rating-pill:has(.np-rating-dot.active.rating-2) .np-rating-dot[data-rating="1"]:hover,
+.np-rating-pill:has(.np-rating-dot.active.rating-3) .np-rating-dot[data-rating="1"]:hover {
   border-radius: 100%;
+  background: var(--darkGrad);
+  border-color: var(--trtry1);
+  border: 2px solid color-mix(in srgb, var(--trtry1) 100%, transparent);
+  opacity: 1;
+}
+
+.np-rating-pill:not(:has(.active)) .np-rating-dot[data-rating="2"]:hover,
+.np-rating-pill:not(:has(.active)) .np-rating-dot[data-rating="3"]:hover ~ .np-rating-dot[data-rating="2"],
+.np-rating-pill:has(.np-rating-dot.active.rating-1) .np-rating-dot[data-rating="2"]:hover,
+.np-rating-pill:has(.np-rating-dot.active.rating-1) .np-rating-dot[data-rating="3"]:hover ~ .np-rating-dot[data-rating="2"],
+.np-rating-pill:has(.np-rating-dot.active.rating-2) .np-rating-dot[data-rating="2"]:hover,
+.np-rating-pill:has(.np-rating-dot.active.rating-3) .np-rating-dot[data-rating="2"]:hover {
+  border-radius: 100%;
+  background: var(--darkGrad);
+  border-color: var(--scndry1);
+  border: 2px solid color-mix(in srgb, var(--scndry1) 100%, transparent);
+  opacity: 1;
+}
+
+.np-rating-pill:not(:has(.active)) .np-rating-dot[data-rating="3"]:hover,
+.np-rating-pill:has(.np-rating-dot.active.rating-1) .np-rating-dot[data-rating="3"]:hover,
+.np-rating-pill:has(.np-rating-dot.active.rating-2) .np-rating-dot[data-rating="3"]:hover,
+.np-rating-pill:has(.np-rating-dot.active.rating-3) .np-rating-dot[data-rating="3"]:hover {
+  border-radius: 100%;
+  background: var(--darkGrad);
   border-color: var(--accent);
   border: 2px solid color-mix(in srgb, var(--accent) 100%, transparent);
   opacity: 1;
@@ -3263,11 +3301,6 @@ body.pip-body {
 }
 
 
-#player-view .np-controls.pip-controls button.pip-ctrl-btn.pip-prev-btn,
-#player-view .np-controls.pip-controls button.pip-ctrl-btn.pip-next-btn,
-#player-view .np-controls.pip-controls button.pip-ctrl-btn#pip-toggle-btn {
-  flex: 1.35 1 0;
-}
 
 .pip-art-wrap .np-rating-pill {
   position: absolute;
@@ -3303,4 +3336,77 @@ body.pip-body {
 #auth-import-btn,
 #auth-import-btn:hover {
   padding: 8px 16px;
+}
+
+
+.outline-btn-trtry {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--darkGrad2);
+  padding: 8px 16px;
+  color: var(--trtry1);
+  border: 1px solid var(--trtry3);
+  border-radius: var(--r-sm);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  cursor: pointer;
+}
+.outline-btn-trtry:hover {
+  color: var(--trtry1);
+  background: var(--trtry4);
+  border-color: var(--trtry1);
+}
+.outline-btn-trtry.on {
+  background: var(--tertiaryGrad);
+  color: var(--white);
+}
+.outline-btn-trtry.active {
+  color: var(--trtry3);
+  background: var(--tertiaryGrad);
+}
+
+
+#player-view .playerBtn3 {
+  background: var(--trtry4);
+  color: var(--trtry3);
+  border:1px solid var(--trtry1);
+  box-shadow: none;
+  min-width: 72px;
+  padding: 14px 12px;
+  border-radius: var(--r-sm);
+  position: relative;
+  font-size: 14px;
+  font-weight: 800;
+  transition: background var(--fast), color var(--fast);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+
+#player-view .playerBtn3:hover {
+  background: var(--trtry2);
+}
+
+#player-view .playerBtn3.active {
+  background: var(--tertiaryGrad);
+  color: var(--white);
+}
+
+
+
+
+#player-view .np-shuffle.pip-ctrl-btn.pip-trtry-btn {
+  background: var(--trtry4);
+  color: var(--trtry1);
+  border-color: var(--trtry1);
+}
+
+#player-view .np-shuffle.pip-ctrl-btn.pip-trtry-btn:hover,
+#player-view .np-shuffle.pip-ctrl-btn.pip-trtry-btn.active {
+  background: var(--tertiaryGrad);
+  border-color: var(--trtry1);
+  color: var(--bg);
 }

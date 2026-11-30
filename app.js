@@ -1,4 +1,4 @@
-const VERSION_NUMBER = "v1.29g"
+const VERSION_NUMBER = "v1.30"
 let OFFLINE = localStorage.getItem("sp_offline") === "1";
 const CLIENT_ID = "ERROR";
 const ACCESS_TOKEN = "ERROR";
@@ -89,7 +89,7 @@ let sourcesCollapsed = true;
 //let toolsCollapsed = localStorage.getItem("sp_tools_collapsed") !== "0";
 let toolsCollapsed = 1;
 let playAll = localStorage.getItem("sp_play_all") === "1";
-let reverseOrder = localStorage.getItem("sp_reverse") === "1";
+let reverseOrder = localStorage.getItem("sp_reverse") !== "0";
 let songFilter = "";
 let songSort = "default";
 let songHiddenFilter = "unhidden";
@@ -204,11 +204,40 @@ function refreshArtAuraColors() {
   const accent = styles.getPropertyValue("--accent").trim() || "rgb(29, 185, 84)";
   const action = styles.getPropertyValue("--action").trim() || "rgb(26, 145, 67)";
   const scndry1 = styles.getPropertyValue("--scndry1").trim() || "rgb(155, 165, 175)";
-  const scndry2 = styles.getPropertyValue("--scndry2").trim() || "rgb(110, 120, 130)";
+  const trtry1 = styles.getPropertyValue("--trtry1").trim() || "rgb(180, 165, 195)";
   wrap.style.setProperty("--aura-c0", accent);
   wrap.style.setProperty("--aura-c1", scndry1);
   wrap.style.setProperty("--aura-c2", action);
-  wrap.style.setProperty("--aura-c3", scndry2);
+  wrap.style.setProperty("--aura-c3", trtry1);
+}
+
+function applyTertiaryHue(h, s = 0.73) {
+  const root = document.documentElement;
+  const sat = Math.max(0, s);
+
+  if (sat === 0) {
+    root.style.setProperty("--trtry1", hslToRgb(0, 0, 0.70));
+    root.style.setProperty("--trtry2", hslToRgb(0, 0, 0.50));
+    root.style.setProperty("--trtry3", hslToRgb(0, 0, 0.30));
+    root.style.setProperty("--trtry4", hslToRgb(0, 0, 0.14));
+    refreshArtAuraColors();
+    return;
+  }
+
+  root.style.setProperty("--trtry1", hslToRgb(h, sat, 0.54));
+  root.style.setProperty("--trtry2", hslToRgb(h, sat * 0.90, 0.40));
+  root.style.setProperty("--trtry3", hslToRgb(h, sat * 0.80, 0.26));
+  root.style.setProperty("--trtry4", hslToRgb(h, sat * 0.70, 0.14));
+  refreshArtAuraColors();
+}
+
+function restoreDefaultTertiary() {
+  const root = document.documentElement;
+  root.style.setProperty("--trtry1", "rgb(180, 165, 195)");
+  root.style.setProperty("--trtry2", "rgb(135, 120, 150)");
+  root.style.setProperty("--trtry3", "rgb(90, 78, 102)");
+  root.style.setProperty("--trtry4", "rgb(32, 26, 40)");
+  refreshArtAuraColors();
 }
 
 function applySecondaryHue(h, s = 0.73) {
@@ -236,6 +265,7 @@ function applyAdaptiveColor(track) {
     extractHueFromImageUrl(track.image).then(res => {
       applyHue(res.h, res.s);
       applySecondaryHue(res.secondaryH, res.secondaryS);
+      applyTertiaryHue(res.tertiaryH, res.tertiaryS);
     });
   }
 }
@@ -266,7 +296,7 @@ function applyHue(h, s = 0.73) {
 
 async function extractHueFromImageUrl(url) {
   return new Promise(resolve => {
-    if (!url) { resolve({ h: 141, s: 0.73, secondaryH: 202, secondaryS: 0.73 }); return; }
+    if (!url) { resolve({ h: 141, s: 0.73, secondaryH: 202, secondaryS: 0.73, tertiaryH: 270, tertiaryS: 0.73 }); return; }
     const img = new Image();
     img.crossOrigin = "Anonymous";
     img.onload = () => {
@@ -326,22 +356,59 @@ async function extractHueFromImageUrl(url) {
             secondaryHue = candidateHue;
           }
         }
+        let tertiaryHue = null;
+        let tertiaryMaxWeight = -1;
+        const pickTertiary = minGap => {
+          for (const [hueStr, weight] of Object.entries(colorBuckets)) {
+            const candidateHue = Number(hueStr);
+            const bucketS = bucketWeightSum[candidateHue] ? bucketSatSum[candidateHue] / bucketWeightSum[candidateHue] : 0;
+            if (
+              bucketS >= 0.18 &&
+              circularHueDistance(candidateHue, bestHue) >= minGap &&
+              circularHueDistance(candidateHue, secondaryHue) >= minGap &&
+              weight > tertiaryMaxWeight
+            ) {
+              tertiaryMaxWeight = weight;
+              tertiaryHue = candidateHue;
+            }
+          }
+        };
+        pickTertiary(65);
+        if (tertiaryHue === null) pickTertiary(40);
+        if (tertiaryHue === null) {
+          for (const [hueStr, weight] of Object.entries(colorBuckets)) {
+            const candidateHue = Number(hueStr);
+            const bucketS = bucketWeightSum[candidateHue] ? bucketSatSum[candidateHue] / bucketWeightSum[candidateHue] : 0;
+            if (bucketS >= 0.15 && weight > tertiaryMaxWeight) {
+              tertiaryMaxWeight = weight;
+              tertiaryHue = candidateHue;
+            }
+          }
+        }
+        if (tertiaryHue === null) tertiaryHue = secondaryHue;
+
         const avgS = totalWeight > 0 ? totalWeightedS / totalWeight : 0;
         const rawSecS = secondaryMaxWeight > 0 && bucketWeightSum[secondaryHue]
           ? bucketSatSum[secondaryHue] / bucketWeightSum[secondaryHue]
           : 0;
         const secS = rawSecS < 0.12 ? 0 : rawSecS;
+        const rawTerS = tertiaryMaxWeight > 0 && bucketWeightSum[tertiaryHue]
+          ? bucketSatSum[tertiaryHue] / bucketWeightSum[tertiaryHue]
+          : 0;
+        const terS = rawTerS < 0.18 ? Math.max(0.35, avgS || 0.45) : rawTerS;
         resolve({
           h: isNaN(bestHue) ? 141 : bestHue,
           s: Math.max(0, avgS),
           secondaryH: isNaN(secondaryHue) ? 202 : secondaryHue,
-          secondaryS: Math.max(0, secS)
+          secondaryS: Math.max(0, secS),
+          tertiaryH: isNaN(tertiaryHue) ? 270 : tertiaryHue,
+          tertiaryS: Math.max(0, terS)
         });
       } catch (e) {
-        resolve({ h: 141, s: 0.73, secondaryH: 202, secondaryS: 0.73 });
+        resolve({ h: 141, s: 0.73, secondaryH: 202, secondaryS: 0.73, tertiaryH: 270, tertiaryS: 0.73 });
       }
     };
-    img.onerror = () => resolve({ h: 141, s: 0.73, secondaryH: 202, secondaryS: 0.73 });
+    img.onerror = () => resolve({ h: 141, s: 0.73, secondaryH: 202, secondaryS: 0.73, tertiaryH: 270, tertiaryS: 0.73 });
     img.src = url;
   });
 }
@@ -384,12 +451,14 @@ function openColorTool() {
         extractHueFromImageUrl(currentTrack.image).then(res => {
           applyHue(res.h, res.s);
           applySecondaryHue(res.secondaryH, res.secondaryS);
+          applyTertiaryHue(res.tertiaryH, res.tertiaryS);
         });
       }
     } else {
       localStorage.setItem("sp_adaptive_color", "0");
       applyHue(prevHue, prevSat);
       restoreDefaultSecondary();
+      restoreDefaultTertiary();
     }
     closeToolPanel();
   });
@@ -426,9 +495,11 @@ function openColorTool() {
       const res = await extractHueFromImageUrl(imgUrl);
       applyHue(res.h, res.s);
       applySecondaryHue(res.secondaryH, res.secondaryS);
+      applyTertiaryHue(res.tertiaryH, res.tertiaryS);
     } else {
       applyHue(currentHue, currentSat);
       restoreDefaultSecondary();
+      restoreDefaultTertiary();
     }
   });
   adaptiveRow.append(adaptiveLabel, adaptiveToggle);
@@ -492,6 +563,7 @@ function openColorTool() {
     satSlider.disabled = false;
     applyHue(141, 0.73);
     restoreDefaultSecondary();
+    restoreDefaultTertiary();
   });
 
   const rightActions = document.createElement("div");
@@ -508,12 +580,14 @@ function openColorTool() {
         extractHueFromImageUrl(currentTrack.image).then(res => {
           applyHue(res.h, res.s);
           applySecondaryHue(res.secondaryH, res.secondaryS);
+          applyTertiaryHue(res.tertiaryH, res.tertiaryS);
         });
       }
     } else {
       localStorage.setItem("sp_adaptive_color", "0");
       applyHue(prevHue, prevSat);
       restoreDefaultSecondary();
+      restoreDefaultTertiary();
     }
     closeToolPanel();
   });
@@ -526,7 +600,10 @@ function openColorTool() {
     localStorage.setItem("sp_theme_hue", String(currentHue));
     localStorage.setItem("sp_theme_sat", String(currentSat));
     localStorage.setItem("sp_adaptive_color", adaptiveActive ? "1" : "0");
-    if (!adaptiveActive) restoreDefaultSecondary();
+    if (!adaptiveActive) {
+      restoreDefaultSecondary();
+      restoreDefaultTertiary();
+    }
     panel.remove();
     setFeedback("Theme color saved", false);
   });
@@ -2803,7 +2880,7 @@ function renderGrid(gridKey = "target") {
     btn.style.position = "relative";
     btn.style.touchAction = "pan-y";
     if (isSource && name === playingSrc) {
-      btn.style.borderColor = "var(--scndry1)";
+      btn.style.borderColor = "var(--trtry1)";
     }
     if (isHidden) btn.classList.add("hidden-tile");
 
@@ -3101,7 +3178,7 @@ function renderGrid(gridKey = "target") {
       const playingBadge = document.createElement("span");
       playingBadge.className = "local-badge";
       playingBadge.textContent = "playing";
-      playingBadge.style.cssText = "position:absolute;bottom:6px;right:6px;z-index:2;font-size:9px;background:var(--action);color:var(--bg);padding:1px 5px;border-radius:4px;letter-spacing:0.04em;";
+      playingBadge.style.cssText = "position:absolute;bottom:6px;right:6px;z-index:2;font-size:9px;background:var(--trtry1);color:var(--bg);padding:1px 5px;border-radius:4px;letter-spacing:0.04em;";
       btn.appendChild(playingBadge);
     }
 
@@ -5921,7 +5998,7 @@ function buildPlayer() {
   center.append(artWrap, titleRow, el.artists, progressWrap, el.time);
 const playingFrom = document.createElement("div");
   playingFrom.id = "np-playing-from";
-  playingFrom.style.cssText = "display:block;flex:0 0 14px;flex-shrink:0;width:100%;height:14px;min-height:14px;line-height:14px;font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--scndry2);text-align:center;margin:0 0 6px;";
+  playingFrom.style.cssText = "display:block;flex:0 0 14px;flex-shrink:0;width:100%;height:14px;min-height:14px;line-height:14px;font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--trtry2);text-align:center;margin:0 0 6px;";
   paintPlayingFromLabel();
   center.append(playingFrom, artWrap, titleRow, el.artists, progressWrap, el.time);
   const controls = document.createElement("div");
@@ -6011,7 +6088,7 @@ const playingFrom = document.createElement("div");
   const queueBtn = document.createElement("button");
   queueBtn.type = "button";
   queueBtn.id = "np-queue-btn";
-  queueBtn.className = "np-shuffle";
+  queueBtn.className = "playerBtn3";
   queueBtn.innerHTML = '<i class="fa-solid fa-list-ol"></i>';
   queueBtn.title = "Queue / Recent";
   queueBtn.addEventListener("click", toggleNpPanel);
@@ -6105,7 +6182,7 @@ const playingFrom = document.createElement("div");
 
   const volumeBtn = document.createElement("button");
   volumeBtn.type = "button";
-  volumeBtn.className = "np-shuffle";
+  volumeBtn.className = "playerBtn3";
   const paintVolume = () => {
     volumeBtn.innerHTML = '<i class="fa-solid fa-volume-high"></i>';
     volumeBtn.classList.toggle("active", volumeShown);
@@ -6185,7 +6262,7 @@ const playingFrom = document.createElement("div");
     paintRnd();
     refreshNpPanel();
   });
-  controls.append(prev, toggle, filterBtn, rnd, queueBtn, previewBtn, volumeBtn, next);
+  controls.append(prev, toggle, rnd, filterBtn, previewBtn,queueBtn, volumeBtn, next);
   center.append(seeks);
   const volume = document.createElement("div");
   volume.className = "np-volume";
@@ -6512,11 +6589,11 @@ function buildTargetBar() {
   gridZoomIcon.title = "Grid size";
   const gDown = document.createElement("button");
   gDown.type = "button";
-  gDown.className= "outline-btn-scndry";
+  gDown.className= "outline-btn-trtry";
   gDown.textContent = "-";
   const gUp = document.createElement("button");
   gUp.type = "button";
-  gUp.className= "outline-btn-scndry";
+  gUp.className= "outline-btn-trtry";
   gUp.textContent = "+";
   const gKey = "sp_grid_scale";
   gDown.addEventListener("click", () => {
@@ -7131,7 +7208,7 @@ header.insertAdjacentElement("afterend", offlineBadge);
   if (!bottomVersion) {
     bottomVersion = document.createElement("div");
     bottomVersion.id = "bottom-version-footer";
-    bottomVersion.style.cssText = "text-align: left; color: var(--scndry1); font-size: 11px; font-family: monospace; margin: 20px 0 10px 0; padding: 1px;";
+    bottomVersion.style.cssText = "text-align: left; color: var(--trtry1); font-size: 11px; font-family: monospace; margin: 20px 0 10px 0; padding: 1px;";
     el.main.appendChild(bottomVersion);
   }
   bottomVersion.textContent = VERSION_NUMBER;
@@ -8542,11 +8619,11 @@ async function boot() {
   playerZoomIcon.title = "Player size";
   const pDown = document.createElement("button");
   pDown.type = "button";
-  pDown.className= "outline-btn-scndry";
+  pDown.className= "outline-btn-trtry";
   pDown.textContent = "-";
   const pUp = document.createElement("button");
   pUp.type = "button";
-  pUp.className= "outline-btn-scndry";
+  pUp.className= "outline-btn-trtry";
   pUp.textContent = "+";
   const pKey = "sp_player_scale";
   pDown.addEventListener("click", () => {
@@ -8598,7 +8675,7 @@ async function boot() {
 
   const undoBtn = document.createElement("button");
   undoBtn.type = "button";
-  undoBtn.className = "outline-btn-scndry";
+  undoBtn.className = "outline-btn-trtry";
   undoBtn.innerHTML = '<i class="fa-solid fa-rotate-left"></i>';
   undoBtn.title = "Undo last hidden song (Ctrl+Z)";
   undoBtn.addEventListener("click", () => undoLastHide());
@@ -8606,14 +8683,14 @@ async function boot() {
   const trackListWinBtn = document.createElement("button");
   trackListWinBtn.type = "button";
   trackListWinBtn.id = "track-list-pip-btn";
-  trackListWinBtn.className = "outline-btn-scndry";
+  trackListWinBtn.className = "outline-btn-trtry";
   trackListWinBtn.innerHTML = '<i class="fa-solid fa-picture-in-picture"></i>';
   trackListWinBtn.title = "Track list PiP";
   trackListWinBtn.addEventListener("click", () => toggleTrackListPip(false));
 
   const reverseBtn = document.createElement("button");
   reverseBtn.type = "button";
-  reverseBtn.className = "outline-btn-scndry";
+  reverseBtn.className = "outline-btn-trtry";
   const paintReverse = () => {
     reverseBtn.classList.toggle("on", reverseOrder);
     reverseBtn.innerHTML = '<i class="fa-solid fa-arrow-down-wide-short"></i>';
@@ -8849,7 +8926,7 @@ async function boot() {
 
   const toolsBtn = document.createElement("button");
   toolsBtn.type = "button";
-  toolsBtn.className = "outline-btn-scndry";
+  toolsBtn.className = "outline-btn-trtry";
   toolsBtn.innerHTML = '<i class="fa-solid fa-toolbox"></i><span> Tools</span>';
   toolsBtn.dataset.tool = "tools";
   const paintTools = () => toolsBtn.classList.toggle("active", !toolsCollapsed);

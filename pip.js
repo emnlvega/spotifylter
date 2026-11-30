@@ -1249,22 +1249,22 @@ function buildPipLayout(doc) {
     syncPipState();
   });
 
-  const volumeBtn = doc.createElement("button");
-  volumeBtn.type = "button";
-  volumeBtn.id = "pip-volume-btn";
-  volumeBtn.className = "np-shuffle pip-ctrl-btn";
-  volumeBtn.innerHTML = '<i class="fa-solid fa-volume-high"></i>';
-  volumeBtn.title = volumeShown ? "Hide volume" : "Show volume";
-
   const trackListBtn = doc.createElement("button");
   trackListBtn.type = "button";
   trackListBtn.id = "pip-track-list-btn";
-  trackListBtn.className = "np-shuffle pip-ctrl-btn" + (trackListPipWindow && !trackListPipWindow.closed ? " active" : "");
+  trackListBtn.className = "np-shuffle pip-ctrl-btn pip-trtry-btn" + (trackListPipWindow && !trackListPipWindow.closed ? " active" : "");
   trackListBtn.innerHTML = '<i class="fa-solid fa-list"></i>';
   trackListBtn.title = "Open playing playlist";
   trackListBtn.addEventListener("click", () => {
     openPlayingSourcePlaylist();
   });
+
+  const volumeBtn = doc.createElement("button");
+  volumeBtn.type = "button";
+  volumeBtn.id = "pip-volume-btn";
+  volumeBtn.className = "np-shuffle pip-ctrl-btn pip-trtry-btn";
+  volumeBtn.innerHTML = '<i class="fa-solid fa-volume-high"></i>';
+  volumeBtn.title = volumeShown ? "Hide volume" : "Show volume";
 
   const progressRow = buildPipProgressRow();
   const progressWrap = progressRow.querySelector("#pip-progress-wrap");
@@ -1332,7 +1332,7 @@ function buildPipLayout(doc) {
   volOverlay.append(volMuteBtn, volRange);
   if (progressWrap) progressWrap.appendChild(volOverlay);
 
-  controls.append(prev, toggle, next, shuffleBtn, filterBtn, previewBtn, ratingBtn, volumeBtn, trackListBtn);
+  controls.append(prev, toggle, next, shuffleBtn, filterBtn, previewBtn, ratingBtn, trackListBtn, volumeBtn);
   topSection.append(controls, progressRow);
   syncVolUi();
 
