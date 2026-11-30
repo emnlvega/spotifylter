@@ -3256,10 +3256,30 @@ body.pip-body {
   font-size: 30px;
   font-weight: 700;
   line-height: 1;
-  color: var(--scndry2);
+  color: var(--accent);
   opacity: 1;
   user-select: none;
   pointer-events: none;
+}
+
+.np-rating-pill[data-score="2"] .np-rating-slash {
+  color: var(--trtry1);
+}
+
+.np-rating-pill[data-score="3"] .np-rating-slash {
+  color: var(--scndry1);
+}
+
+.np-rating-pill:has(.np-rating-dot[data-rating="1"]:hover) .np-rating-slash {
+  color: var(--accent);
+}
+
+.np-rating-pill:has(.np-rating-dot[data-rating="2"]:hover) .np-rating-slash {
+  color: var(--trtry1);
+}
+
+.np-rating-pill:has(.np-rating-dot[data-rating="3"]:hover) .np-rating-slash {
+  color: var(--scndry1);
 }
 
 .rating-cover-card {
