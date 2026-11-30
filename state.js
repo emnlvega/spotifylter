@@ -1,4 +1,5 @@
 const VERSION_NUMBER = "v1.29g"
+
 let OFFLINE = localStorage.getItem("sp_offline") === "1";
 const CLIENT_ID = "ERROR";
 const ACCESS_TOKEN = "ERROR";
@@ -53,7 +54,11 @@ const TARGET_GRID = ["playlist"];
 const RULES = {
 };
 
-const CACHE_KEY = "sp_cache_v3";
+const CACHE_KEY = "sp_cache_v4";
+const TRACKS_METADATA_KEY = "sp_tracks_metadata_v1";
+const TRACKS_METADATA_URL = "https://emnlvega.wixsite.com/my-site-2/_functions/tracksmetadata";
+const SPOT_PLAYLISTS_URL = "https://emnlvega.wixsite.com/my-site-2/_functions/spotplaylists";
+const SPOT_HIDDEN_URL = "https://emnlvega.wixsite.com/my-site-2/_functions/hiddenplaylists";
 const HIDDEN_KEY = "sp_hidden";
 const GRID_HIDE_KEY = "sp_grid_hidden";
 const EXTRA_SOURCES = { "discover weekly": "37i9dQZEVXcHuSzt0MWVeH" };

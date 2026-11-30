@@ -290,10 +290,11 @@ async function usePastedToken(raw) {
 function signOut() {
   localStorage.removeItem("sp_token");
   localStorage.removeItem("sp_verifier");
-    localStorage.removeItem(OPS_CURSOR_KEY);
+  localStorage.removeItem(OPS_CURSOR_KEY);
   localStorage.removeItem(ME_KEY);
   localStorage.removeItem(PLAYLISTS_CACHE_KEY);
   localStorage.removeItem(CACHE_KEY);
+  localStorage.removeItem(TRACKS_METADATA_KEY);
   localStorage.removeItem(HIDDEN_KEY);
   localStorage.removeItem(HIERARCHY_KEY);
   localStorage.removeItem(HIERARCHY_ON_KEY);

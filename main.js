@@ -61,33 +61,50 @@ async function onPlayerState(state) {
   }
   if (sdkTrack) {
     const cachedHit = findCachedTrack(sdkTrack.uri);
+    const sdkArtists = (sdkTrack.artists || []).map(a => a.name).filter(Boolean).join(", ");
+    const sdkImage = sdkTrack.album && sdkTrack.album.images && sdkTrack.album.images.length
+      ? sdkTrack.album.images[0].url
+      : null;
     const sdkRef = {
       uri: sdkTrack.uri,
       name: sdkTrack.name,
-      artists: (sdkTrack.artists || []).map(a => a.name).join(", "),
-      durationMs: sdkTrack.duration_ms,
+      artists: sdkArtists,
+      durationMs: toSafeDurationMs(sdkTrack.duration_ms),
       isrc: cachedHit && cachedHit.isrc ? cachedHit.isrc : null
     };
+
+    const src = sourceName();
+    const srcCache = cache[src];
+    const srcMatch = srcCache && srcCache.tracks && srcCache.tracks.find(t => sameRecording(t, sdkRef) || t.uri === sdkTrack.uri);
+
     if (!currentTrack || !sameRecording(currentTrack, sdkRef)) {
-      const src = sourceName();
-      const srcCache = cache[src];
-      const srcMatch = srcCache && srcCache.tracks && srcCache.tracks.find(t => sameRecording(t, sdkRef) || t.uri === sdkTrack.uri);
       if (srcMatch) {
         currentTrack = srcMatch;
-      } else if (!currentTrack) {
-        currentTrack = { ...sdkRef, image: sdkTrack.album && sdkTrack.album.images && sdkTrack.album.images.length ? sdkTrack.album.images[0].url : null };
+      } else if (cachedHit) {
+        currentTrack = cachedHit;
+      } else {
+        currentTrack = { ...sdkRef, image: sdkImage };
       }
+    } else {
+      currentTrack = {
+        ...currentTrack,
+        name: sdkRef.name || currentTrack.name,
+        artists: sdkRef.artists || currentTrack.artists,
+        durationMs: sdkRef.durationMs || currentTrack.durationMs,
+        image: currentTrack.image || (cachedHit && cachedHit.image) || sdkImage || null
+      };
     }
-    el.title.textContent = currentTrack.name;
-    el.artists.textContent = currentTrack.artists;
-    bindImg(el.art, currentTrack.image);
+
+    el.title.textContent = currentTrack.name || sdkRef.name || "Unknown Track";
+    el.artists.textContent = currentTrack.artists || sdkRef.artists || "";
+    bindImg(el.art, currentTrack.image || sdkImage);
     applyAdaptiveColor(currentTrack);
     highlightTracks();
     markGridHasTrack();
     if (pendingSeek && currentTrack) {
       const part = pendingSeek;
       pendingSeek = null;
-      seekPreview(currentTrack.durationMs, part).catch(err => setFeedback(err.message, true));
+      seekPreview(toSafeDurationMs(currentTrack.durationMs), part).catch(err => setFeedback(err.message, true));
     }
   }
   const toggleIcon = document.querySelector("#player-view .np-toggle i");

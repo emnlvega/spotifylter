@@ -1,3 +1,691 @@
+function readTracksMetadataStore() {
+  const raw = localStorage.getItem(TRACKS_METADATA_KEY);
+  if (!raw) return { byId: {}, uriToId: {}, maxId: 0 };
+  try {
+    const parsed = JSON.parse(raw);
+    const byId = parsed && parsed.byId && typeof parsed.byId === "object" ? parsed.byId : {};
+    const uriToId = parsed && parsed.uriToId && typeof parsed.uriToId === "object" ? parsed.uriToId : {};
+    let maxId = Number(parsed && parsed.maxId) || 0;
+    for (const k of Object.keys(byId)) {
+      const n = Number(k);
+      if (Number.isFinite(n) && n > maxId) maxId = n;
+    }
+    return { byId, uriToId, maxId };
+  } catch (_) {
+    return { byId: {}, uriToId: {}, maxId: 0 };
+  }
+}
+
+async function pushLocalNormalizedToWix(token) {
+  const authToken = token || (typeof getToken === "function" ? await getToken() : "");
+  if (!authToken) throw new Error("ERROR no token");
+
+  const metaRes = await pushTracksMetadataToWix(authToken);
+  const nextUriToId = metaRes.nextUriToId;
+
+  let pushedPlaylists = 0;
+  for (const [name, entry] of Object.entries(cache || {})) {
+    if (!entry || entry.ratingList || !Array.isArray(entry.tracks) || !entry.tracks.length) continue;
+    const playlistId = entry.id || (PLAYLISTS[name] && PLAYLISTS[name].id);
+    if (!playlistId) continue;
+
+    const trackIds = [];
+    for (const t of entry.tracks) {
+      const uri = t && (t.uri || t.trackUri);
+      const id = uri ? nextUriToId[uri] : t && t.spotifylterId;
+      if (id) trackIds.push(Number(id));
+    }
+
+    const plRes = await fetch(SPOT_PLAYLISTS_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        accessToken: authToken,
+        playlistId,
+        label: entry.label || name,
+        image: entry.image || "",
+        isLocal: Boolean(entry.local || String(name).startsWith("local:")),
+        snapshotId: entry.snapshot_id || "",
+        loadedAt: Number(entry.loadedAt) || Date.now(),
+        trackIds
+      })
+    });
+    if (!plRes.ok) {
+      throw new Error("ERROR spotplaylists HTTP " + plRes.status);
+    }
+    const plJson = await plRes.json().catch(() => ({}));
+    if (plJson.error) {
+      throw new Error("ERROR spotplaylists " + plJson.error);
+    }
+    pushedPlaylists++;
+    await new Promise(r => setTimeout(r, 150));
+  }
+
+  const hMap = hiddenMap();
+  let pushedHidden = 0;
+  for (const [name, uris] of Object.entries(hMap || {})) {
+    if (!Array.isArray(uris) || !uris.length) continue;
+    const playlistId = (cache[name] && cache[name].id) || (PLAYLISTS[name] && PLAYLISTS[name].id);
+    if (!playlistId) continue;
+    const hiddenIds = uris
+      .map(u => Number(nextUriToId[u]))
+      .filter(n => Number.isFinite(n) && n > 0);
+
+    const hRes = await fetch(SPOT_HIDDEN_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        accessToken: authToken,
+        playlistId,
+        hiddenIds
+      })
+    });
+    if (!hRes.ok) {
+      throw new Error("ERROR hiddenplaylists HTTP " + hRes.status);
+    }
+    const hJson = await hRes.json().catch(() => ({}));
+    if (hJson.error) {
+      throw new Error("ERROR hiddenplaylists " + hJson.error);
+    }
+    pushedHidden++;
+    await new Promise(r => setTimeout(r, 150));
+  }
+
+  return {
+    pushedTracks: metaRes.pushedTracks,
+    pushedPlaylists,
+    pushedHidden
+  };
+}
+
+function toSafeDurationMs(val) {
+  const n = Number(val);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0;
+}
+
+function isPlaceholderTrackName(name, uriOrId) {
+  const s = String(name || "").trim();
+  if (!s) return true;
+  if (s === "Unknown") return true;
+  if (uriOrId && s === "Track " + String(uriOrId).replace(/^spotify:track:/, "")) return true;
+  return false;
+}
+
+function mergeTrackMetaFields(base, incoming) {
+  const cur = base || {};
+  const next = incoming || {};
+  const uri = next.uri || next.trackUri || cur.uri || cur.trackUri || "";
+  const spotifyId = next.spotifyId || cur.spotifyId || uri.replace(/^spotify:track:/, "");
+
+  const curName = cur.name;
+  const nextName = next.name;
+  const name = !isPlaceholderTrackName(nextName, spotifyId)
+    ? String(nextName).trim()
+    : (!isPlaceholderTrackName(curName, spotifyId)
+        ? String(curName).trim()
+        : ("Track " + spotifyId));
+
+  const curArtists = String(cur.artists || "").trim();
+  const nextArtists = String(next.artists || "").trim();
+  const artists = (nextArtists && nextArtists !== "Unknown")
+    ? nextArtists
+    : ((curArtists && curArtists !== "Unknown") ? curArtists : "Unknown");
+
+  const nextDur = toSafeDurationMs(next.durationMs);
+  const curDur = toSafeDurationMs(cur.durationMs);
+  const durationMs = nextDur > 0 ? nextDur : curDur;
+
+  const image = String(next.image || "").trim() || String(cur.image || "").trim() || "";
+  const isrc = String(next.isrc || "").trim() || String(cur.isrc || "").trim() || "";
+
+  return { uri, spotifyId, name, artists, durationMs, image, isrc };
+}
+
+function writeTracksMetadataStore(store) {
+  safeSetLocalStorage(TRACKS_METADATA_KEY, JSON.stringify({
+    byId: store.byId || {},
+    uriToId: store.uriToId || {},
+    maxId: Number(store.maxId) || 0
+  }));
+}
+
+function normalizeTrackMetaRecord(track, spotifylterId) {
+  const idNum = Number(spotifylterId);
+  const existingStore = typeof readTracksMetadataStore === "function" ? readTracksMetadataStore() : null;
+  const uri = (track && (track.uri || track.trackUri)) || "";
+  const existingId = existingStore && uri ? existingStore.uriToId[uri] : null;
+  const existingRec = existingStore
+    ? (existingStore.byId[String(idNum)] || (existingId ? existingStore.byId[String(existingId)] : null))
+    : null;
+
+  const merged = mergeTrackMetaFields(existingRec, track);
+  return {
+    spotifylterId: idNum,
+    spotifyId: merged.spotifyId,
+    trackUri: merged.uri,
+    name: merged.name,
+    artists: merged.artists,
+    durationMs: merged.durationMs,
+    image: merged.image,
+    isrc: merged.isrc
+  };
+}
+
+function toRuntimeTrackFromMeta(rec) {
+  const dur = toSafeDurationMs(rec.durationMs);
+  return {
+    spotifylterId: Number(rec.spotifylterId),
+    uri: rec.trackUri,
+    name: rec.name || ("Track " + String(rec.trackUri || "").replace(/^spotify:track:/, "")),
+    artists: rec.artists || "Unknown",
+    durationMs: dur,
+    image: rec.image || null,
+    isrc: rec.isrc || null
+  };
+}
+
+async function ensureTracksMetadata(tracks, token) {
+  const store = readTracksMetadataStore();
+  const ids = [];
+  const toPush = [];
+  for (const t of (tracks || [])) {
+    if (!t || !t.uri) continue;
+    let id = store.uriToId[t.uri];
+    if (!id) {
+      store.maxId = (Number(store.maxId) || 0) + 1;
+      id = store.maxId;
+      store.uriToId[t.uri] = id;
+    }
+    const rec = normalizeTrackMetaRecord(t, id);
+    store.byId[String(id)] = rec;
+    ids.push(id);
+    toPush.push(rec);
+  }
+  writeTracksMetadataStore(store);
+
+  if (!OFFLINE && token && toPush.length) {
+    for (let i = 0; i < toPush.length; i += 500) {
+      const batch = toPush.slice(i, i + 500);
+      try {
+        const res = await fetch(TRACKS_METADATA_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ accessToken: token, tracks: batch })
+        });
+        if (res.ok) {
+          const json = await res.json();
+          if (json && Array.isArray(json.items)) {
+            const latest = readTracksMetadataStore();
+            for (const row of json.items) {
+              if (row && row.trackUri && row.spotifylterId) {
+                const srvId = Number(row.spotifylterId);
+                const curRec = latest.byId[String(latest.uriToId[row.trackUri])] || latest.byId[String(srvId)];
+                if (curRec) {
+                  latest.byId[String(srvId)] = { ...curRec, spotifylterId: srvId };
+                  latest.uriToId[row.trackUri] = srvId;
+                  if (srvId > latest.maxId) latest.maxId = srvId;
+                }
+              }
+            }
+            writeTracksMetadataStore(latest);
+          }
+        }
+      } catch (_) {}
+      if (i + 500 < toPush.length) await new Promise(r => setTimeout(r, 200));
+    }
+  }
+  return ids;
+}
+
+async function hydrateTrackIdsBatched(trackIds, token) {
+  const store = readTracksMetadataStore();
+  const missingIds = [];
+  for (const rawId of (trackIds || [])) {
+    const id = Number(rawId);
+    if (!Number.isFinite(id) || id <= 0) continue;
+    const existing = store.byId[String(id)];
+    const incomplete = !existing || isPlaceholderTrackName(existing.name, existing.trackUri) || !existing.artists || existing.artists === "Unknown";
+    if (!existing || incomplete) missingIds.push(id);
+  }
+
+  if (missingIds.length && !OFFLINE && token) {
+    for (let i = 0; i < missingIds.length; i += 600) {
+      const batch = missingIds.slice(i, i + 600);
+      try {
+        const res = await fetch(TRACKS_METADATA_URL + "?accessToken=" + encodeURIComponent(token) + "&ids=" + encodeURIComponent(batch.join(",")));
+        if (res.ok) {
+          const json = await res.json();
+          if (json && Array.isArray(json.items)) {
+            const cur = readTracksMetadataStore();
+            for (const item of json.items) {
+              if (!item || !item.spotifylterId || !item.trackUri) continue;
+              const numId = Number(item.spotifylterId);
+              cur.byId[String(numId)] = normalizeTrackMetaRecord(item, numId);
+              cur.uriToId[item.trackUri] = numId;
+              if (numId > cur.maxId) cur.maxId = numId;
+            }
+            writeTracksMetadataStore(cur);
+          }
+        }
+      } catch (_) {}
+      if (i + 600 < missingIds.length) await new Promise(r => setTimeout(r, 250));
+    }
+  }
+
+  const afterStore = readTracksMetadataStore();
+  const stillMissingIds = [];
+  for (const rawId of (trackIds || [])) {
+    const id = Number(rawId);
+    if (!Number.isFinite(id) || id <= 0) continue;
+    const existing = afterStore.byId[String(id)];
+    const incomplete = !existing || isPlaceholderTrackName(existing.name, existing.trackUri) || !existing.artists || existing.artists === "Unknown";
+    if (incomplete) stillMissingIds.push(id);
+  }
+
+  if (stillMissingIds.length && !OFFLINE && token && apiHoldUntil() <= Date.now()) {
+    const spotifyIds = stillMissingIds
+      .map(id => {
+        const rec = afterStore.byId[String(id)];
+        const uri = (rec && rec.trackUri) || Object.keys(afterStore.uriToId).find(u => Number(afterStore.uriToId[u]) === id) || "";
+        return (rec && rec.spotifyId) || uri.replace(/^spotify:track:/, "");
+      })
+      .filter(sid => /^[0-9A-Za-z]{22}$/.test(sid));
+
+    for (let i = 0; i < spotifyIds.length; i += 50) {
+      if (apiHoldUntil() > Date.now()) break;
+      const chunk = spotifyIds.slice(i, i + 50);
+      try {
+        const res = await fetch("https://api.spotify.com/v1/tracks?ids=" + encodeURIComponent(chunk.join(",")), {
+          headers: { Authorization: "Bearer " + token }
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const cur = readTracksMetadataStore();
+          for (const t of (data.tracks || [])) {
+            if (!t || !t.uri) continue;
+            const id = cur.uriToId[t.uri];
+            if (!id) continue;
+            cur.byId[String(id)] = normalizeTrackMetaRecord({
+              uri: t.uri,
+              name: t.name,
+              artists: (t.artists || []).map(a => a.name).filter(Boolean).join(", ") || "Unknown",
+              durationMs: toSafeDurationMs(t.duration_ms),
+              image: t.album && t.album.images && t.album.images.length ? t.album.images[0].url : "",
+              isrc: t.external_ids && t.external_ids.isrc ? t.external_ids.isrc : ""
+            }, id);
+          }
+          writeTracksMetadataStore(cur);
+        }
+      } catch (_) {}
+      if (i + 50 < spotifyIds.length) await new Promise(r => setTimeout(r, 250));
+    }
+  }
+
+  const finalStore = readTracksMetadataStore();
+  return (trackIds || []).map(rawId => {
+    const id = Number(rawId);
+    const rec = finalStore.byId[String(id)];
+    if (rec) return toRuntimeTrackFromMeta(rec);
+    const matchedUri = Object.keys(finalStore.uriToId).find(u => Number(finalStore.uriToId[u]) === id);
+    const uri = matchedUri || ("spotify:track:" + id);
+    const shortId = uri.replace(/^spotify:track:/, "");
+    return {
+      spotifylterId: id,
+      uri,
+      name: "Track " + shortId,
+      artists: "Unknown",
+      durationMs: 0,
+      image: null,
+      isrc: null
+    };
+  });
+}
+
+async function migrateLegacyDataToNormalized(token) {
+  const authToken = token || (typeof getToken === "function" ? await getToken() : "");
+  if (!authToken) throw new Error("ERROR no token");
+  setStatus("Migrating legacy data to normalized collections...");
+  let migratedPlaylists = 0;
+  let migratedHidden = 0;
+
+  try {
+    const idxRes = await fetch(PLAYLIST_DATA_INDEX_URL + "?accessToken=" + encodeURIComponent(authToken));
+    const idxJson = idxRes.ok ? await idxRes.json() : {};
+    const indexItems = Array.isArray(idxJson.items) ? idxJson.items : [];
+    for (const item of indexItems) {
+      if (!item || !item.playlistId) continue;
+      const dRes = await fetch(PLAYLIST_DATA_URL + "?accessToken=" + encodeURIComponent(authToken) + "&playlistId=" + encodeURIComponent(item.playlistId));
+      const dJson = dRes.ok ? await dRes.json() : {};
+      if (!dJson.data) continue;
+      const parsed = JSON.parse(dJson.data);
+      const tracks = Array.isArray(parsed && parsed.tracks) ? parsed.tracks : [];
+      const trackIds = await ensureTracksMetadata(tracks, authToken);
+      await fetch(SPOT_PLAYLISTS_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          accessToken: authToken,
+          playlistId: item.playlistId,
+          label: (parsed && parsed.label) || item.playlistId,
+          image: (parsed && parsed.image) || "",
+          isLocal: false,
+          snapshotId: (parsed && parsed.snapshot_id) || item.snapshotId || "",
+          loadedAt: Number(parsed && parsed.loadedAt) || Number(item.loadedAt) || Date.now(),
+          trackIds
+        })
+      });
+      migratedPlaylists++;
+      await new Promise(r => setTimeout(r, 150));
+    }
+  } catch (_) {}
+
+  try {
+    const locRes = await fetch(LOCAL_PLAYLISTS_URL + "?accessToken=" + encodeURIComponent(authToken));
+    const locJson = locRes.ok ? await locRes.json() : {};
+    for (const item of (Array.isArray(locJson.items) ? locJson.items : [])) {
+      if (!item || !item.playlistId) continue;
+      const tracks = Array.isArray(item.tracks) ? item.tracks : [];
+      const trackIds = await ensureTracksMetadata(tracks, authToken);
+      await fetch(SPOT_PLAYLISTS_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          accessToken: authToken,
+          playlistId: item.playlistId,
+          label: item.label || item.playlistId,
+          image: item.image || "",
+          isLocal: true,
+          snapshotId: "",
+          loadedAt: Number(item.loadedAt) || Date.now(),
+          trackIds
+        })
+      });
+      migratedPlaylists++;
+      await new Promise(r => setTimeout(r, 150));
+    }
+  } catch (_) {}
+
+  for (const [name, entry] of Object.entries(cache || {})) {
+    if (!entry || entry.ratingList || !Array.isArray(entry.tracks) || !entry.tracks.length || !entry.id) continue;
+    const trackIds = await ensureTracksMetadata(entry.tracks, authToken);
+    if (!OFFLINE) {
+      await fetch(SPOT_PLAYLISTS_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          accessToken: authToken,
+          playlistId: entry.id,
+          label: entry.label || name,
+          image: entry.image || "",
+          isLocal: Boolean(entry.local),
+          snapshotId: entry.snapshot_id || "",
+          loadedAt: Number(entry.loadedAt) || Date.now(),
+          trackIds
+        })
+      }).catch(() => {});
+    }
+  }
+
+  try {
+    const hRes = await fetch(SYNC_URL + "?accessToken=" + encodeURIComponent(authToken));
+    const hJson = hRes.ok ? await hRes.json() : {};
+    const rows = Array.isArray(hJson.items) ? hJson.items : [];
+    const store = readTracksMetadataStore();
+    const byPlaylist = new Map();
+    for (const r of rows) {
+      if (!r || !r.playlistId || !r.trackUri) continue;
+      let id = store.uriToId[r.trackUri];
+      if (!id) {
+        store.maxId = (Number(store.maxId) || 0) + 1;
+        id = store.maxId;
+        store.uriToId[r.trackUri] = id;
+        store.byId[String(id)] = normalizeTrackMetaRecord({ uri: r.trackUri }, id);
+      }
+      if (!byPlaylist.has(r.playlistId)) byPlaylist.set(r.playlistId, new Set());
+      byPlaylist.get(r.playlistId).add(Number(id));
+    }
+    writeTracksMetadataStore(store);
+    for (const [playlistId, idSet] of byPlaylist.entries()) {
+      await fetch(SPOT_HIDDEN_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          accessToken: authToken,
+          playlistId,
+          hiddenIds: [...idSet]
+        })
+      });
+      migratedHidden++;
+      await new Promise(r => setTimeout(r, 150));
+    }
+  } catch (_) {}
+
+  setStatus("");
+  setFeedback("Migrated " + migratedPlaylists + " playlists and " + migratedHidden + " hidden lists", false);
+  return { migratedPlaylists, migratedHidden };
+}
+
+function readLegacyCacheForMigration() {
+  const candidateKeys = ["sp_cache_v3", "sp_cache_v2", "sp_cache_v1", CACHE_KEY];
+  const merged = {};
+  for (const key of candidateKeys) {
+    const raw = localStorage.getItem(key);
+    if (!raw) continue;
+    try {
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object") continue;
+      for (const [name, entry] of Object.entries(parsed)) {
+        if (!entry || typeof entry !== "object") continue;
+        const prev = merged[name];
+        const prevCount = prev && Array.isArray(prev.tracks) ? prev.tracks.length : 0;
+        const nextCount = Array.isArray(entry.tracks) ? entry.tracks.length : 0;
+        if (!prev || nextCount >= prevCount) {
+          merged[name] = entry;
+        }
+      }
+    } catch (_) {}
+  }
+  return merged;
+}
+
+function safeSetLocalStorage(key, value) {
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch (err) {
+    if (err && (err.name === "QuotaExceededError" || err.code === 22 || err.code === 1014)) {
+      const disposableKeys = ["sp_cache_v3", "sp_cache_v2", "sp_cache_v1", "sp_api_log_v1"];
+      for (const k of disposableKeys) {
+        if (k !== key && localStorage.getItem(k) !== null) {
+          localStorage.removeItem(k);
+          try {
+            localStorage.setItem(key, value);
+            return true;
+          } catch (_) {}
+        }
+      }
+    }
+    throw err;
+  }
+}
+
+function slimTracksForCache(tracks) {
+  if (!Array.isArray(tracks)) return [];
+  return tracks.map(t => {
+    if (!t || typeof t !== "object") return t;
+    return {
+      spotifylterId: t.spotifylterId,
+      uri: t.uri || t.trackUri || ""
+    };
+  });
+}
+
+function migrateLocalCacheToV4() {
+  const sourceCache = readLegacyCacheForMigration();
+  const store = readTracksMetadataStore();
+  const nextCache = {};
+  let migratedPlaylists = 0;
+  let catalogedTracks = 0;
+
+  for (const [name, entry] of Object.entries(sourceCache)) {
+    if (!entry || typeof entry !== "object") continue;
+    if (entry.ratingList || name === RATING_LIST_2_NAME || name === RATING_LIST_3_NAME) {
+      nextCache[name] = entry;
+      continue;
+    }
+
+    const rawTracks = Array.isArray(entry.tracks) ? entry.tracks : [];
+    const slimTracks = [];
+
+    for (const t of rawTracks) {
+      if (!t || typeof t !== "object") continue;
+      const uri = t.uri || t.trackUri || (t.spotifyId ? "spotify:track:" + t.spotifyId : "");
+      if (!uri) continue;
+
+      let id = Number(store.uriToId[uri]);
+      if (!Number.isFinite(id) || id <= 0) {
+        store.maxId = (Number(store.maxId) || 0) + 1;
+        id = store.maxId;
+        store.uriToId[uri] = id;
+        catalogedTracks++;
+      }
+
+      const rec = normalizeTrackMetaRecord({ ...t, uri }, id);
+      store.byId[String(id)] = rec;
+      slimTracks.push({
+        spotifylterId: id,
+        uri: rec.trackUri
+      });
+    }
+
+    const isLocal = Boolean(
+      entry.local ||
+      String(name).startsWith("local:") ||
+      String(entry.id || "").startsWith("local_")
+    );
+    const playlistId = entry.id || ("local_" + name);
+
+    nextCache[name] = {
+      id: playlistId,
+      label: entry.label || name,
+      image: entry.image || null,
+      loadedAt: Number(entry.loadedAt) || Date.now(),
+      total: slimTracks.length,
+      tracks: slimTracks,
+      snapshot_id: entry.snapshot_id || null,
+      local: isLocal
+    };
+
+    if (slimTracks.length) migratedPlaylists++;
+  }
+
+  writeTracksMetadataStore(store);
+  cache = nextCache;
+  writeCache();
+  hydrateRatingListsState();
+
+  return {
+    migratedPlaylists,
+    catalogedTracks,
+    totalMetaTracks: Object.keys(store.byId).length
+  };
+}
+
+async function pushLocalNormalizedToWix(token) {
+  const authToken = token || (typeof getToken === "function" ? await getToken() : "");
+  if (!authToken) throw new Error("ERROR no token");
+
+  const store = readTracksMetadataStore();
+  const allMeta = Object.values(store.byId || {});
+  for (let i = 0; i < allMeta.length; i += 500) {
+    const batch = allMeta.slice(i, i + 500);
+    const res = await fetch(TRACKS_METADATA_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ accessToken: authToken, tracks: batch })
+    });
+    if (res.ok) {
+      const json = await res.json().catch(() => ({}));
+      if (Array.isArray(json.items)) {
+        const cur = readTracksMetadataStore();
+        for (const row of json.items) {
+          if (row && row.trackUri && row.spotifylterId) {
+            const srvId = Number(row.spotifylterId);
+            const prevId = cur.uriToId[row.trackUri];
+            const rec = cur.byId[String(prevId)] || cur.byId[String(srvId)];
+            if (rec) {
+              cur.byId[String(srvId)] = { ...rec, spotifylterId: srvId };
+              cur.uriToId[row.trackUri] = srvId;
+              if (srvId > cur.maxId) cur.maxId = srvId;
+            }
+          }
+        }
+        writeTracksMetadataStore(cur);
+      }
+    }
+    if (i + 500 < allMeta.length) await new Promise(r => setTimeout(r, 200));
+  }
+
+  const latestStore = readTracksMetadataStore();
+  let pushedPlaylists = 0;
+  for (const [name, entry] of Object.entries(cache || {})) {
+    if (!entry || entry.ratingList || !Array.isArray(entry.tracks) || !entry.tracks.length) continue;
+    const playlistId = entry.id || (PLAYLISTS[name] && PLAYLISTS[name].id);
+    if (!playlistId) continue;
+
+    const trackIds = [];
+    for (const t of entry.tracks) {
+      const uri = t && (t.uri || t.trackUri);
+      const id = uri ? latestStore.uriToId[uri] : t && t.spotifylterId;
+      if (id) trackIds.push(Number(id));
+    }
+
+    await fetch(SPOT_PLAYLISTS_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        accessToken: authToken,
+        playlistId,
+        label: entry.label || name,
+        image: entry.image || "",
+        isLocal: Boolean(entry.local || String(name).startsWith("local:")),
+        snapshotId: entry.snapshot_id || "",
+        loadedAt: Number(entry.loadedAt) || Date.now(),
+        trackIds
+      })
+    });
+    pushedPlaylists++;
+    await new Promise(r => setTimeout(r, 150));
+  }
+
+  const hMap = hiddenMap();
+  let pushedHidden = 0;
+  for (const [name, uris] of Object.entries(hMap || {})) {
+    if (!Array.isArray(uris) || !uris.length) continue;
+    const playlistId = (cache[name] && cache[name].id) || (PLAYLISTS[name] && PLAYLISTS[name].id);
+    if (!playlistId) continue;
+    const hiddenIds = uris
+      .map(u => Number(latestStore.uriToId[u]))
+      .filter(n => Number.isFinite(n) && n > 0);
+
+    await fetch(SPOT_HIDDEN_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        accessToken: authToken,
+        playlistId,
+        hiddenIds
+      })
+    });
+    pushedHidden++;
+    await new Promise(r => setTimeout(r, 150));
+  }
+
+  return { pushedPlaylists, pushedHidden };
+}
+
+
+
 async function ensureIdentity(token) {
   const cached = readMeCache();
   if (cached) return cached;
@@ -75,7 +763,7 @@ async function ensurePlaylists(token, forceRefresh = false) {
 }
 
 async function syncAllPlaylistsFromWix(token) {
-  const res = await fetch(PLAYLIST_DATA_INDEX_URL + "?accessToken=" + encodeURIComponent(token));
+  const res = await fetch(SPOT_PLAYLISTS_URL + "?accessToken=" + encodeURIComponent(token));
   if (!res.ok) return 0;
   const json = await res.json();
   if (json.error) return 0;
@@ -98,7 +786,9 @@ async function syncAllPlaylistsFromWix(token) {
     const local = cache[name];
     const localAt = local && !local.partial ? Number(local.loadedAt) || 0 : 0;
     const wixAt = Number(item.loadedAt) || 0;
-    if (wixAt <= localAt) continue;
+    const expectedIds = Array.isArray(item.trackIds) ? item.trackIds : [];
+    const incompleteLocal = !local || local.partial || (Array.isArray(local.tracks) && local.tracks.length < expectedIds.length);
+    if (wixAt <= localAt && !incompleteLocal) continue;
     if (await applyPlaylistFromWix(name, token)) applied++;
   }
   return applied;
@@ -520,24 +1210,23 @@ async function syncPlaylistToWix(name, token) {
     console.log("[data] push skip", name, "has pending queue");
     return;
   }
-  const payload = JSON.stringify({
-    label: entry.label,
-    image: entry.image,
-    total: entry.total,
-    loadedAt: entry.loadedAt,
-    tracks: entry.tracks,
-    snapshot_id: entry.snapshot_id || null
-  });
-  console.log("[data] push start", name, entry.tracks.length + " tracks", payload.length + " bytes");
+  const trackIds = await ensureTracksMetadata(entry.tracks, token);
+  const payload = {
+    accessToken: token,
+    playlistId: entry.id,
+    label: entry.label || name,
+    image: entry.image || "",
+    isLocal: Boolean(entry.local),
+    snapshotId: entry.snapshot_id || "",
+    loadedAt: Number(entry.loadedAt) || Date.now(),
+    trackIds
+  };
+  console.log("[data] push start", name, trackIds.length + " trackIds");
   try {
-    const res = await fetch(PLAYLIST_DATA_URL, {
+    const res = await fetch(SPOT_PLAYLISTS_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        accessToken: token,
-        playlistId: entry.id,
-        data: payload
-      })
+      body: JSON.stringify(payload)
     });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -548,7 +1237,7 @@ async function syncPlaylistToWix(name, token) {
       console.warn("[data] push error", name, json.error);
       return;
     }
-    console.log("[data] push ok", name, entry.tracks.length + " tracks");
+    console.log("[data] push ok", name, trackIds.length + " tracks");
   } catch (err) {
     console.warn("[data] push network error", name, err.message);
   }
@@ -590,23 +1279,23 @@ async function applyPlaylistFromWix(name, token) {
   if (!entry || !entry.id) return false;
   try {
     const res = await fetch(
-      PLAYLIST_DATA_URL
+      SPOT_PLAYLISTS_URL
         + "?accessToken=" + encodeURIComponent(token)
         + "&playlistId=" + encodeURIComponent(entry.id)
     );
     if (!res.ok) return false;
     const json = await res.json();
-    if (json.error || !json.data) return false;
-    const parsed = JSON.parse(json.data);
-    if (!parsed || !Array.isArray(parsed.tracks) || !parsed.tracks.length) return false;
+    const item = json && Array.isArray(json.items) ? json.items[0] : null;
+    if (json.error || !item || !Array.isArray(item.trackIds) || !item.trackIds.length) return false;
+    const tracks = await hydrateTrackIdsBatched(item.trackIds, token);
     cache[name] = {
       id: entry.id,
-      label: parsed.label || entry.label,
-      image: parsed.image || null,
-      loadedAt: Number(parsed.loadedAt) || Date.now(),
-      total: parsed.total || parsed.tracks.length,
-      snapshot_id: parsed.snapshot_id || null,
-      tracks: parsed.tracks
+      label: item.label || entry.label,
+      image: item.image || null,
+      loadedAt: Number(item.loadedAt) || Date.now(),
+      total: item.trackIds.length,
+      snapshot_id: item.snapshotId || null,
+      tracks
     };
     writeCache();
     return true;
@@ -650,19 +1339,24 @@ async function resolvePlaylistData(name, token) {
   let wixAt = 0;
   try {
     const res = await fetch(
-      PLAYLIST_DATA_URL
+      SPOT_PLAYLISTS_URL
         + "?accessToken=" + encodeURIComponent(token)
         + "&playlistId=" + encodeURIComponent(entry.id)
     );
     if (res.ok) {
       const json = await res.json();
-      if (!json.error && json.data) {
+      const item = json && Array.isArray(json.items) ? json.items[0] : null;
+      if (!json.error && item && Array.isArray(item.trackIds) && item.trackIds.length) {
         await new Promise(r => setTimeout(r, 10));
-        const parsed = JSON.parse(json.data);
-        if (parsed && Array.isArray(parsed.tracks) && parsed.tracks.length) {
-          wix = parsed;
-          wixAt = Number(parsed.loadedAt) || 0;
-        }
+        const tracks = await hydrateTrackIdsBatched(item.trackIds, token);
+        wix = {
+          label: item.label,
+          image: item.image,
+          total: item.trackIds.length,
+          tracks,
+          snapshot_id: item.snapshotId || null
+        };
+        wixAt = Number(item.loadedAt) || 0;
       }
     }
   } catch (_) {}
@@ -735,6 +1429,357 @@ function syncRatingDotFilterState() {
   refreshNpPanel();
 }
 
+function isHydratedTrackMeta(rec) {
+  if (!rec || typeof rec !== "object") return false;
+  const name = String(rec.name || "").trim();
+  const artists = String(rec.artists || "").trim();
+  const durationMs = Number(rec.durationMs) || 0;
+  if (!name || !artists) return false;
+  if (artists.toLowerCase() === "unknown") return false;
+  if (typeof isPlaceholderTrackName === "function" && isPlaceholderTrackName(name)) return false;
+  if (/^Track\s+[A-Za-z0-9]{15,}$/i.test(name)) return false;
+  return durationMs > 0;
+}
+
+const SYNCED_META_KEY = "sp_synced_meta_v1";
+
+let metaSyncJob = {
+  running: false,
+  done: 0,
+  total: 0,
+  skippedUnchanged: 0,
+  skippedPlaceholders: 0,
+  statusText: "",
+  lastError: "",
+  listeners: new Set()
+};
+
+function trackMetaSignature(rec) {
+  if (!rec || typeof rec !== "object") return "";
+  return JSON.stringify([
+    String(rec.trackUri || ""),
+    String(rec.spotifyId || ""),
+    String(rec.name || ""),
+    String(rec.artists || ""),
+    Number(rec.durationMs) || 0,
+    String(rec.image || ""),
+    String(rec.isrc || "")
+  ]);
+}
+
+function readSyncedMetaMap() {
+  try {
+    const raw = localStorage.getItem(SYNCED_META_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function writeSyncedMetaMap(mapObj) {
+  try {
+    localStorage.setItem(SYNCED_META_KEY, JSON.stringify(mapObj || {}));
+  } catch (_) {}
+}
+
+function notifyMetaSyncListeners() {
+  const snapshot = { ...metaSyncJob, listeners: undefined };
+  for (const fn of metaSyncJob.listeners) {
+    try {
+      fn(snapshot);
+    } catch (_) {}
+  }
+}
+
+function getMetaSyncState() {
+  return { ...metaSyncJob, listeners: undefined };
+}
+
+function subscribeMetaSync(listener) {
+  if (typeof listener !== "function") return () => {};
+  metaSyncJob.listeners.add(listener);
+  listener(getMetaSyncState());
+  return () => {
+    metaSyncJob.listeners.delete(listener);
+  };
+}
+
+async function pushTracksMetadataToWix(token, onProgress) {
+  if (metaSyncJob.running) {
+    throw new Error("ERROR metadata sync already running");
+  }
+
+  const authToken = token || (typeof getToken === "function" ? await getToken() : "");
+  if (!authToken) throw new Error("ERROR no token");
+
+  metaSyncJob.running = true;
+  metaSyncJob.done = 0;
+  metaSyncJob.total = 0;
+  metaSyncJob.skippedUnchanged = 0;
+  metaSyncJob.skippedPlaceholders = 0;
+  metaSyncJob.pushedSongs = [];
+  metaSyncJob.lastError = "";
+  metaSyncJob.statusText = "Reading SpotPlaylistData...";
+  notifyMetaSyncListeners();
+  if (typeof onProgress === "function") onProgress(getMetaSyncState());
+
+  try {
+    const store = readTracksMetadataStore();
+    const byId = { ...(store.byId || {}) };
+    const uriToId = { ...(store.uriToId || {}) };
+    let maxId = Number(store.maxId) || 0;
+
+    const idxSep = PLAYLIST_DATA_INDEX_URL.includes("?") ? "&" : "?";
+    const idxRes = await fetch(`${PLAYLIST_DATA_INDEX_URL}${idxSep}accessToken=${encodeURIComponent(authToken)}`);
+    if (!idxRes.ok) {
+      throw new Error("ERROR playlistdata_index HTTP " + idxRes.status);
+    }
+    const idxJson = await idxRes.json().catch(() => ({}));
+    if (idxJson.error) {
+      throw new Error("ERROR playlistdata_index " + idxJson.error);
+    }
+
+    const indexItems = Array.isArray(idxJson.items) ? idxJson.items : [];
+    const dataSep = PLAYLIST_DATA_URL.includes("?") ? "&" : "?";
+    for (let i = 0; i < indexItems.length; i++) {
+      const pid = indexItems[i] && indexItems[i].playlistId;
+      if (!pid) continue;
+      const rowRes = await fetch(
+        `${PLAYLIST_DATA_URL}${dataSep}accessToken=${encodeURIComponent(authToken)}&playlistId=${encodeURIComponent(pid)}`
+      );
+      if (!rowRes.ok) {
+        throw new Error("ERROR playlistdata HTTP " + rowRes.status);
+      }
+      const rowJson = await rowRes.json().catch(() => ({}));
+      if (rowJson.error) {
+        throw new Error("ERROR playlistdata " + rowJson.error);
+      }
+      let raw = rowJson.data ?? rowJson;
+      if (typeof raw === "string" && raw.trim()) {
+        try {
+          raw = JSON.parse(raw);
+        } catch (_) {
+          raw = null;
+        }
+      }
+      const list = Array.isArray(raw) ? raw : raw && Array.isArray(raw.tracks) ? raw.tracks : [];
+      for (const t of list) {
+        if (!t || typeof t !== "object") continue;
+        const uri = String(t.uri || t.trackUri || "").trim();
+        const idMatch = uri.match(/track:([A-Za-z0-9]+)/);
+        const spotifyId = String(t.id || t.spotifyId || (idMatch ? idMatch[1] : "")).trim();
+        const fullUri = uri || (spotifyId ? `spotify:track:${spotifyId}` : "");
+        if (!fullUri) continue;
+        const name = String(t.name || t.title || "").trim();
+        const artists = Array.isArray(t.artists)
+          ? t.artists.map(a => (typeof a === "string" ? a : a && a.name)).filter(Boolean).join(", ")
+          : String(t.artists || t.artist || "").trim();
+        const durationMs = Number(t.durationMs ?? t.duration_ms ?? t.duration ?? 0) || 0;
+        const image = String(
+          t.image ||
+          (t.album && t.album.images && t.album.images[0] && t.album.images[0].url) ||
+          ""
+        ).trim();
+        const isrc = String(t.isrc || (t.external_ids && t.external_ids.isrc) || "").trim();
+        const rec = { trackUri: fullUri, spotifyId, name, artists, durationMs, image, isrc };
+        if (!isHydratedTrackMeta(rec)) continue;
+        let assignedId = uriToId[fullUri];
+        if (!assignedId) {
+          maxId += 1;
+          assignedId = maxId;
+          uriToId[fullUri] = assignedId;
+        }
+        byId[String(assignedId)] = { ...(byId[String(assignedId)] || {}), ...rec, spotifylterId: assignedId };
+      }
+      if (i + 1 < indexItems.length) {
+        await new Promise(r => setTimeout(r, 200));
+      }
+    }
+
+    writeTracksMetadataStore({ byId, uriToId, maxId });
+
+    const dedupedByUri = new Map();
+    let totalEntries = 0;
+    for (const rec of Object.values(byId)) {
+      if (!rec || !rec.trackUri) continue;
+      totalEntries++;
+      if (isHydratedTrackMeta(rec)) {
+        dedupedByUri.set(rec.trackUri, rec);
+      }
+    }
+
+    const syncedMap = readSyncedMetaMap();
+    const pendingMeta = [];
+    let unchangedCount = 0;
+
+    for (const rec of dedupedByUri.values()) {
+      const sig = trackMetaSignature(rec);
+      const prev = syncedMap[rec.trackUri];
+      if (prev && prev.sig === sig && Number(prev.spotifylterId) > 0) {
+        unchangedCount++;
+      } else {
+        pendingMeta.push({ rec, sig });
+      }
+    }
+
+    const skippedPlaceholders = Math.max(0, totalEntries - dedupedByUri.size);
+    metaSyncJob.total = pendingMeta.length;
+    metaSyncJob.skippedUnchanged = unchangedCount;
+    metaSyncJob.skippedPlaceholders = skippedPlaceholders;
+    metaSyncJob.statusText = pendingMeta.length
+      ? `Syncing ${pendingMeta.length} tracks (${unchangedCount} verified synced)...`
+      : `All ${unchangedCount} hydrated tracks verified synced.`;
+    notifyMetaSyncListeners();
+    if (typeof onProgress === "function") onProgress(getMetaSyncState());
+
+    let batches = 0;
+    const BATCH_SIZE = 25;
+    const BATCH_DELAY_MS = 3500;
+    const MAX_QUOTA_RETRIES = 4;
+
+    const persistCheckpoint = () => {
+      const cleanById = {};
+      const cleanUriToId = {};
+      let cleanMaxId = 0;
+      for (const rec of Object.values(byId)) {
+        if (!rec || !rec.trackUri) continue;
+        const sid = Number(rec.spotifylterId || uriToId[rec.trackUri] || 0);
+        if (!Number.isFinite(sid) || sid <= 0) continue;
+        cleanById[String(sid)] = { ...rec, spotifylterId: sid };
+        cleanUriToId[rec.trackUri] = sid;
+        if (sid > cleanMaxId) cleanMaxId = sid;
+      }
+      writeTracksMetadataStore({ byId: cleanById, uriToId: cleanUriToId, maxId: cleanMaxId });
+
+      for (const entry of Object.values(cache || {})) {
+        if (!entry || !Array.isArray(entry.tracks)) continue;
+        entry.tracks = entry.tracks.map(t => {
+          if (!t || typeof t !== "object") return t;
+          const uri = t.uri || t.trackUri || "";
+          const mappedId = uri ? cleanUriToId[uri] : t.spotifylterId;
+          const meta = mappedId ? cleanById[String(mappedId)] : null;
+          if (!meta || !isHydratedTrackMeta(meta)) {
+            return mappedId ? { ...t, spotifylterId: Number(mappedId) } : t;
+          }
+          return {
+            ...t,
+            spotifylterId: Number(mappedId),
+            name: meta.name,
+            artists: meta.artists,
+            durationMs: meta.durationMs,
+            image: meta.image || t.image || "",
+            isrc: meta.isrc || t.isrc || ""
+          };
+        });
+      }
+      writeCache();
+      return { cleanById, cleanUriToId };
+    };
+
+    for (let i = 0; i < pendingMeta.length; i += BATCH_SIZE) {
+      const chunk = pendingMeta.slice(i, i + BATCH_SIZE);
+      const batch = chunk.map(item => item.rec);
+      batches++;
+
+      let quotaRetries = 0;
+      while (true) {
+        const res = await fetch(TRACKS_METADATA_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ accessToken: authToken, tracks: batch })
+        });
+        if (!res.ok) {
+          persistCheckpoint();
+          throw new Error("ERROR tracksmetadata HTTP " + res.status);
+        }
+        const json = await res.json().catch(() => ({}));
+        const errMsg = String(json && json.error || "");
+        if (errMsg.includes("WDE0014") && quotaRetries < MAX_QUOTA_RETRIES) {
+          quotaRetries++;
+          metaSyncJob.statusText = `WDE0014 quota hit (retry ${quotaRetries}/${MAX_QUOTA_RETRIES}), waiting 70s...`;
+          notifyMetaSyncListeners();
+          if (typeof onProgress === "function") onProgress(getMetaSyncState());
+          await new Promise(r => setTimeout(r, 70000));
+          continue;
+        }
+        if (errMsg) {
+          persistCheckpoint();
+          throw new Error("ERROR tracksmetadata " + errMsg);
+        }
+
+        const returnedMap = new Map();
+        if (Array.isArray(json.items)) {
+          for (const row of json.items) {
+            if (row && row.trackUri && row.spotifylterId) {
+              returnedMap.set(row.trackUri, Number(row.spotifylterId));
+            }
+          }
+        }
+
+        for (const { rec, sig } of chunk) {
+          const serverId = returnedMap.get(rec.trackUri) || Number(rec.spotifylterId || uriToId[rec.trackUri] || 0);
+          const localId = uriToId[rec.trackUri];
+          const finalId = serverId > 0 ? serverId : Number(localId || 0) || 0;
+          if (serverId > 0) {
+            if (localId && String(localId) !== String(serverId)) {
+              delete byId[String(localId)];
+            }
+            uriToId[rec.trackUri] = serverId;
+            byId[String(serverId)] = { ...rec, spotifylterId: serverId };
+            if (serverId > maxId) maxId = serverId;
+          }
+          if (serverId > 0) {
+            syncedMap[rec.trackUri] = {
+              sig,
+              spotifylterId: serverId,
+              syncedAt: Date.now()
+            };
+          }
+          metaSyncJob.pushedSongs.push({
+            id: finalId,
+            name: rec.name,
+            artists: rec.artists,
+            trackUri: rec.trackUri
+          });
+        }
+
+        writeSyncedMetaMap(syncedMap);
+        metaSyncJob.done = Math.min(pendingMeta.length, metaSyncJob.done + chunk.length);
+        metaSyncJob.statusText = `Synced ${metaSyncJob.done}/${pendingMeta.length} tracks (${unchangedCount} verified synced)...`;
+        persistCheckpoint();
+        notifyMetaSyncListeners();
+        if (typeof onProgress === "function") onProgress(getMetaSyncState());
+        break;
+      }
+
+      if (i + BATCH_SIZE < pendingMeta.length) {
+        await new Promise(r => setTimeout(r, BATCH_DELAY_MS));
+      }
+    }
+
+    const finalState = persistCheckpoint();
+    metaSyncJob.running = false;
+    metaSyncJob.statusText = `Done: ${metaSyncJob.done} synced, ${unchangedCount} verified synced, ${skippedPlaceholders} placeholders skipped.`;
+    notifyMetaSyncListeners();
+    if (typeof onProgress === "function") onProgress(getMetaSyncState());
+
+    return {
+      pushedTracks: metaSyncJob.done,
+      skippedUnchanged: unchangedCount,
+      mappedTracks: Object.keys(finalState.cleanById).length,
+      skippedPlaceholders,
+      batches
+    };
+  } catch (err) {
+    metaSyncJob.running = false;
+    metaSyncJob.lastError = err.message;
+    metaSyncJob.statusText = "ERROR " + err.message;
+    notifyMetaSyncListeners();
+    throw err;
+  }
+}
+
 function displayTracks(name) {
   const hiddenList = hiddenMap()[name] || [];
   const all = getTracksForSource(name);
@@ -751,14 +1796,14 @@ function displayTracks(name) {
   }
   if (songFilter) {
     const q = songFilter.toLowerCase();
-    list = list.filter(t => t.name.toLowerCase().includes(q) || t.artists.toLowerCase().includes(q));
+    list = list.filter(t => String(t.name || "").toLowerCase().includes(q) || String(t.artists || "").toLowerCase().includes(q));
   }
   if (songSort !== "default") {
     list = [...list];
-    if (songSort === "name") list.sort((a, b) => a.name.localeCompare(b.name));
-    else if (songSort === "artist") list.sort((a, b) => a.artists.localeCompare(b.artists));
-    else if (songSort === "durationAsc") list.sort((a, b) => a.durationMs - b.durationMs);
-    else if (songSort === "durationDesc") list.sort((a, b) => b.durationMs - a.durationMs);
+    if (songSort === "name") list.sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+    else if (songSort === "artist") list.sort((a, b) => String(a.artists || "").localeCompare(String(b.artists || "")));
+    else if (songSort === "durationAsc") list.sort((a, b) => toSafeDurationMs(a.durationMs) - toSafeDurationMs(b.durationMs));
+    else if (songSort === "durationDesc") list.sort((a, b) => toSafeDurationMs(b.durationMs) - toSafeDurationMs(a.durationMs));
   }
 
   _lastDisplayKey = cacheKey;
@@ -1303,7 +2348,7 @@ function paintRatingPill() {
 }
 
 async function syncPull(token) {
-  const res = await fetch(SYNC_URL + "?accessToken=" + encodeURIComponent(token));
+  const res = await fetch(SPOT_HIDDEN_URL + "?accessToken=" + encodeURIComponent(token));
   if (!res.ok) throw new Error("ERROR sync pull " + res.status);
   const data = await res.json();
   if (data.error) throw new Error("ERROR sync pull " + data.error);
@@ -1313,22 +2358,47 @@ async function syncPull(token) {
   if (!items.length && localCount > 0) return local;
   const byId = {};
   for (const [name, entry] of Object.entries(PLAYLISTS)) byId[entry.id] = name;
+  const allHiddenIds = [];
+  for (const row of items) {
+    if (Array.isArray(row && row.hiddenIds)) allHiddenIds.push(...row.hiddenIds);
+  }
+  if (allHiddenIds.length) {
+    await hydrateTrackIdsBatched([...new Set(allHiddenIds)], token);
+  }
+  const store = readTracksMetadataStore();
   const map = {};
   for (const row of items) {
     const name = byId[row.playlistId];
     if (!name) continue;
     if (!map[name]) map[name] = [];
-    if (!map[name].includes(row.trackUri)) map[name].push(row.trackUri);
+    for (const hid of (row.hiddenIds || [])) {
+      const rec = store.byId[String(hid)];
+      const uri = rec && rec.trackUri ? rec.trackUri : ("spotify:track:" + hid);
+      if (!map[name].includes(uri)) map[name].push(uri);
+    }
   }
   localStorage.setItem(HIDDEN_KEY, JSON.stringify(map));
   return map;
 }
 
 async function syncPush(token, playlistId, trackUri, hidden) {
-  const res = await fetch(SYNC_URL, {
+  let ids = await ensureTracksMetadata([{ uri: trackUri }], token);
+  const targetId = Number(ids[0]);
+  const currentMap = hiddenMap();
+  const plName = playlistNameById(playlistId);
+  const store = readTracksMetadataStore();
+  const hiddenIds = new Set();
+  for (const u of (plName && currentMap[plName]) || []) {
+    const existingId = store.uriToId[u];
+    if (existingId) hiddenIds.add(Number(existingId));
+  }
+  if (hidden && targetId) hiddenIds.add(targetId);
+  if (!hidden && targetId) hiddenIds.delete(targetId);
+
+  const res = await fetch(SPOT_HIDDEN_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ accessToken: token, playlistId, trackUri, hidden })
+    body: JSON.stringify({ accessToken: token, playlistId, hiddenIds: [...hiddenIds] })
   });
   if (!res.ok) throw new Error("ERROR sync push " + res.status);
   const data = await res.json();

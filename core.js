@@ -43,7 +43,9 @@ function createSongsPanelDockd() {
 }
 
 function formatMs(ms) {
-  const s = Math.max(0, Math.floor(ms / 1000));
+  const num = Number(ms);
+  const safeMs = Number.isFinite(num) && num > 0 ? num : 0;
+  const s = Math.max(0, Math.floor(safeMs / 1000));
   return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
 }
 
