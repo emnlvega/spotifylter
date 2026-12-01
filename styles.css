@@ -1056,7 +1056,8 @@ input[type="range"]::-moz-range-thumb {
   padding: 0;
   color: transparent;
   border: none;
-  border-right: 1px solid var(--trtry3);
+  background: var(--blackG);
+  border-right: 1px solid var(--trtry1);
   border-radius: 0;
   box-shadow: none;
   cursor: pointer;
@@ -1066,10 +1067,10 @@ input[type="range"]::-moz-range-thumb {
   border-right: none;
 }
 #player-view .np-preset-pill button.np-preset:hover {
-  background: var(--scndry3);
+  background: var(--scndry2);
 }
 #player-view .np-preset-pill button.np-preset.active {
-  background: var(--white);
+  background: color-mix(in srgb, var(--scndry1) 70%, var(--white));
 }
 
 .skip-toggle {
@@ -3429,4 +3430,106 @@ body.pip-body {
   background: var(--tertiaryGrad);
   border-color: var(--trtry1);
   color: var(--bg);
+}
+
+@property --accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgb(29, 185, 84);
+}
+
+@property --scndry1 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgb(155, 165, 175);
+}
+
+@property --trtry1 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgb(180, 165, 195);
+}
+
+@property --action {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgb(26, 145, 67);
+}
+
+@property --darkG {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgb(22, 102, 50);
+}
+
+@property --blackG {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgb(14, 39, 27);
+}
+
+@property --line {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgb(24, 44, 30);
+}
+
+@property --muted {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgb(72, 173, 86);
+}
+
+@property --scndry2 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgb(110, 120, 130);
+}
+
+@property --scndry3 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgb(70, 78, 86);
+}
+
+@property --scndry4 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgb(22, 26, 30);
+}
+
+@property --trtry2 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgb(110, 120, 130);
+}
+
+@property --trtry3 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgb(70, 78, 86);
+}
+
+@property --trtry4 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgb(22, 26, 30);
+}
+
+:root {
+  transition:
+    --accent 350ms ease,
+    --action 350ms ease,
+    --darkG 350ms ease,
+    --blackG 350ms ease,
+    --line 350ms ease,
+    --muted 350ms ease,
+    --scndry1 350ms ease,
+    --scndry2 350ms ease,
+    --scndry3 350ms ease,
+    --scndry4 350ms ease,
+    --trtry1 350ms ease,
+    --trtry2 350ms ease,
+    --trtry3 350ms ease,
+    --trtry4 350ms ease;
 }

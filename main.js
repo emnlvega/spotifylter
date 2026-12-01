@@ -1,0 +1,593 @@
+function handleEnd() {
+  const uri = currentPlayingUri();
+  if (!uri || endHandledFor === uri) return;
+  endHandledFor = uri;
+
+  if (repeatMode === "all") {
+    playAdjacent(1, false);
+  } else {
+    playAdjacent(1, hideOnSkip);
+  }
+}
+
+async function onPlayerState(state) {
+  const prev = lastState;
+  lastState = state;
+  if (!state) return;
+  const sdkTrack = state.track_window.current_track;
+  if (pendingTrackUri) {
+    if (sdkTrack && sdkTrack.uri === pendingTrackUri) {
+      pendingTrackUri = null;
+      pendingTrackUriAt = 0;
+    } else if (Date.now() - pendingTrackUriAt > 3000) {
+      if (sdkTrack) sdkStaleUri = sdkTrack.uri;
+      pendingTrackUri = null;
+      pendingTrackUriAt = 0;
+      const toggleIcon = document.querySelector("#player-view .np-toggle i");
+      if (toggleIcon) toggleIcon.className = state.paused ? "fa-solid fa-play" : "fa-solid fa-pause";
+      syncArtAuraPlaying(!state.paused);
+      return;
+    } else {
+      return;
+    }
+  }
+  if (sdkStaleUri) {
+    if (sdkTrack && sdkTrack.uri === sdkStaleUri) {
+      const toggleIcon = document.querySelector("#player-view .np-toggle i");
+      if (toggleIcon) toggleIcon.className = state.paused ? "fa-solid fa-play" : "fa-solid fa-pause";
+      syncArtAuraPlaying(!state.paused);
+      return;
+    }
+    sdkStaleUri = null;
+  }
+  const prevUri = prev && prev.track_window && prev.track_window.current_track
+    ? prev.track_window.current_track.uri
+    : null;
+  if (sdkTrack && sdkTrack.uri !== prevUri) {
+    previewAbort = true;
+    previewRunning = false;
+    closeVersionsPanel();
+    resetPresets();
+    endHandledFor = null;
+    if (previewMode) {
+      const targetUri = sdkTrack.uri;
+      setTimeout(() => {
+        if (!previewMode || previewRunning) return;
+        if (!currentTrack || currentTrack.uri !== targetUri) return;
+        previewAbort = false;
+        runPreviewForCurrent();
+      }, 700);
+    }
+  }
+  if (sdkTrack) {
+    const cachedHit = findCachedTrack(sdkTrack.uri);
+    const sdkRef = {
+      uri: sdkTrack.uri,
+      name: sdkTrack.name,
+      artists: (sdkTrack.artists || []).map(a => a.name).join(", "),
+      durationMs: sdkTrack.duration_ms,
+      isrc: cachedHit && cachedHit.isrc ? cachedHit.isrc : null
+    };
+    if (!currentTrack || !sameRecording(currentTrack, sdkRef)) {
+      const src = sourceName();
+      const srcCache = cache[src];
+      const srcMatch = srcCache && srcCache.tracks && srcCache.tracks.find(t => sameRecording(t, sdkRef) || t.uri === sdkTrack.uri);
+      if (srcMatch) {
+        currentTrack = srcMatch;
+      } else if (!currentTrack) {
+        currentTrack = { ...sdkRef, image: sdkTrack.album && sdkTrack.album.images && sdkTrack.album.images.length ? sdkTrack.album.images[0].url : null };
+      }
+    }
+    el.title.textContent = currentTrack.name;
+    el.artists.textContent = currentTrack.artists;
+    bindImg(el.art, currentTrack.image);
+    applyAdaptiveColor(currentTrack);
+    highlightTracks();
+    markGridHasTrack();
+    if (pendingSeek && currentTrack) {
+      const part = pendingSeek;
+      pendingSeek = null;
+      seekPreview(currentTrack.durationMs, part).catch(err => setFeedback(err.message, true));
+    }
+  }
+  const toggleIcon = document.querySelector("#player-view .np-toggle i");
+  if (toggleIcon) toggleIcon.className = state.paused ? "fa-solid fa-play" : "fa-solid fa-pause";
+  syncArtAuraPlaying(!state.paused);
+  highlightTracks();
+  startProgress(state);
+  markGridHasTrack();
+  paintVersionsButton();
+  refreshNpPanel();
+}
+
+async function boot() {
+  installApiCounter();
+  renderGrid();
+  buildPlayer();
+  buildHeader();
+  buildAuthBox();
+  el.redirect.textContent = redirectUri();
+  el.clientId.value = getClientId();
+  if (!document.getElementById("fa-css")) {
+    const fa = document.createElement("link");
+    fa.id = "fa-css";
+    fa.rel = "stylesheet";
+    fa.href = "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css";
+    document.head.appendChild(fa);
+  }
+  el.refresh.style.display = "none";
+
+  const songsRow = document.createElement("div");
+  songsRow.className = "songs-row";
+
+  const songsToggle = document.createElement("button");
+  songsToggle.type = "button";
+  songsToggle.className = "fill-btn";
+  songsToggle.innerHTML = '<i class="fa-solid fa-list-ul"></i><span>Songs</span>';
+
+  const skipToggle = document.createElement("button");
+  skipToggle.type = "button";
+  skipToggle.className = "outline-btn-scndry";
+  skipToggle.innerHTML = '<i class="fa-solid fa-filter"></i><span>Filter</span>';
+
+  const paintSkip = () => {
+    skipToggle.classList.toggle("on", hideOnSkip);
+    if (window.paintPlayerFilter) window.paintPlayerFilter();
+  };
+
+  paintSkip();
+
+  skipToggle.addEventListener("click", () => {
+    hideOnSkip = !hideOnSkip;
+    localStorage.setItem("sp_hide_on_skip", hideOnSkip ? "1" : "0");
+    paintSkip();
+  });
+
+  window.syncAllFilterButtons = () => {
+    skipToggle.classList.toggle("on", hideOnSkip);
+    if (window.paintPlayerFilter) window.paintPlayerFilter();
+  };
+
+  window.paintPlayerFilter();
+
+  const playerZoom = document.createElement("div");
+  playerZoom.className = "zoom-group";
+  const playerZoomIcon = document.createElement("i");
+  playerZoomIcon.className = "fa-solid fa-music";
+  playerZoomIcon.title = "Player size";
+  const pDown = document.createElement("button");
+  pDown.type = "button";
+  pDown.className= "outline-btn-trtry";
+  pDown.textContent = "-";
+  const pUp = document.createElement("button");
+  pUp.type = "button";
+  pUp.className= "outline-btn-trtry";
+  pUp.textContent = "+";
+  const pKey = "sp_player_scale";
+  pDown.addEventListener("click", () => {
+    const v = Math.max(0.6, Number(localStorage.getItem(pKey) || 1) - 0.1);
+    localStorage.setItem(pKey, String(v));
+    applyPlayerScale(v);
+  });
+  pUp.addEventListener("click", () => {
+    const v = Math.min(2, Number(localStorage.getItem(pKey) || 1) + 0.1);
+    localStorage.setItem(pKey, String(v));
+    applyPlayerScale(v);
+  });
+  playerZoom.append(playerZoomIcon, pDown, pUp);
+  applyPlayerScale(localStorage.getItem(pKey) || 1);
+
+  const ratingToggle = document.createElement("button");
+  ratingToggle.type = "button";
+  ratingToggle.className = "outline-btn";
+  ratingToggle.textContent = RATING_LIST_3_NAME;
+  const paintRatingToggle = () => {
+    ratingToggle.classList.toggle("on", ratingOn);
+    paintRatingPill();
+    applyRatingGridVisibility();
+  };
+  paintRatingToggle();
+  ratingToggle.addEventListener("click", () => {
+    ratingOn = !ratingOn;
+    localStorage.setItem(RATING_ON_KEY, ratingOn ? "1" : "0");
+    paintRatingToggle();
+  });
+
+  songsRow.append(songsToggle, skipToggle, ratingToggle, playerZoom);
+
+  const songsTools = document.createElement("div");
+  songsTools.className = "songs-tools";
+
+  const playSourceBtn = document.createElement("button");
+  playSourceBtn.type = "button";
+  playSourceBtn.className = "np-toggle";
+  playSourceBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
+  playSourceBtn.title = "Play first song in playlist";
+  playSourceBtn.addEventListener("click", () => playFirstInSource());
+
+  const unhideBtn = document.createElement("button");
+  unhideBtn.type = "button";
+  unhideBtn.className = "outline-btn-scndry";
+  unhideBtn.innerHTML = '<i class="fa-solid fa-eye"></i><span>Unfilter all</span>';
+  unhideBtn.addEventListener("click", () => unhideAll());
+
+  const undoBtn = document.createElement("button");
+  undoBtn.type = "button";
+  undoBtn.className = "outline-btn-trtry";
+  undoBtn.innerHTML = '<i class="fa-solid fa-rotate-left"></i>';
+  undoBtn.title = "Undo last hidden song (Ctrl+Z)";
+  undoBtn.addEventListener("click", () => undoLastHide());
+
+  const trackListWinBtn = document.createElement("button");
+  trackListWinBtn.type = "button";
+  trackListWinBtn.id = "track-list-pip-btn";
+  trackListWinBtn.className = "outline-btn-trtry";
+  trackListWinBtn.innerHTML = '<i class="fa-solid fa-picture-in-picture"></i>';
+  trackListWinBtn.title = "Track list PiP";
+  trackListWinBtn.addEventListener("click", () => toggleTrackListPip(false));
+
+  const reverseBtn = document.createElement("button");
+  reverseBtn.type = "button";
+  reverseBtn.className = "outline-btn-trtry";
+  const paintReverse = () => {
+    reverseBtn.classList.toggle("on", reverseOrder);
+    reverseBtn.innerHTML = '<i class="fa-solid fa-arrow-down-wide-short"></i>';
+  };
+  paintReverse();
+  reverseBtn.addEventListener("click", () => {
+    reverseOrder = !reverseOrder;
+    localStorage.setItem("sp_reverse", reverseOrder ? "1" : "0");
+    paintReverse();
+    renderTracks();
+    highlightTracks();
+    resetShuffleQueue(sourceName(), currentTrack && currentTrack.uri);
+  });
+
+  const twoDotsBtn = document.createElement("button");
+  twoDotsBtn.type = "button";
+  twoDotsBtn.className = "outline-btn";
+  twoDotsBtn.textContent = RATING_LIST_2_NAME;
+  const paintTwoDots = () => {
+    twoDotsBtn.classList.toggle("on", ratingDot2Filter);
+  };
+  paintTwoDots();
+  twoDotsBtn.addEventListener("click", () => {
+    ratingDot2Filter = !ratingDot2Filter;
+    paintTwoDots();
+    syncRatingDotFilterState();
+  });
+
+  const threeDotsBtn = document.createElement("button");
+  threeDotsBtn.type = "button";
+  threeDotsBtn.className = "outline-btn";
+  threeDotsBtn.textContent = RATING_LIST_3_NAME;
+  const paintThreeDots = () => {
+    threeDotsBtn.classList.toggle("on", ratingDot3Filter);
+  };
+  paintThreeDots();
+  threeDotsBtn.addEventListener("click", () => {
+    ratingDot3Filter = !ratingDot3Filter;
+    paintThreeDots();
+    syncRatingDotFilterState();
+  });
+
+  const spacer = document.createElement("span");
+  spacer.className = "songs-tools-spacer";
+
+  const sKey = "sp_songs_scale";
+  const applyZoom = () => {
+    const v = Number(localStorage.getItem(sKey) || 1);
+    el.list.style.gridTemplateColumns = `repeat(auto-fill, minmax(${Math.round(160 * v)}px, 1fr))`;
+  };
+  const sDown = document.createElement("button");
+  sDown.type = "button";
+  sDown.className= "outline-btn-scndry";
+  sDown.textContent = "-";
+  const sUp = document.createElement("button");
+  sUp.type = "button";
+  sUp.className= "outline-btn-scndry";
+  sUp.textContent = "+";
+  sDown.addEventListener("click", () => {
+    localStorage.setItem(sKey, String(Math.max(0.6, Number(localStorage.getItem(sKey) || 1) - 0.1)));
+    applyZoom();
+  });
+  sUp.addEventListener("click", () => {
+    localStorage.setItem(sKey, String(Math.min(2, Number(localStorage.getItem(sKey) || 1) + 0.1)));
+    applyZoom();
+  });
+  const songsZoom = document.createElement("div");
+  songsZoom.className = "zoom-group";
+  songsZoom.append(sDown, sUp);
+  applyZoom();
+
+  const songsFilters = document.createElement("div");
+  songsFilters.className = "songs-filters";
+
+  const filterWrap = document.createElement("div");
+  filterWrap.className = "songs-filter-wrap";
+  const filterInput = document.createElement("input");
+  filterInput.type = "text";
+  filterInput.placeholder = "Search name or artist";
+  filterInput.className = "songs-filter-input";
+  filterInput.value = songFilter;
+  let filterTimer = null;
+  filterInput.addEventListener("input", () => {
+    songFilter = filterInput.value;
+    clearTimeout(filterTimer);
+    filterTimer = setTimeout(renderTracks, 150);
+  });
+  const filterClear = document.createElement("button");
+  filterClear.type = "button";
+  filterClear.className = "songs-filter-clear";
+  filterClear.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+  filterClear.title = "Clear filter";
+  filterClear.addEventListener("click", () => {
+    filterInput.value = "";
+    songFilter = "";
+    renderTracks();
+    paintQueue();
+    setFeedback("filter cleared", false);
+  });
+  filterWrap.append(filterInput, filterClear);
+
+  const hiddenSelect = document.createElement("select");
+  hiddenSelect.className = "songs-filter-select";
+  hiddenSelect.style.display = "none";
+  hiddenSelect.append(new Option("All", "all"), new Option("Unfiltered", "unhidden"), new Option("Filtered", "hidden"));
+  hiddenSelect.value = songHiddenFilter;
+
+  const hiddenStages = [
+    { value: "all", label: "All" },
+    { value: "unhidden", label: "Unfiltered" },
+    { value: "hidden", label: "Filtered" }
+  ];
+  const hiddenStageGroup = document.createElement("div");
+  hiddenStageGroup.className = "stage-toggle-group";
+  const hiddenStageBtns = [];
+  const paintHiddenStages = val => {
+    for (const btn of hiddenStageBtns) {
+      btn.classList.toggle("active", btn.dataset.value === val);
+    }
+  };
+  for (const st of hiddenStages) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "stage-toggle-btn";
+    btn.dataset.value = st.value;
+    btn.textContent = st.label;
+    btn.addEventListener("click", () => {
+      hiddenSelect.value = st.value;
+      songHiddenFilter = st.value;
+      _lastDisplayKey = "";
+      paintHiddenStages(st.value);
+      renderTracks();
+    });
+    hiddenStageBtns.push(btn);
+    hiddenStageGroup.appendChild(btn);
+  }
+  paintHiddenStages(songHiddenFilter);
+
+  const sortSelect = document.createElement("select");
+  sortSelect.className = "songs-filter-select";
+  sortSelect.style.display = "none";
+  for (const [v, label] of [["default", "Playlist order"], ["name", "Name"], ["artist", "Artist"], ["durationAsc", "Shortest"], ["durationDesc", "Longest"]]) {
+    sortSelect.append(new Option(label, v));
+  }
+  sortSelect.value = songSort;
+
+  const queueToggle = document.createElement("button");
+  queueToggle.type = "button";
+  queueToggle.className = "outline-btn-scndry";
+  const paintQueue = () => {
+    queueToggle.classList.toggle("on", filterQueue);
+    queueToggle.innerHTML = '<i class="fa-solid fa-list-check"></i><span>Queue filter</span>';
+    queueToggle.title = filterQueue ? "Next/prev walk only filtered songs" : "Next/prev walk the full playlist";
+  };
+  paintQueue();
+  queueToggle.addEventListener("click", () => {
+    filterQueue = !filterQueue;
+    localStorage.setItem("sp_filter_queue", filterQueue ? "1" : "0");
+    paintQueue();
+    if (shuffleOn) {
+      resetShuffleQueue(getPlaybackSource(), currentTrack && currentTrack.uri);
+      refreshNpPanel();
+    }
+  });
+
+  const playAllBtn = document.createElement("button");
+  playAllBtn.type = "button";
+  playAllBtn.className = "outline-btn-scndry";
+  const paintPlayAll = () => {
+    playAllBtn.classList.toggle("on", playAll);
+    playAllBtn.innerHTML = '<i class="fa-solid fa-eye"></i><span>Play filtered</span>';
+    playAllBtn.title = playAll ? "Playing all tracks (hidden included)" : "Skipping filtered tracks";
+  };
+  paintPlayAll();
+  playAllBtn.addEventListener("click", () => {
+    playAll = !playAll;
+    localStorage.setItem("sp_play_all", playAll ? "1" : "0");
+    paintPlayAll();
+    renderTracks();
+  });
+
+  songsFilters.append(filterWrap, hiddenSelect, hiddenStageGroup, sortSelect);
+
+  songsTools.append(playSourceBtn, twoDotsBtn, threeDotsBtn, unhideBtn, undoBtn, trackListWinBtn, reverseBtn, queueToggle, spacer, songsZoom);
+
+  const songsHeader = document.createElement("div");
+  songsHeader.className = "songs-header";
+  songsHeader.append(songsRow, songsTools, songsFilters);
+
+  el.list.style.display = "none";
+  songsTools.style.display = "none";
+  songsFilters.style.display = "none";
+  songsToggle.addEventListener("click", () => {
+    const open = el.list.style.display === "none";
+    setTracksOpen(open);
+    el.list.style.display = open ? "grid" : "none";
+    songsTools.style.display = open ? "flex" : "none";
+    songsFilters.style.display = open ? "flex" : "none";
+    songsToggle.classList.toggle("active", open);
+  });
+
+  const songsPanel = document.createElement("div");
+  songsPanel.className = "songs-panel";
+  el.list.parentElement.insertBefore(songsPanel, el.list);
+  songsPanel.appendChild(songsHeader);
+  songsPanel.appendChild(el.list);
+
+  const toolbar = document.createElement("div");
+  toolbar.className = "ui-toolbar";
+  el.refresh.parentElement.appendChild(toolbar);
+
+  el.login.addEventListener("click", async () => {
+    try {
+      await beginLogin(el.clientId.value.trim());
+    } catch (err) {
+      showAuth(err.message);
+    }
+  });
+  el.tokenBtn.addEventListener("click", async () => {
+    try {
+      await usePastedToken(el.token.value);
+    } catch (err) {
+      localStorage.removeItem("sp_token");
+      showAuth(err.message);
+    }
+  });
+
+  const toolsHost = document.createElement("div");
+  toolsHost.id = "tools-host";
+  const toolsGrid = document.createElement("div");
+  toolsGrid.id = "tools-grid";
+  const panelHost = document.createElement("div");
+  panelHost.id = "tool-panel-host";
+  toolsHost.append(toolsGrid, panelHost);
+  songsPanel.parentElement.insertBefore(toolsHost, songsPanel);
+  createSongsPanelDock();
+
+  const toolsBtn = document.createElement("button");
+  toolsBtn.type = "button";
+  toolsBtn.className = "outline-btn-trtry";
+  toolsBtn.innerHTML = '<i class="fa-solid fa-toolbox"></i><span> Tools</span>';
+  toolsBtn.dataset.tool = "tools";
+  const paintTools = () => toolsBtn.classList.toggle("active", !toolsCollapsed);
+  paintTools();
+  toolsBtn.addEventListener("click", () => {
+    toolsCollapsed = !toolsCollapsed;
+    localStorage.setItem("sp_tools_collapsed", toolsCollapsed ? "1" : "0");
+    renderToolsGrid();
+    paintTools();
+  });
+  songsRow.appendChild(toolsBtn);
+  renderToolsGrid();
+  paintToolsBadge();
+
+  const pipBtn = document.createElement("button");
+  pipBtn.type = "button";
+  pipBtn.id = "pip-mode-btn";
+  pipBtn.className = "outline-btn";
+  pipBtn.innerHTML = '<i class="fa-solid fa-picture-in-picture"></i><span>PiP</span>';
+
+  pipBtn.addEventListener("click", () => {
+    if (typeof togglePipMode === "function") togglePipMode();
+  });
+  songsRow.appendChild(pipBtn);
+
+  toolbar.remove();
+
+  const sourceContainer = document.createElement("div");
+  sourceContainer.id = "source-container";
+  sourceContainer.style.display = "none";
+  sourceContainer.appendChild(buildSourcesBar());
+  el.source.parentElement.insertBefore(sourceContainer, el.source);
+
+  paintTargetBar = buildTargetBar();
+  paintTargetBar();
+  for (const node of document.querySelectorAll("label, h2, h3, h4, p")) {
+    if (node.closest("#app-header")) continue;
+    if (node.textContent.trim() === "Source" || node.textContent.trim() === "Add current track") node.style.display = "none";
+  }
+
+  const bar = el.progress.parentElement || el.progress;
+  bar.style.cursor = "pointer";
+  bar.addEventListener("click", async e => {
+    if (!currentTrack) return;
+    const rect = bar.getBoundingClientRect();
+    const fraction = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    const duration = currentTrack.durationMs || (lastState && lastState.duration) || 1;
+    const targetMs = Math.floor(fraction * duration);
+    if (OFFLINE) {
+      applyOfflineSimulatedState(lastState ? lastState.paused : false, targetMs);
+      return;
+    }
+    if (!player) return;
+    await player.seek(targetMs);
+  });
+  try {
+    readCache();
+    hydrateRatingListsState();
+
+    const savedHue = localStorage.getItem("sp_theme_hue");
+    const adaptiveOn = localStorage.getItem("sp_adaptive_color") === "1";
+    if (adaptiveOn && currentTrack && currentTrack.image) {
+      applyAdaptiveColor(currentTrack);
+    } else if (savedHue !== null) {
+      applyHue(Number(savedHue));
+    }
+
+    if (OFFLINE) {
+      await startOfflineSession();
+      const container = document.getElementById("source-container");
+      if (container) container.style.display = "block";
+      return;
+    }
+    document.addEventListener("visibilitychange", async () => {
+      if (document.visibilityState !== "visible") return;
+      if (pendingQueue.length && apiHoldUntil() <= Date.now()) {
+        replayPending();
+      } else {
+        schedulePendingReplay();
+      }
+      try {
+        await reconcileDevice();
+      } catch (err) {
+        setFeedback(err.message, true);
+      }
+    });
+    document.addEventListener("keydown", e => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        const tag = document.activeElement && document.activeElement.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA") return;
+        e.preventDefault();
+        undoLastHide();
+      }
+    });
+    document.addEventListener("click", e => {
+      const panel = document.getElementById("versions-panel");
+      if (!panel) return;
+      if (panel.contains(e.target)) return;
+      if (e.target.closest("#np-versions-btn")) return;
+      closeVersionsPanel();
+    });
+    let token = null;
+    try {
+      token = await handleCallback();
+    } catch (err) {
+      showAuth(err.message);
+      return;
+    }
+    if (!token) token = await getToken();
+    if (!token) {
+      showAuth("Log in with your Client ID");
+      return;
+    }
+    await startSession(token);
+    hydrateRatingListsState();
+  } catch (err) {
+    localStorage.removeItem("sp_token");
+    showAuth(err.message);
+  }
+}
+
+boot();
