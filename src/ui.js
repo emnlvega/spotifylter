@@ -2544,7 +2544,7 @@ function buildHeader() {
   const versionSpan = document.createElement("span");
   versionSpan.className = "header-version";
   versionSpan.textContent = VERSION_NUMBER;
-  versionSpan.style.cssText = "color: var(--blackG); margin-right: 12px; font-size: 10px; font-family: monospace;";
+  versionSpan.style.cssText = "color: var(--accent); margin-right: 12px; font-size: 10px; font-family: monospace;";
 
   const out = document.createElement("button");
   out.type = "button";
