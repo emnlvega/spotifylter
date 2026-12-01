@@ -66,13 +66,15 @@ function enforcePipConfiguredSize(win) {
   }
 }
 
-async function togglePipMode() {
+async function togglePipMode(autoOpened = false) {
   if (pipWindow && !pipWindow.closed) {
     pipWindow.close();
     return;
   }
   if (!("documentPictureInPicture" in window)) {
-    setFeedback("ERROR Document Picture-in-Picture not supported", true);
+    if (!autoOpened) {
+      setFeedback("ERROR Document Picture-in-Picture not supported", true);
+    }
     return;
   }
 
@@ -88,6 +90,7 @@ async function togglePipMode() {
       width: PIP_DEFAULT_SIZE.width,
       height: PIP_DEFAULT_SIZE.height
     });
+    automaticVisibility = Boolean(autoOpened);
 
     for (const styleSheet of document.styleSheets) {
       try {
@@ -137,6 +140,7 @@ async function togglePipMode() {
       clearInterval(pipSyncTimer);
       pipSyncTimer = null;
       _lastPipGridSignature = "";
+      automaticVisibility = false;
       pipWindow = null;
       const pipBtn = document.getElementById("pip-mode-btn");
       if (pipBtn) pipBtn.classList.remove("active");
@@ -145,8 +149,11 @@ async function togglePipMode() {
     const pipBtn = document.getElementById("pip-mode-btn");
     if (pipBtn) pipBtn.classList.add("active");
   } catch (err) {
+    automaticVisibility = false;
     pipWindow = null;
-    setFeedback("ERROR PiP: " + err.message, true);
+    if (!autoOpened) {
+      setFeedback("ERROR PiP: " + err.message, true);
+    }
   }
 }
 
@@ -1537,3 +1544,27 @@ function syncPipState() {
     }
   }
 }
+
+let automaticVisibility = false;
+
+function handleVisibilityChange() {
+  if (pipWindow && !pipWindow.closed) {
+    if (!document.hidden && automaticVisibility) {
+      togglePipMode();
+    }
+    return;
+  }
+  const isPlaying = Boolean(
+    typeof currentTrack !== "undefined" &&
+    currentTrack &&
+    typeof lastState !== "undefined" &&
+    lastState &&
+    !lastState.paused &&
+    (!lastState.offlineSim || (typeof offlineSimTimer !== "undefined" && offlineSimTimer))
+  );
+  if (isPlaying) {
+    togglePipMode(true);
+  }
+}
+
+document.addEventListener("visibilitychange", handleVisibilityChange);
