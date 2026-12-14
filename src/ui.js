@@ -1038,6 +1038,9 @@ function renderTracks() {
     const hidden = isHidden(name, track.uri) || isLocalFile;
     const card = document.createElement("div");
     card.dataset.index = String(idx);
+    if (track && track.uri) {
+      card.dataset.uri = track.uri;
+    }
     card.className = "track" + (currentTrack && sameRecording(track, currentTrack) ? " current" : "") + (hidden ? " dimmed" : "");
     idx++;
     card.setAttribute("role", "listitem");
@@ -1078,21 +1081,23 @@ function renderTracks() {
       card.appendChild(addBadge);
     }
 
-    const hideToggle = document.createElement("button");
-    hideToggle.type = "button";
-    hideToggle.className = "np-badge track-unhide";
-    hideToggle.style.top = "0";
-    hideToggle.style.right = "0";
-    hideToggle.style.left = "auto";
-    hideToggle.style.bottom = "auto";
-    hideToggle.style.borderRadius = "0 0 0 5px";
-    hideToggle.textContent = hidden ? "+" : "-";
-    hideToggle.addEventListener("click", ev => {
-      ev.stopPropagation();
-      setHidden(name, track.uri, !hidden);
-      renderTracks();
-    });
-    card.appendChild(hideToggle);
+    if (hidden) {
+      const hideToggle = document.createElement("button");
+      hideToggle.type = "button";
+      hideToggle.className = "np-badge track-unhide";
+      hideToggle.style.top = "0";
+      hideToggle.style.right = "0";
+      hideToggle.style.left = "auto";
+      hideToggle.style.bottom = "auto";
+      hideToggle.style.borderRadius = "0 0 0 5px";
+      hideToggle.textContent = "+";
+      hideToggle.addEventListener("click", ev => {
+        ev.stopPropagation();
+        setHidden(name, track.uri, false);
+        renderTracks();
+      });
+      card.appendChild(hideToggle);
+    }
 
     card.addEventListener("pointerdown", ev => {
       if (ev.button !== 0 || ev.target.closest(".track-unhide, .queue-add-badge")) return;
@@ -1204,7 +1209,7 @@ function renderTracks() {
 
 function highlightTracks() {
   if (!el || !el.list) return;
-  const isQueueView = !!(typeof queueTrackListActive !== "undefined" && queueTrackListActive);
+  const isQueueView = Boolean(typeof queueTabActive !== "undefined" && queueTabActive);
   const cards = [...el.list.querySelectorAll(".track")];
   cards.forEach(card => {
     card.classList.remove("current", "playing");
@@ -1221,9 +1226,17 @@ function highlightTracks() {
     return;
   }
   if (!currentTrack) return;
-  cards.forEach(card => {
+  const activeName = typeof sourceName === "function" ? sourceName() : "";
+  const tracks = typeof displayTracks === "function" && activeName ? displayTracks(activeName) : [];
+  cards.forEach((card, idx) => {
     const uri = card.dataset.uri || "";
-    if (uri && currentTrack.uri && uri === currentTrack.uri) {
+    const tIdx = card.dataset.index !== undefined ? Number(card.dataset.index) : idx;
+    const t = Number.isInteger(tIdx) && tracks[tIdx] ? tracks[tIdx] : null;
+    const matched = Boolean(
+      (uri && currentTrack.uri && uri === currentTrack.uri) ||
+      (t && typeof sameRecording === "function" && sameRecording(t, currentTrack))
+    );
+    if (matched) {
       card.classList.add("current", "playing");
     }
   });

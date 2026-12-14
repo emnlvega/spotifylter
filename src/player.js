@@ -516,7 +516,7 @@ function attachQueueCardHandlers(card, track, listEl, doc = document, win = wind
         await playFromGesture(track, token);
         updatePlayerBar(track);
         highlightTracks();
-        if (queueTrackListActive || queueTabActive) {
+        if (queueTabActive) {
           syncQueueViews();
         }
       }).catch(err => setFeedback(err.message, true));
@@ -951,9 +951,49 @@ function renderQueueQuickAddBar(container) {
   container.appendChild(bar);
 } 
 
+async function startPlayingFromQueue() {
+  if (!Array.isArray(manualQueue) || !manualQueue.length) {
+    setFeedback("ERROR queue empty", true);
+    return;
+  }
+  const firstTrack = manualQueue[0];
+  if (!firstTrack || !firstTrack.uri) {
+    setFeedback("ERROR invalid queue track", true);
+    return;
+  }
+  if (typeof playTrack === "function") {
+    await playTrack(firstTrack.uri, firstTrack);
+    return;
+  }
+  if (OFFLINE && typeof applyOfflineTrack === "function") {
+    applyOfflineTrack(firstTrack);
+    return;
+  }
+  if (typeof player !== "undefined" && player && typeof player.playUri === "function") {
+    await player.playUri(firstTrack.uri);
+  }
+}
+
+async function appendToManualQueue(rawText, resolvedList = []) {
+  const ids = typeof parseTrackIds === "function" ? parseTrackIds(rawText) : [];
+  if (!ids.length) {
+    throw new Error("ERROR no tracks");
+  }
+  const token = !OFFLINE && typeof getToken === "function" ? await getToken() : "";
+  const resolved = resolvedList.length === ids.length
+    ? resolvedList
+    : await resolveTracksByIds(ids, token);
+  const existing = manualQueue.filter(t => !resolved.some(r => r.uri === t.uri));
+  manualQueue = [...existing, ...resolved];
+  saveManualQueue();
+  syncQueueViews();
+  return resolved;
+}
+
 function openAddToQueuePanel(targetDoc = document) {
   const doc = targetDoc && targetDoc.body ? targetDoc : document;
   const isPip = doc !== document;
+  const isMobile = !isPip && typeof window !== "undefined" && window.matchMedia && window.matchMedia("(max-width: 720px)").matches;
   const old = doc.getElementById("queue-links-modal");
   if (old) {
     old.remove();
@@ -964,7 +1004,9 @@ function openAddToQueuePanel(targetDoc = document) {
   backdrop.id = "queue-links-modal";
   backdrop.style.cssText = isPip
     ? "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.72);display:flex;align-items:stretch;justify-content:stretch;padding:4px;box-sizing:border-box;"
-    : "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.68);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;";
+    : isMobile
+      ? "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.68);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:8px;box-sizing:border-box;"
+      : "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.68);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;";
   backdrop.addEventListener("click", () => backdrop.remove());
 
   const panel = doc.createElement("div");
@@ -972,14 +1014,16 @@ function openAddToQueuePanel(targetDoc = document) {
   panel.className = "tool-panel";
   panel.style.cssText = isPip
     ? "position:relative;z-index:10000;width:100%;height:100%;max-width:100%;max-height:100%;margin:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);padding:6px;display:flex;flex-direction:column;gap:4px;box-sizing:border-box;color:var(--text);overflow:hidden;"
-    : "position:relative;z-index:10000;max-width:720px;width:94%;max-height:90vh;margin:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:16px;display:flex;flex-direction:column;gap:12px;box-sizing:border-box;color:var(--text);overflow:hidden;";
+    : isMobile
+      ? "position:relative;z-index:10000;max-width:100%;width:100%;max-height:92vh;margin:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:10px;display:flex;flex-direction:column;gap:8px;box-sizing:border-box;color:var(--text);overflow:hidden;"
+      : "position:relative;z-index:10000;max-width:720px;width:94%;max-height:90vh;margin:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:16px;display:flex;flex-direction:column;gap:12px;box-sizing:border-box;color:var(--text);overflow:hidden;";
   panel.addEventListener("click", ev => ev.stopPropagation());
 
   const head = doc.createElement("div");
   head.className = "tool-head";
   head.style.cssText = isPip
     ? "display:flex;align-items:center;justify-content:space-between;gap:4px;padding-bottom:4px;border-bottom:1px solid var(--line);flex-shrink:0;"
-    : "display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:10px;border-bottom:1px solid var(--line);flex-shrink:0;";
+    : "display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:8px;border-bottom:1px solid var(--line);flex-shrink:0;";
   const h3 = doc.createElement("h3");
   h3.textContent = "Queue Links";
   h3.style.cssText = isPip
@@ -999,14 +1043,18 @@ function openAddToQueuePanel(targetDoc = document) {
   hint.className = "tool-hint";
   hint.style.cssText = isPip
     ? "margin:0;font-size:9px;line-height:1.25;color:var(--muted);flex-shrink:0;"
-    : "margin:0;font-size:12px;line-height:1.4;color:var(--muted);flex-shrink:0;";
+    : isMobile
+      ? "margin:0;font-size:11px;line-height:1.3;color:var(--muted);flex-shrink:0;"
+      : "margin:0;font-size:12px;line-height:1.4;color:var(--muted);flex-shrink:0;";
   hint.textContent = "Paste Spotify track links or URIs to pin them to your queue across songs and playlists.";
 
   const area = doc.createElement("textarea");
-  area.rows = isPip ? 2 : 4;
+  area.rows = isPip ? 2 : isMobile ? 3 : 4;
   area.style.cssText = isPip
     ? "width:100%;min-height:36px;max-height:58px;resize:vertical;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:var(--r-sm);padding:4px 6px;font-family:monospace;font-size:10px;line-height:1.3;outline:none;box-sizing:border-box;flex-shrink:0;"
-    : "width:100%;min-height:72px;resize:vertical;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:var(--r-sm);padding:10px;font-family:monospace;font-size:12px;line-height:1.45;outline:none;box-sizing:border-box;flex-shrink:0;";
+    : isMobile
+      ? "width:100%;min-height:56px;max-height:110px;resize:vertical;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:var(--r-sm);padding:8px;font-family:monospace;font-size:11px;line-height:1.35;outline:none;box-sizing:border-box;flex-shrink:0;"
+      : "width:100%;min-height:72px;resize:vertical;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:var(--r-sm);padding:10px;font-family:monospace;font-size:12px;line-height:1.45;outline:none;box-sizing:border-box;flex-shrink:0;";
   area.placeholder = "https://open.spotify.com/track/...";
 
   const previewGrid = doc.createElement("div");
@@ -1014,10 +1062,13 @@ function openAddToQueuePanel(targetDoc = document) {
   previewGrid.className = "np-grid-list";
   previewGrid.style.cssText = isPip
     ? "display:none;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));grid-auto-rows:max-content;align-content:start;gap:4px;flex:1 1 auto;min-height:0;overflow:auto;padding:3px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);box-sizing:border-box;"
-    : "display:none;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));grid-auto-rows:max-content;align-content:start;gap:8px;flex:1 1 auto;min-height:120px;max-height:260px;overflow:auto;padding:8px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);box-sizing:border-box;";
+    : isMobile
+      ? "display:none;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));grid-auto-rows:max-content;align-content:start;gap:6px;flex:1 1 auto;min-height:88px;max-height:200px;overflow:auto;padding:6px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);box-sizing:border-box;"
+      : "display:none;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));grid-auto-rows:max-content;align-content:start;gap:8px;flex:1 1 auto;min-height:120px;max-height:260px;overflow:auto;padding:8px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);box-sizing:border-box;";
 
   let previewToken = 0;
   let resolvedPreviewTracks = [];
+  let addToStart = false;
 
   const formatArtists = t => {
     if (!t) return "";
@@ -1182,25 +1233,100 @@ function openAddToQueuePanel(targetDoc = document) {
   const actions = doc.createElement("div");
   actions.className = "tool-actions";
   actions.style.cssText = isPip
-    ? "display:flex;align-items:center;justify-content:space-between;gap:4px;padding-top:2px;flex-shrink:0;"
-    : "display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:4px;flex-shrink:0;";
+    ? "display:flex;align-items:center;justify-content:space-between;gap:4px;padding-top:2px;flex-shrink:0;flex-wrap:wrap;"
+    : isMobile
+      ? "display:grid;grid-template-columns:1fr 1fr;gap:6px;padding-top:2px;flex-shrink:0;width:100%;"
+      : "display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:4px;flex-shrink:0;flex-wrap:wrap;";
 
   const clearBtn = doc.createElement("button");
   clearBtn.type = "button";
   clearBtn.className = "outline-btn";
   clearBtn.style.cssText = isPip
     ? "display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:5px 7px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--surface-2);color:var(--text);font-size:9px;font-weight:500;cursor:pointer;flex-shrink:0;"
-    : "display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 12px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--surface-2);color:var(--text);font-size:12px;font-weight:500;cursor:pointer;flex-shrink:0;";
+    : isMobile
+      ? "display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:0;width:100%;height:34px;padding:6px 8px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--surface-2);color:var(--text);font-size:11px;font-weight:500;cursor:pointer;box-sizing:border-box;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"
+      : "display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 12px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--surface-2);color:var(--text);font-size:12px;font-weight:500;cursor:pointer;flex-shrink:0;";
   clearBtn.innerHTML = '<i class="fa-solid fa-trash-can"></i><span>Clear queue</span>';
   clearBtn.addEventListener("click", () => clearManualQueue());
+
+  const playQueueBtn = doc.createElement("button");
+  playQueueBtn.type = "button";
+  playQueueBtn.className = "outline-btn";
+  playQueueBtn.style.cssText = isPip
+    ? "display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:5px 7px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--surface-2);color:var(--text);font-size:9px;font-weight:500;cursor:pointer;flex-shrink:0;"
+    : isMobile
+      ? "display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:0;width:100%;height:34px;padding:6px 8px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--surface-2);color:var(--text);font-size:11px;font-weight:500;cursor:pointer;box-sizing:border-box;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"
+      : "display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 12px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--surface-2);color:var(--text);font-size:12px;font-weight:500;cursor:pointer;flex-shrink:0;";
+  playQueueBtn.innerHTML = '<i class="fa-solid fa-play"></i><span>Play queue</span>';
+  playQueueBtn.addEventListener("click", async () => {
+    const ids = typeof parseTrackIds === "function" ? parseTrackIds(area.value) : [];
+    playQueueBtn.disabled = true;
+    try {
+      if (ids.length) {
+        let resolved = ids.map(id => {
+          const hit = resolvedPreviewTracks.find(t => t && t.uri === "spotify:track:" + id);
+          return hit && hit.uri ? hit : null;
+        });
+        const missingIds = ids.filter((_, idx) => !resolved[idx]);
+        if (missingIds.length && typeof resolveTracksByIds === "function") {
+          const token = !OFFLINE && typeof getToken === "function" ? await getToken() : "";
+          const fetched = await resolveTracksByIds(missingIds, token);
+          const byUri = new Map((Array.isArray(fetched) ? fetched : []).filter(r => r && r.uri).map(r => [r.uri, r]));
+          resolved = ids.map((id, idx) => resolved[idx] || byUri.get("spotify:track:" + id) || { uri: "spotify:track:" + id, name: id });
+        }
+        resolved = resolved.map(t => ({ ...t, _queueKind: "manual" }));
+        const existing = manualQueue.filter(t => !resolved.some(r => r.uri === t.uri));
+        manualQueue = addToStart ? [...resolved, ...existing] : [...existing, ...resolved];
+        saveManualQueue();
+        syncQueueViews();
+        area.value = "";
+        previewGrid.innerHTML = "";
+        previewGrid.style.display = "none";
+      }
+      backdrop.remove();
+      if (typeof playAdjacent === "function") {
+        playAdjacent(1, typeof hideOnSkip !== "undefined" ? hideOnSkip : false);
+      }
+    } finally {
+      playQueueBtn.disabled = false;
+    }
+  });
+
+  const toggleWrap = doc.createElement("label");
+  toggleWrap.className = isPip ? "toggle toggle-pip" : isMobile ? "toggle toggle-mobile" : "toggle";
+
+  const togglePrefix = doc.createElement("span");
+  togglePrefix.textContent = "Add at the:";
+
+  const toggleInput = doc.createElement("input");
+  toggleInput.type = "checkbox";
+  toggleInput.checked = addToStart;
+
+  const pillTrack = doc.createElement("span");
+  pillTrack.className = "toggle-track";
+
+  const pillThumb = doc.createElement("span");
+  pillThumb.className = "toggle-thumb";
+  pillTrack.append(pillThumb);
+
+  const toggleText = doc.createElement("span");
+  const syncToggleVisual = () => {
+    addToStart = toggleInput.checked;
+    toggleText.textContent = addToStart ? "Start" : "End";
+  };
+  syncToggleVisual();
+  toggleInput.addEventListener("change", syncToggleVisual);
+  toggleWrap.append(togglePrefix, toggleInput, pillTrack, toggleText);
 
   const addBtn = doc.createElement("button");
   addBtn.type = "button";
   addBtn.className = "tool-create";
   addBtn.style.cssText = isPip
     ? "flex:1;display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:6px 10px;border-radius:var(--r-sm);border:1px solid var(--accent);background:var(--accent);color:var(--bg);font-size:10px;font-weight:600;cursor:pointer;"
-    : "flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 18px;border-radius:var(--r-sm);border:1px solid var(--accent);background:var(--accent);color:var(--bg);font-size:13px;font-weight:600;cursor:pointer;";
-  addBtn.innerHTML = '<i class="fa-solid fa-plus"></i><span>Add</span>';
+    : isMobile
+      ? "display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:0;width:100%;height:36px;padding:6px 10px;border-radius:var(--r-sm);border:1px solid var(--accent);background:var(--accent);color:var(--bg);font-size:12px;font-weight:600;cursor:pointer;box-sizing:border-box;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"
+      : "flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 18px;border-radius:var(--r-sm);border:1px solid var(--accent);background:var(--accent);color:var(--bg);font-size:13px;font-weight:600;cursor:pointer;";
+  addBtn.innerHTML = '<i class="fa-solid fa-plus"></i><span>Add to queue</span>';
   addBtn.addEventListener("click", async () => {
     const ids = typeof parseTrackIds === "function" ? parseTrackIds(area.value) : [];
     if (!ids.length) {
@@ -1210,12 +1336,21 @@ function openAddToQueuePanel(targetDoc = document) {
     addBtn.disabled = true;
     addBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>...</span>';
     try {
-      const token = !OFFLINE && typeof getToken === "function" ? await getToken() : "";
-      const resolved = resolvedPreviewTracks.length === ids.length
-        ? resolvedPreviewTracks
-        : await resolveTracksByIds(ids, token);
+      let resolved = resolvedPreviewTracks.length === ids.length ? resolvedPreviewTracks : [];
+      if (resolved.length !== ids.length) {
+        try {
+          const token = !OFFLINE && typeof getToken === "function" ? await getToken() : "";
+          resolved = await resolveTracksByIds(ids, token);
+        } catch (_) {
+          resolved = ids.map(id => {
+            const found = findTrackFallback("spotify:track:" + id);
+            return found && found.uri ? found : { uri: "spotify:track:" + id, name: id };
+          });
+        }
+      }
+      resolved = resolved.map(t => ({ ...t, _queueKind: "manual" }));
       const existing = manualQueue.filter(t => !resolved.some(r => r.uri === t.uri));
-      manualQueue = [...existing, ...resolved];
+      manualQueue = addToStart ? [...resolved, ...existing] : [...existing, ...resolved];
       saveManualQueue();
       syncQueueViews();
       area.value = "";
@@ -1227,11 +1362,11 @@ function openAddToQueuePanel(targetDoc = document) {
       setFeedback(err.message, true);
     } finally {
       addBtn.disabled = false;
-      addBtn.innerHTML = '<i class="fa-solid fa-plus"></i><span>Add</span>';
+      addBtn.innerHTML = '<i class="fa-solid fa-plus"></i><span>Add to queue</span>';
     }
   });
 
-  actions.append(clearBtn, addBtn);
+  actions.append(clearBtn, playQueueBtn, toggleWrap, addBtn);
   panel.append(head, hint, area, previewGrid, actions);
   backdrop.appendChild(panel);
   doc.body.appendChild(backdrop);

@@ -41,7 +41,12 @@
   var(--surface);
   --backgroundGrad5: linear-gradient(90deg, var(--trtry4), color-mix(in srgb, var(--surface) 50%, transparent), var(--trtry4)),
     var(--surface);
-
+  --btnGradprimaryON: linear-gradient(90deg, var(--action), var(--darkG));
+  --btnGradprimaryOFF: linear-gradient(135deg, var(--blackG), var(--darkG));
+  --btnGradsecondaryON: linear-gradient(90deg, var(--scndry1), var(--scndry3));
+  --btnGradsecondaryOFF: linear-gradient(135deg, var(--scndry4), var(--scndry2));
+  --btnGradtertiaryON: linear-gradient(90deg, var(--trtry1), var(--trtry2));
+  --btnGradtertiaryOFF: linear-gradient(135deg, var(--trtry3), var(--trtry2));
 }
 
 @keyframes ani-your_css_selector_here {
@@ -360,14 +365,14 @@ select:focus, input:focus, textarea:focus {
   gap: 4px;
   align-items: center;
   padding: 4px 8px;
-  background: var(--darkGrad2);
-  border: 1px solid var(--trtry3);
+  background: var(--trtry3);
+  border: 0px solid transparent;
   border-radius: var(--r-sm);
 }
 
 .zoom-group i {
   font-size: 11px;
-  color: var(--trtry2);
+  color: var(--trtry1);
   margin-right: 2px;
 }
 
@@ -375,6 +380,8 @@ select:focus, input:focus, textarea:focus {
   padding: 2px 9px;
   border-radius: 4px;
   font-weight: 700;
+  background: var(--tertiaryGrad);
+  color: var(--trtry4);
   font-size: 13px;
   line-height: 1.4;
 }
@@ -1724,10 +1731,10 @@ body.auth-mode #auth-box {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: var(--darkGrad2);
+  background: var(--btnGradprimaryOFF);
   padding: 8px 16px;
-  color: var(--accent);
-  border: 1px solid var(--darkG);
+  color: var(--blackG);
+  border: 0px solid transparent; 
   border-radius: var(--r-sm);
   font-size: 13px;
   font-weight: 600;
@@ -1735,27 +1742,26 @@ body.auth-mode #auth-box {
   cursor: pointer;
 }
 .outline-btn:hover {
-  color: var(--accent);
-  background: var(--blackG);
-  border-color: var(--accent);
+  background: var(--btnGradprimaryON);
+  border: 0px solid transparent; 
 }
 .outline-btn.on {
-  background: var(--primaryGrad);
+  background: var(--btnGradprimaryON);
   color: var(--white);
 }
 .outline-btn.active {
+  background: var(--btnGradprimaryON);
   color: var(--white);
-  background: var(--primaryGrad);
 }
 
 .outline-btn-scndry {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: var(--darkGrad2);
+  background: var(--btnGradsecondaryOFF);
   padding: 8px 16px;
-  color: var(--scndry1);
-  border: 1px solid var(--scndry4);
+  color: var(--scndry4);
+  border: 0px solid transparent; 
   border-radius: var(--r-sm);
   font-size: 13px;
   font-weight: 600;
@@ -1763,17 +1769,16 @@ body.auth-mode #auth-box {
   cursor: pointer;
 }
 .outline-btn-scndry:hover {
-  color: var(--scndry1);
-  background: var(--scndry4);
-  border-color: var(--scndry1);
+  background: var(--btnGradsecondaryON);
+  border: 0px solid transparent; 
 }
 .outline-btn-scndry.on {
-  background: var(--secondaryGrad);
+  background: var(--btnGradsecondaryON);
   color: var(--white);
 }
 .outline-btn-scndry.active {
-  color: var(--scndry3);
-  background: var(--secondaryGrad);
+  color: var(--white);
+  background: var(--btnGradsecondaryON);
 }
 
 
@@ -3184,10 +3189,10 @@ body.pip-body {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: var(--secondaryGrad);
+  background: var(--btnGradprimaryON);
   padding: 8px 16px;
-  color: var(--white);
-  border: 1px solid var(--scndry1);
+  color: var(--blackG);
+  border: 0px solid transparent; 
   border-radius: var(--r-sm);
   font-size: 13px;
   font-weight: 600;
@@ -3195,17 +3200,16 @@ body.pip-body {
   cursor: pointer;
 }
 .fill-btn:hover {
-  border-color: var(--white);
+  background: var(--btnGradprimaryON);
+  border: 0px solid transparent; 
 }
 .fill-btn.on {
-  color: var(--scndry4);
   background: var(--white);
-  border-color: var(--white);
+  color: var(--white);
 }
 .fill-btn.active {
-  color: var(--scndry4);
   background: var(--white);
-  border-color: var(--white);
+  color: var(--blackG);
 }
 
 .stage-toggle-group {
@@ -3214,8 +3218,8 @@ body.pip-body {
   gap: 2px;
   padding: 2px;
   border-radius: var(--r-sm);
-  border: 1px solid var(--trtry4);
-  background: var(--backgroundGrad5);
+  border: 0px solid var(--trtry4);
+  background: var(--btnGradsecondaryOFF);
   flex-shrink: 0;
   min-height: 35px;
 }
@@ -3225,6 +3229,7 @@ body.pip-body {
   border-radius: calc(var(--r-sm));
   padding: 4px 8px;
   background: transparent;
+  border: 0px solid var(--trtry4);
   color: var(--text);
   font-size: 11px;
   line-height: 1.2;
@@ -3233,7 +3238,9 @@ body.pip-body {
 }
 
 .stage-toggle-btn:hover {
+  background: transparent;
   color: var(--scndry1);
+  border: 0px solid var(--trtry4);
 }
 
 .stage-toggle-btn.active {
@@ -3432,10 +3439,10 @@ body.pip-body {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: var(--darkGrad2);
+  background: var(--btnGradtertiaryOFF);
   padding: 8px 16px;
-  color: var(--trtry1);
-  border: 1px solid var(--trtry3);
+  color: var(--trtry4);
+  border: 0px solid transparent; 
   border-radius: var(--r-sm);
   font-size: 13px;
   font-weight: 600;
@@ -3443,17 +3450,16 @@ body.pip-body {
   cursor: pointer;
 }
 .outline-btn-trtry:hover {
-  color: var(--trtry1);
-  background: var(--trtry4);
-  border-color: var(--trtry1);
+  background: var(--btnGradtertiaryON);
+  border: 0px solid transparent; 
 }
 .outline-btn-trtry.on {
-  background: var(--tertiaryGrad);
+  background: var(--btnGradtertiaryON);
   color: var(--white);
 }
 .outline-btn-trtry.active {
-  color: var(--trtry3);
-  background: var(--tertiaryGrad);
+  background: var(--btnGradtertiaryON);
+  color: var(--white);
 }
 
 
@@ -3600,4 +3606,173 @@ body.pip-body {
     --trtry2 350ms ease,
     --trtry3 350ms ease,
     --trtry4 350ms ease;
+}
+
+@media (max-width: 720px) {
+  .songs-header {
+    gap: 6px;
+    padding: 6px;
+  }
+  .songs-header .songs-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    align-items: center;
+  }
+  .songs-header .songs-row > button {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 32px;
+    padding: 4px 8px;
+    font-size: 11px;
+    justify-content: center;
+  }
+  .songs-header .songs-row > .zoom-group {
+    flex: 0 0 auto;
+    height: 32px;
+    padding: 2px 6px;
+  }
+  .songs-header .songs-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    align-items: center;
+  }
+  .songs-header .songs-tools-spacer {
+    display: none;
+  }
+  .songs-header .songs-tools > button:not([style*="display: none"]) {
+    flex: 1 1 auto;
+    min-width: 34px;
+    width: auto;
+    height: 32px;
+    padding: 4px 7px;
+    font-size: 11px;
+    justify-content: center;
+  }
+  .songs-header .songs-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    align-items: center;
+  }
+  .songs-header .songs-filters > .outline-btn {
+    flex: 0 0 auto;
+    height: 28px;
+    padding: 3px 8px;
+    font-size: 11px;
+    justify-content: center;
+  }
+  .songs-header .songs-filters > .songs-filter-wrap {
+    flex: 1 1 120px;
+    min-width: 100px;
+  }
+  .songs-header .songs-filters > .stage-toggle-group {
+    flex: 0 1 auto;
+    width: auto;
+    display: inline-flex;
+    min-height: 28px;
+    height: 28px;
+  }
+  .songs-header .songs-filters > .stage-toggle-group .stage-toggle-btn {
+    flex: 0 0 auto;
+    height: 100%;
+    padding: 3px 7px;
+    font-size: 10.5px;
+    line-height: 1;
+    white-space: nowrap;
+  }
+}
+
+.songs-tools > button,
+.songs-tools > .outline-btn-trtry,
+.songs-tools > .outline-btn-scndry,
+.songs-tools > .outline-btn {
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--white);
+  flex-shrink: 0;
+}
+
+.toggle input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.toggle-track {
+  position: relative;
+  display: inline-block;
+  width: 30px;
+  height: 18px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--scndry3);
+  background: var(--scndry4);
+  transition: background var(--fast), border-color var(--fast);
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.toggle-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--scndry2);
+  transition: transform var(--fast), background var(--fast);
+}
+
+.toggle input:checked + .toggle-track {
+  background: var(--primaryGrad);
+  border-color: var(--accent);
+}
+
+.toggle input:checked + .toggle-track .toggle-thumb {
+  transform: translateX(12px);
+  background: var(--white);
+}
+
+.toggle-pip {
+  gap: 4px;
+  font-size: 9px;
+}
+
+.toggle-pip .toggle-track {
+  width: 24px;
+  height: 14px;
+}
+
+.toggle-pip .toggle-thumb {
+  width: 8px;
+  height: 8px;
+}
+
+.toggle-pip input:checked + .toggle-track .toggle-thumb {
+  transform: translateX(10px);
+}
+
+.toggle-mobile {
+  justify-content: center;
+  gap: 5px;
+  font-size: 11px;
+  min-width: 0;
+  width: 100%;
+  height: 34px;
+  box-sizing: border-box;
 }

@@ -417,18 +417,17 @@ function syncTrackListControls(doc) {
     btn.classList.toggle("active", btn.dataset.value === currentFilterVal);
   }
 
-  const pipTwoDots = doc.getElementById("pip-two-dots-btn");
-  if (pipTwoDots && typeof ratingDot2Filter !== "undefined") {
-    pipTwoDots.classList.toggle("on", ratingDot2Filter);
-  }
-
-  const pipThreeDots = doc.getElementById("pip-three-dots-btn");
-  if (pipThreeDots && typeof ratingDot3Filter !== "undefined") {
-    pipThreeDots.classList.toggle("on", ratingDot3Filter);
+  const pipCycleDots = doc.getElementById("pip-cycle-dots-btn");
+  if (pipCycleDots) {
+    const d2 = typeof ratingDot2Filter !== "undefined" && ratingDot2Filter;
+    const d3 = typeof ratingDot3Filter !== "undefined" && ratingDot3Filter;
+    pipCycleDots.textContent = d3
+      ? (typeof RATING_LIST_3_NAME !== "undefined" ? RATING_LIST_3_NAME : "")
+      : (typeof RATING_LIST_2_NAME !== "undefined" ? RATING_LIST_2_NAME : "");
+    pipCycleDots.classList.toggle("on", Boolean(d2 || d3));
   }
 
   const isQueueActive = Boolean(
-    (typeof queueTrackListActive !== "undefined" && queueTrackListActive) ||
     (typeof queueTabActive !== "undefined" && queueTabActive) ||
     document.querySelector(".queue-toolbar, #queue-toolbar") ||
     document.body.classList.contains("queue-mode") ||
@@ -478,22 +477,17 @@ function buildTrackListToolbar(doc) {
   const queueBtn = doc.createElement("button");
   queueBtn.type = "button";
   queueBtn.id = "pip-queue-view-btn";
-  queueBtn.className = "outline-btn" + (typeof queueTrackListActive !== "undefined" && queueTrackListActive ? " on active" : "");
+  queueBtn.className = "outline-btn" + (typeof queueTabActive !== "undefined" && queueTabActive ? " on active" : "");
   queueBtn.innerHTML = '<i class="fa-solid fa-bars"></i>';
   queueBtn.title = "Queue";
-  queueBtn.style.flexShrink = "0";
+  queueBtn.style.cssText = "flex-shrink:0;min-height:35px;height:35px;display:inline-flex;align-items:center;justify-content:center;";
   queueBtn.addEventListener("click", () => {
-    const mainQueueBtn = document.querySelector("#queue-toggle-btn, #toggle-queue-btn, [data-action='toggle-queue'], button[title*='Queue' i], button[aria-label*='Queue' i]");
-    if (mainQueueBtn && mainQueueBtn.id !== "pip-queue-view-btn") {
-      mainQueueBtn.click();
-    } else if (typeof queueTrackListActive !== "undefined") {
-      queueTrackListActive = !queueTrackListActive;
-      if (typeof syncQueueViews === "function") syncQueueViews();
-      if (typeof renderTracks === "function") renderTracks();
+    if (typeof queueTabButtonClick === "function") {
+      queueTabButtonClick();
     }
     const pipTrackList = doc.getElementById("track-list");
     if (pipTrackList) delete pipTrackList.dataset.lastHtml;
-    syncTrackListPip();
+    syncTrackListPip(true);
   });
 
   const filterWrap = doc.createElement("div");
@@ -545,9 +539,9 @@ function buildTrackListToolbar(doc) {
   filterSelect.value = typeof songHiddenFilter !== "undefined" ? songHiddenFilter : "all";
 
   const hiddenStages = [
-    { value: "all", label: "All" },
-    { value: "unhidden", label: "Unfiltered" },
-    { value: "hidden", label: "Filtered" }
+    { value: "all", html: '<i class="fa-solid fa-layer-group"></i>', title: "All songs" },
+    { value: "unhidden", html: '<i class="fa-solid fa-eye"></i>', title: "Unfiltered" },
+    { value: "hidden", html: '<i class="fa-solid fa-eye-slash"></i>', title: "Filtered" }
   ];
 
   const hiddenStageGroup = doc.createElement("div");
@@ -568,7 +562,8 @@ function buildTrackListToolbar(doc) {
     btn.type = "button";
     btn.className = "stage-toggle-btn";
     btn.dataset.value = st.value;
-    btn.textContent = st.label;
+    btn.title = st.title;
+    btn.innerHTML = st.html;
     btn.addEventListener("click", () => {
       filterSelect.value = st.value;
       if (typeof songHiddenFilter !== "undefined") {
@@ -589,39 +584,45 @@ function buildTrackListToolbar(doc) {
 
   paintHiddenStages(filterSelect.value);
 
-  const twoDotsBtn = doc.createElement("button");
-  twoDotsBtn.type = "button";
-  twoDotsBtn.id = "pip-two-dots-btn";
-  twoDotsBtn.className = "outline-btn" + (typeof ratingDot2Filter !== "undefined" && ratingDot2Filter ? " on" : "");
-  twoDotsBtn.textContent = typeof RATING_LIST_2_NAME !== "undefined" ? RATING_LIST_2_NAME : "";
-  twoDotsBtn.addEventListener("click", () => {
-    if (typeof ratingDot2Filter !== "undefined") {
-      ratingDot2Filter = !ratingDot2Filter;
-      twoDotsBtn.classList.toggle("on", ratingDot2Filter);
+  const cycleDotsBtn = doc.createElement("button");
+  cycleDotsBtn.type = "button";
+  cycleDotsBtn.id = "pip-cycle-dots-btn";
+  cycleDotsBtn.className = "outline-btn";
+  cycleDotsBtn.style.cssText = "width:64px;min-width:64px;max-width:64px;padding:0;min-height:35px;height:35px;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;text-align:center;";
+  const paintCycleDots = () => {
+    if (typeof ratingDot3Filter !== "undefined" && ratingDot3Filter) {
+      cycleDotsBtn.textContent = typeof RATING_LIST_3_NAME !== "undefined" ? RATING_LIST_3_NAME : "";
+      cycleDotsBtn.classList.add("on");
+    } else if (typeof ratingDot2Filter !== "undefined" && ratingDot2Filter) {
+      cycleDotsBtn.textContent = typeof RATING_LIST_2_NAME !== "undefined" ? RATING_LIST_2_NAME : "";
+      cycleDotsBtn.classList.add("on");
+    } else {
+      cycleDotsBtn.textContent = typeof RATING_LIST_2_NAME !== "undefined" ? RATING_LIST_2_NAME : "";
+      cycleDotsBtn.classList.remove("on");
     }
+  };
+  paintCycleDots();
+  cycleDotsBtn.addEventListener("click", () => {
+    if (typeof ratingDot2Filter !== "undefined" && typeof ratingDot3Filter !== "undefined") {
+      if (!ratingDot2Filter && !ratingDot3Filter) {
+        ratingDot2Filter = true;
+        ratingDot3Filter = false;
+      } else if (ratingDot2Filter && !ratingDot3Filter) {
+        ratingDot2Filter = false;
+        ratingDot3Filter = true;
+      } else {
+        ratingDot2Filter = false;
+        ratingDot3Filter = false;
+      }
+    }
+    paintCycleDots();
     if (typeof syncRatingDotFilterState === "function") {
       syncRatingDotFilterState();
     }
     syncTrackListPip();
   });
 
-  const threeDotsBtn = doc.createElement("button");
-  threeDotsBtn.type = "button";
-  threeDotsBtn.id = "pip-three-dots-btn";
-  threeDotsBtn.className = "outline-btn" + (typeof ratingDot3Filter !== "undefined" && ratingDot3Filter ? " on" : "");
-  threeDotsBtn.textContent = typeof RATING_LIST_3_NAME !== "undefined" ? RATING_LIST_3_NAME : "";
-  threeDotsBtn.addEventListener("click", () => {
-    if (typeof ratingDot3Filter !== "undefined") {
-      ratingDot3Filter = !ratingDot3Filter;
-      threeDotsBtn.classList.toggle("on", ratingDot3Filter);
-    }
-    if (typeof syncRatingDotFilterState === "function") {
-      syncRatingDotFilterState();
-    }
-    syncTrackListPip();
-  });
-
-  topRow.append(queueBtn, filterWrap, filterSelect, twoDotsBtn, threeDotsBtn, hiddenStageGroup);
+  topRow.append(queueBtn, filterWrap, filterSelect, cycleDotsBtn, hiddenStageGroup);
 
   const queueSubBar = doc.createElement("div");
   queueSubBar.id = "pip-queue-toolbar-slot";
@@ -645,26 +646,126 @@ function syncTrackListPip(forceSync = false) {
     }
   }
 
+  const srcName = (typeof getPlaybackSource === "function" && getPlaybackSource()) || (typeof sourceName === "function" ? sourceName() : "");
+  const srcEntry = (typeof PLAYLISTS !== "undefined" && PLAYLISTS[srcName]) || (typeof cache !== "undefined" && cache[srcName]) || null;
+  const titleStr = (srcEntry && (srcEntry.label || srcEntry.name)) || srcName || "";
+  const coverSrc = (srcEntry && srcEntry.image) || (typeof PLACEHOLDER !== "undefined" ? PLACEHOLDER : "");
+
   let pipTitleBar = doc.getElementById("pip-track-title-bar");
   if (!pipTitleBar) {
     const wrap = doc.querySelector(".pip-track-list-wrap") || doc.body;
     pipTitleBar = doc.createElement("div");
     pipTitleBar.id = "pip-track-title-bar";
     pipTitleBar.className = "pip-track-title-bar";
-    pipTitleBar.style.cssText = "display:flex;align-items:center;min-width:0;max-width:100%;width:100%;overflow:hidden;flex-shrink:0;";
+    pipTitleBar.style.cssText = "display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;width:100%;padding:5px 8px;border-radius:var(--r-sm);background:var(--darkGrad);border:1px solid var(--line);overflow:visible;flex-shrink:0;position:relative;";
+
+    const pipTitleImg = doc.createElement("img");
+    pipTitleImg.id = "pip-track-title-img";
+    pipTitleImg.className = "pip-track-title-img";
+    pipTitleImg.alt = "";
+    pipTitleImg.style.cssText = "width:22px;height:22px;border-radius:4px;object-fit:cover;flex-shrink:0;border:1px solid var(--line);";
+
     const pipTitleText = doc.createElement("span");
     pipTitleText.id = "pip-track-title-text";
     pipTitleText.className = "pip-track-title-text";
-    pipTitleText.style.cssText = "flex:1 1 0;min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;";
-    pipTitleBar.appendChild(pipTitleText);
+    pipTitleText.style.cssText = "flex:1 1 0;min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;font-weight:600;color:var(--text);letter-spacing:0.01em;";
+
+    const pipTitleBadge = doc.createElement("button");
+    pipTitleBadge.type = "button";
+    pipTitleBadge.id = "pip-track-title-badge";
+    pipTitleBadge.className = "pip-track-title-badge";
+    pipTitleBadge.title = "Select playlist";
+    pipTitleBadge.style.cssText = "width:22px;height:22px;padding:0;border-radius:4px;border:1px solid var(--line);background:var(--surface-2);overflow:hidden;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;";
+
+    const pipPickerImg = doc.createElement("img");
+    pipPickerImg.id = "pip-track-picker-img";
+    pipPickerImg.alt = "";
+    pipPickerImg.style.cssText = "width:100%;height:100%;object-fit:cover;display:block;";
+    pipTitleBadge.appendChild(pipPickerImg);
+
+    pipTitleBadge.addEventListener("click", ev => {
+      ev.stopPropagation();
+      let picker = doc.getElementById("pip-playlist-picker");
+      if (picker) {
+        picker.remove();
+        return;
+      }
+      picker = doc.createElement("div");
+      picker.id = "pip-playlist-picker";
+      picker.style.cssText = "position:fixed;top:38px;right:8px;z-index:9999;display:grid;grid-template-columns:repeat(auto-fill,minmax(34px,1fr));gap:4px;padding:6px;max-width:min(240px,calc(100vw - 16px));max-height:190px;overflow-y:auto;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-sm);";
+
+      const names = typeof gridOrder === "function"
+        ? [...new Set([...gridOrder("source"), ...(typeof SOURCE_CANDIDATES !== "undefined" ? SOURCE_CANDIDATES : [])])]
+        : Object.keys(typeof PLAYLISTS !== "undefined" ? PLAYLISTS : {});
+      const currentListName = typeof sourceName === "function" ? sourceName() : "";
+
+      for (const name of names) {
+        const entry = (typeof PLAYLISTS !== "undefined" && PLAYLISTS[name]) || (typeof cache !== "undefined" && cache[name]);
+        if (!entry) continue;
+        const pBtn = doc.createElement("button");
+        pBtn.type = "button";
+        pBtn.title = entry.label || name;
+        pBtn.style.cssText = `width:34px;height:34px;padding:0;border-radius:4px;overflow:hidden;cursor:pointer;background:var(--bg);border:1px solid ${name === currentListName ? "var(--accent)" : "var(--line)"};`;
+        const pImg = doc.createElement("img");
+        pImg.alt = "";
+        pImg.style.cssText = "width:100%;height:100%;object-fit:cover;display:block;";
+        const imgUrl = entry.image || (typeof cache !== "undefined" && cache[name] && cache[name].image) || (typeof PLACEHOLDER !== "undefined" ? PLACEHOLDER : "");
+        if (imgUrl) pImg.src = imgUrl;
+        pBtn.appendChild(pImg);
+        pBtn.addEventListener("click", async e => {
+          e.stopPropagation();
+          picker.remove();
+          if (typeof selectSource === "function") {
+            await selectSource(name, false);
+          }
+          const listEl = doc.getElementById("track-list");
+          if (listEl) delete listEl.dataset.lastHtml;
+          syncTrackListPip(true);
+        });
+        picker.appendChild(pBtn);
+      }
+
+      doc.body.appendChild(picker);
+      const closePicker = closeEv => {
+        if (!picker.contains(closeEv.target) && !pipTitleBadge.contains(closeEv.target)) {
+          picker.remove();
+          doc.removeEventListener("click", closePicker);
+        }
+      };
+      setTimeout(() => doc.addEventListener("click", closePicker), 0);
+    });
+
+    pipTitleBar.append(pipTitleImg, pipTitleText, pipTitleBadge);
     wrap.insertBefore(pipTitleBar, wrap.firstChild);
   }
+
+  const pipTitleImg = doc.getElementById("pip-track-title-img");
+  if (pipTitleImg) {
+    if (coverSrc) {
+      pipTitleImg.src = coverSrc;
+      pipTitleImg.style.display = "block";
+    } else {
+      pipTitleImg.style.display = "none";
+    }
+  }
+
   const pipTitleText = doc.getElementById("pip-track-title-text");
   if (pipTitleText) {
-    const srcName = (typeof getPlaybackSource === "function" && getPlaybackSource()) || (typeof sourceName === "function" ? sourceName() : "");
-    const titleStr = (typeof PLAYLISTS !== "undefined" && PLAYLISTS[srcName] && (PLAYLISTS[srcName].label || PLAYLISTS[srcName].name)) || srcName || "";
     pipTitleText.textContent = titleStr;
     pipTitleText.title = titleStr;
+  }
+
+  const activeListName = typeof sourceName === "function" ? sourceName() : "";
+  const activeListEntry = (typeof PLAYLISTS !== "undefined" && PLAYLISTS[activeListName]) || (typeof cache !== "undefined" && cache[activeListName]) || null;
+  const activeListCover = (activeListEntry && activeListEntry.image) || coverSrc || "";
+  const pipPickerImg = doc.getElementById("pip-track-picker-img");
+  if (pipPickerImg) {
+    if (activeListCover) {
+      pipPickerImg.src = activeListCover;
+      pipPickerImg.style.display = "block";
+    } else {
+      pipPickerImg.style.display = "none";
+    }
   }
 
   syncTrackListControls(doc);
@@ -674,7 +775,6 @@ function syncTrackListPip(forceSync = false) {
   if (!sourceTrackList || !pipTrackList) return;
 
   const isQueueActive = Boolean(
-    (typeof queueTrackListActive !== "undefined" && queueTrackListActive) ||
     (typeof queueTabActive !== "undefined" && queueTabActive) ||
     document.querySelector(".queue-toolbar, #queue-toolbar") ||
     document.body.classList.contains("queue-mode") ||
@@ -1000,6 +1100,11 @@ function syncTrackListPip(forceSync = false) {
   pipTrackList.dataset.queueMode = isQueueActive ? "1" : "0";
 
   const allPipCards = [...pipTrackList.children];
+  const activeUri = (typeof currentTrack !== "undefined" && currentTrack && currentTrack.uri) || "";
+  const activeName = ((typeof currentTrack !== "undefined" && currentTrack && currentTrack.name) || "").trim().toLowerCase();
+  const activeSrcCard = activeUri ? sourceTrackList.querySelector(`[data-uri="${activeUri}"]`) : null;
+  const activeSrcIdx = activeSrcCard ? [...sourceTrackList.children].indexOf(activeSrcCard) : -1;
+
   for (let i = 0; i < allPipCards.length; i++) {
     const child = allPipCards[i];
     if (!child.classList.contains("track")) {
@@ -1065,6 +1170,16 @@ function syncTrackListPip(forceSync = false) {
     if (addBadge) addBadge.style.display = "none";
     const remBadge = child.querySelector(".queue-remove-badge");
     if (remBadge) remBadge.style.display = "none";
+
+    const cardName = ((child.querySelector(".track-name")?.textContent) || (trackMatch && trackMatch.name) || "").trim().toLowerCase();
+    const isCurrentTrack = Boolean(
+      (activeUri && uri === activeUri) ||
+      (!activeUri && activeSrcIdx >= 0 && idx === activeSrcIdx) ||
+      (activeUri && typeof sameRecording === "function" && uri && sameRecording({ uri }, currentTrack)) ||
+      (activeName && cardName && cardName === activeName)
+    );
+    child.classList.toggle("current", isCurrentTrack);
+    child.classList.toggle("playing", isCurrentTrack);
 
     if (trackMatch && !child.dataset.pipContextBound) {
       child.dataset.pipContextBound = "1";

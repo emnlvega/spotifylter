@@ -124,7 +124,7 @@ async function boot() {
   const songsToggle = document.createElement("button");
   songsToggle.type = "button";
   songsToggle.className = "fill-btn";
-  songsToggle.innerHTML = '<i class="fa-solid fa-list-ul"></i><span>Songs</span>';
+  songsToggle.innerHTML = '<span style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1;"><span style="display:inline-flex;align-items:center;gap:2px;"><i class="fa-solid fa-list"></i><i class="fa-solid fa-chevron-down"></i></span><span style="font-size:8px;line-height:1;text-align:center;">Songs</span></span>';
 
   const skipToggle = document.createElement("button");
   skipToggle.type = "button";
@@ -151,32 +151,56 @@ async function boot() {
 
   window.paintPlayerFilter();
 
+  const pKey = "sp_player_scale";
+  const sKey = "sp_songs_scale";
+  const isSongsOpen = () => el.list.style.display !== "none";
+
+  const applyZoom = () => {
+    const v = Number(localStorage.getItem(sKey) || 1);
+    el.list.style.gridTemplateColumns = `repeat(auto-fill, minmax(${Math.round(160 * v)}px, 1fr))`;
+  };
+
   const playerZoom = document.createElement("div");
   playerZoom.className = "zoom-group";
   const playerZoomIcon = document.createElement("i");
   playerZoomIcon.className = "fa-solid fa-music";
-  playerZoomIcon.title = "Player size";
+  const syncZoomMode = () => {
+    const songsActive = isSongsOpen();
+    playerZoomIcon.className = songsActive ? "fa-solid fa-list-ul" : "fa-solid fa-music";
+    playerZoomIcon.title = songsActive ? "Track list zoom" : "Player size";
+  };
   const pDown = document.createElement("button");
   pDown.type = "button";
-  pDown.className= "outline-btn-trtry";
+  pDown.className = "outline-btn-trtry";
   pDown.textContent = "-";
   const pUp = document.createElement("button");
   pUp.type = "button";
-  pUp.className= "outline-btn-trtry";
+  pUp.className = "outline-btn-trtry";
   pUp.textContent = "+";
-  const pKey = "sp_player_scale";
   pDown.addEventListener("click", () => {
-    const v = Math.max(0.6, Number(localStorage.getItem(pKey) || 1) - 0.1);
-    localStorage.setItem(pKey, String(v));
-    applyPlayerScale(v);
+    if (isSongsOpen()) {
+      localStorage.setItem(sKey, String(Math.max(0.25, Number((Number(localStorage.getItem(sKey) || 1) - 0.1).toFixed(2)))));
+      applyZoom();
+    } else {
+      const v = Math.max(0.6, Number(localStorage.getItem(pKey) || 1) - 0.1);
+      localStorage.setItem(pKey, String(v));
+      applyPlayerScale(v);
+    }
   });
   pUp.addEventListener("click", () => {
-    const v = Math.min(2, Number(localStorage.getItem(pKey) || 1) + 0.1);
-    localStorage.setItem(pKey, String(v));
-    applyPlayerScale(v);
+    if (isSongsOpen()) {
+      localStorage.setItem(sKey, String(Math.min(2, Number((Number(localStorage.getItem(sKey) || 1) + 0.1).toFixed(2)))));
+      applyZoom();
+    } else {
+      const v = Math.min(2, Number(localStorage.getItem(pKey) || 1) + 0.1);
+      localStorage.setItem(pKey, String(v));
+      applyPlayerScale(v);
+    }
   });
   playerZoom.append(playerZoomIcon, pDown, pUp);
   applyPlayerScale(localStorage.getItem(pKey) || 1);
+  applyZoom();
+  syncZoomMode();
 
   const ratingToggle = document.createElement("button");
   ratingToggle.type = "button";
@@ -209,13 +233,14 @@ async function boot() {
   const unhideBtn = document.createElement("button");
   unhideBtn.type = "button";
   unhideBtn.className = "outline-btn-scndry";
-  unhideBtn.innerHTML = '<i class="fa-solid fa-eye"></i><span>Unfilter all</span>';
+  unhideBtn.innerHTML = '<span style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1;"><span style="display:inline-flex;align-items:center;gap:2px;"><i class="fa-solid fa-eye"></i><span>/</span><i class="fa-solid fa-filter"></i></span><span style="font-size:8px;line-height:1;text-align:center;">Unfilter</span></span>';
+  unhideBtn.title = "Unfilter all";
   unhideBtn.addEventListener("click", () => unhideAll());
 
   const undoBtn = document.createElement("button");
   undoBtn.type = "button";
   undoBtn.className = "outline-btn-trtry";
-  undoBtn.innerHTML = '<i class="fa-solid fa-rotate-left"></i>';
+  undoBtn.innerHTML = '<span style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1;"><i class="fa-solid fa-rotate-left"></i><span style="font-size:8px;line-height:1;text-align:center;">Undo</span></span>';
   undoBtn.title = "Undo last hidden song (Ctrl+Z)";
   undoBtn.addEventListener("click", () => undoLastHide());
 
@@ -232,7 +257,7 @@ async function boot() {
   reverseBtn.className = "outline-btn-trtry";
   const paintReverse = () => {
     reverseBtn.classList.toggle("on", reverseOrder);
-    reverseBtn.innerHTML = '<i class="fa-solid fa-arrow-down-wide-short"></i>';
+    reverseBtn.innerHTML = '<span style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1;"><i class="fa-solid fa-arrow-down-wide-short"></i><span style="font-size:8px;line-height:1;text-align:center;">Reverse</span></span>';
   };
   paintReverse();
   reverseBtn.addEventListener("click", () => {
@@ -247,59 +272,50 @@ async function boot() {
   const twoDotsBtn = document.createElement("button");
   twoDotsBtn.type = "button";
   twoDotsBtn.className = "outline-btn";
-  twoDotsBtn.textContent = RATING_LIST_2_NAME;
-  const paintTwoDots = () => {
-    twoDotsBtn.classList.toggle("on", ratingDot2Filter);
-  };
-  paintTwoDots();
-  twoDotsBtn.addEventListener("click", () => {
-    ratingDot2Filter = !ratingDot2Filter;
-    paintTwoDots();
-    syncRatingDotFilterState();
-  });
+  twoDotsBtn.style.display = "none";
 
   const threeDotsBtn = document.createElement("button");
   threeDotsBtn.type = "button";
   threeDotsBtn.className = "outline-btn";
-  threeDotsBtn.textContent = RATING_LIST_3_NAME;
-  const paintThreeDots = () => {
-    threeDotsBtn.classList.toggle("on", ratingDot3Filter);
+  threeDotsBtn.style.display = "none";
+
+  const cycleDotsBtn = document.createElement("button");
+  cycleDotsBtn.type = "button";
+  cycleDotsBtn.className = "outline-btn";
+  cycleDotsBtn.style.width = "64px";
+  cycleDotsBtn.style.minWidth = "64px";
+  cycleDotsBtn.style.maxWidth = "64px";
+  cycleDotsBtn.style.padding = "6px 0";
+  const paintCycleDots = () => {
+    if (ratingDot3Filter) {
+      cycleDotsBtn.textContent = RATING_LIST_3_NAME;
+      cycleDotsBtn.classList.add("on");
+    } else if (ratingDot2Filter) {
+      cycleDotsBtn.textContent = RATING_LIST_2_NAME;
+      cycleDotsBtn.classList.add("on");
+    } else {
+      cycleDotsBtn.textContent = RATING_LIST_2_NAME;
+      cycleDotsBtn.classList.remove("on");
+    }
   };
-  paintThreeDots();
-  threeDotsBtn.addEventListener("click", () => {
-    ratingDot3Filter = !ratingDot3Filter;
-    paintThreeDots();
+  paintCycleDots();
+  cycleDotsBtn.addEventListener("click", () => {
+    if (!ratingDot2Filter && !ratingDot3Filter) {
+      ratingDot2Filter = true;
+      ratingDot3Filter = false;
+    } else if (ratingDot2Filter && !ratingDot3Filter) {
+      ratingDot2Filter = false;
+      ratingDot3Filter = true;
+    } else {
+      ratingDot2Filter = false;
+      ratingDot3Filter = false;
+    }
+    paintCycleDots();
     syncRatingDotFilterState();
   });
 
   const spacer = document.createElement("span");
   spacer.className = "songs-tools-spacer";
-
-  const sKey = "sp_songs_scale";
-  const applyZoom = () => {
-    const v = Number(localStorage.getItem(sKey) || 1);
-    el.list.style.gridTemplateColumns = `repeat(auto-fill, minmax(${Math.round(160 * v)}px, 1fr))`;
-  };
-  const sDown = document.createElement("button");
-  sDown.type = "button";
-  sDown.className= "outline-btn-scndry";
-  sDown.textContent = "-";
-  const sUp = document.createElement("button");
-  sUp.type = "button";
-  sUp.className= "outline-btn-scndry";
-  sUp.textContent = "+";
-  sDown.addEventListener("click", () => {
-    localStorage.setItem(sKey, String(Math.max(0.25, Number((Number(localStorage.getItem(sKey) || 1) - 0.1).toFixed(2)))));
-    applyZoom();
-  });
-  sUp.addEventListener("click", () => {
-    localStorage.setItem(sKey, String(Math.min(2, Number((Number(localStorage.getItem(sKey) || 1) + 0.1).toFixed(2)))));
-    applyZoom();
-  });
-  const songsZoom = document.createElement("div");
-  songsZoom.className = "zoom-group";
-  songsZoom.append(sDown, sUp);
-  applyZoom();
 
   const songsFilters = document.createElement("div");
   songsFilters.className = "songs-filters";
@@ -338,9 +354,9 @@ async function boot() {
   hiddenSelect.value = songHiddenFilter;
 
   const hiddenStages = [
-    { value: "all", label: "All" },
-    { value: "unhidden", label: "Unfiltered" },
-    { value: "hidden", label: "Filtered" }
+    { value: "all", html: '<i class="fa-solid fa-layer-group"></i>', title: "All songs" },
+    { value: "unhidden", html: '<i class="fa-solid fa-eye"></i>', title: "Unfiltered" },
+    { value: "hidden", html: '<i class="fa-solid fa-eye-slash"></i>', title: "Filtered" }
   ];
   const hiddenStageGroup = document.createElement("div");
   hiddenStageGroup.className = "stage-toggle-group";
@@ -355,7 +371,8 @@ async function boot() {
     btn.type = "button";
     btn.className = "stage-toggle-btn";
     btn.dataset.value = st.value;
-    btn.textContent = st.label;
+    btn.title = st.title;
+    btn.innerHTML = st.html;
     btn.addEventListener("click", () => {
       hiddenSelect.value = st.value;
       songHiddenFilter = st.value;
@@ -381,8 +398,8 @@ async function boot() {
   queueToggle.className = "outline-btn-scndry";
   const paintQueue = () => {
     queueToggle.classList.toggle("on", filterQueue);
-    queueToggle.innerHTML = '<i class="fa-solid fa-bars"></i><span>Queue filter</span>';
-    queueToggle.title = filterQueue ? "Next/prev walk only filtered songs" : "Next/prev walk the full playlist";
+    queueToggle.innerHTML = '<span style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1;"><span style="display:inline-flex;align-items:center;gap:2px;"><i class="fa-solid fa-bars"></i><span>/</span><i class="fa-solid fa-filter"></i></span><span style="font-size:8px;line-height:1;text-align:center;">Queue</span></span>';
+    queueToggle.title = filterQueue ? "Queue filter: Next/prev walk only filtered songs" : "Queue filter: Next/prev walk the full playlist";
   };
   paintQueue();
   queueToggle.addEventListener("click", () => {
@@ -418,10 +435,10 @@ async function boot() {
   queueTabBtn.innerHTML = '<i class="fa-solid fa-bars"></i><span>Queue</span>';
   queueTabBtn.title = "View queue in track list";
   queueTabBtn.addEventListener("click", queueTabButtonClick);
-  songsFilters.append(queueTabBtn, filterWrap, hiddenSelect, hiddenStageGroup, sortSelect);
+  songsFilters.append(queueTabBtn, hiddenStageGroup, filterWrap, hiddenSelect, sortSelect);
   wireShuffleQueueSync();
 
-  songsTools.append(playSourceBtn, twoDotsBtn, threeDotsBtn, unhideBtn, undoBtn, trackListWinBtn, reverseBtn, queueToggle, spacer, songsZoom);
+  songsTools.append(playSourceBtn, twoDotsBtn, threeDotsBtn, cycleDotsBtn, unhideBtn, undoBtn, trackListWinBtn, reverseBtn, queueToggle, spacer);
 
   const songsHeader = document.createElement("div");
   songsHeader.className = "songs-header";
@@ -430,13 +447,19 @@ async function boot() {
   el.list.style.display = "none";
   songsTools.style.display = "none";
   songsFilters.style.display = "none";
+  const paintSongsToggle = open => {
+    songsToggle.classList.toggle("active", open);
+    songsToggle.innerHTML = `<span style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1;"><span style="display:inline-flex;align-items:center;gap:2px;"><i class="fa-solid fa-list"></i><i class="fa-solid fa-chevron-${open ? "up" : "down"}"></i></span><span style="font-size:8px;line-height:1;text-align:center;">Songs</span></span>`;
+  };
+  paintSongsToggle(false);
   songsToggle.addEventListener("click", () => {
     const open = el.list.style.display === "none";
     setTracksOpen(open);
     el.list.style.display = open ? "grid" : "none";
     songsTools.style.display = open ? "flex" : "none";
     songsFilters.style.display = open ? "flex" : "none";
-    songsToggle.classList.toggle("active", open);
+    paintSongsToggle(open);
+    syncZoomMode();
   });
 
   const songsPanel = document.createElement("div");
