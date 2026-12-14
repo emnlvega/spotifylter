@@ -13,8 +13,1228 @@ function enqueueNext(track) {
   if (!track || !track.uri) return;
   manualQueue = manualQueue.filter(t => t.uri !== track.uri);
   manualQueue.unshift(track);
-  refreshNpPanel();
+  saveManualQueue();
+  syncQueueViews();
   setFeedback("added to queue: " + track.name, false);
+}
+
+const MANUAL_QUEUE_KEY = "sp_manual_queue";
+let queueTabActive = false;
+
+function saveManualQueue() {
+  try {
+    localStorage.setItem(MANUAL_QUEUE_KEY, JSON.stringify(Array.isArray(manualQueue) ? manualQueue : []));
+  } catch (_) {}
+}
+
+function loadManualQueue() {
+  const raw = localStorage.getItem(MANUAL_QUEUE_KEY);
+  if (!raw) {
+    manualQueue = [];
+    return manualQueue;
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    manualQueue = Array.isArray(parsed) ? parsed.filter(t => t && t.uri) : [];
+  } catch (_) {
+    manualQueue = [];
+  }
+  return manualQueue;
+}
+
+function isPinnedQueueTrack(track) {
+  if (!track || !track.uri || !Array.isArray(manualQueue)) return false;
+  return manualQueue.some(t => t.uri === track.uri || (typeof sameRecording === "function" && sameRecording(t, track)));
+}
+
+function consumePinnedQueueTrack(track) {
+  if (!track || !Array.isArray(manualQueue) || !manualQueue.length) return;
+  const before = manualQueue.length;
+  manualQueue = manualQueue.filter(t => t.uri !== track.uri && !(typeof sameRecording === "function" && sameRecording(t, track)));
+  if (manualQueue.length !== before) {
+    saveManualQueue();
+  }
+}
+
+function clearManualQueue() {
+  manualQueue = [];
+  saveManualQueue();
+  syncQueueViews();
+  setFeedback("cleared pinned queue", false);
+}
+
+function syncQueueViews() {
+  refreshNpPanel();
+  if (queueTabActive) {
+    renderQueueInTrackList();
+  }
+  if (typeof syncTrackListPip === "function") {
+    syncTrackListPip();
+  }
+}
+
+function applyQueueTrackHighlight(card, track, index, listEl) {
+  const isQueueList = !!(listEl && listEl.id === "track-list");
+  const isPlayingCard = !isQueueList && !!(currentTrack && track && sameRecording(track, currentTrack));
+  const pinned = isPinnedQueueTrack(track);
+  card.classList.toggle("current", isPlayingCard || pinned);
+  card.classList.toggle("pinned", pinned);
+  card.classList.toggle("manual-queued", pinned);
+  card.dataset.index = String(index);
+}
+
+function buildQueueCardElement(track, index, listEl, options = {}) {
+  const { includeDuration = false, showPinBadge = true, onPlay = null } = options;
+  const pinned = track && track._queueKind === "manual" ? true : isPinnedQueueTrack(track);
+  const isQueueList = !!(listEl && listEl.id === "track-list");
+  const card = document.createElement("div");
+  card.className = "track" + (!isQueueList && pinned ? " current pinned manual-queued" : pinned ? " pinned manual-queued" : "");
+  card.dataset.uri = track.uri;
+  card.dataset.index = String(index);
+  card.dataset.queueKind = track && track._queueKind === "manual" ? "manual" : "auto";
+  if (track && typeof track._manualIndex === "number") {
+    card.dataset.manualIndex = String(track._manualIndex);
+  }
+  card.setAttribute("role", isQueueList ? "listitem" : "button");
+
+  const img = document.createElement("img");
+  img.alt = "";
+  img.draggable = false;
+  bindImg(img, track.image);
+
+  const meta = document.createElement("div");
+  meta.innerHTML = includeDuration
+    ? `<p class="track-name"></p><p class="track-artists"></p><p class="track-dur"></p>`
+    : `<p class="track-name"></p><p class="track-artists"></p>`;
+  meta.querySelector(".track-name").textContent = track.name || track.uri;
+  meta.querySelector(".track-artists").textContent = track.artists || "";
+  if (includeDuration) {
+    meta.querySelector(".track-dur").textContent = formatMs(track.durationMs || 0);
+  }
+
+  if (index === 0) {
+    const badge = document.createElement("span");
+    badge.className = "np-next-badge";
+    badge.textContent = "next";
+    card.appendChild(badge);
+  } else if (showPinBadge && pinned) {
+    const pinBadge = document.createElement("span");
+    pinBadge.className = "np-next-badge";
+    pinBadge.textContent = "queued";
+    card.appendChild(pinBadge);
+  }
+
+  const actionBtn = document.createElement("span");
+  actionBtn.className = "np-tile-btn";
+  actionBtn.setAttribute("role", "button");
+  actionBtn.textContent = "-";
+  actionBtn.title = pinned ? "Remove from pinned queue" : "Remove from queue";
+  actionBtn.addEventListener("click", ev => {
+    ev.stopPropagation();
+    removeFromQueue(track);
+  });
+
+  if (listEl) {
+    attachQueueDrag(card, track, listEl);
+  }
+  attachQueueContextMenu(card, track, document);
+
+  card.append(img, meta, actionBtn);
+  card.addEventListener("click", async () => {
+    if (card.dataset.justDragged) return;
+    try {
+      consumePinnedQueueTrack(track);
+      const token = !OFFLINE ? await getToken() : "";
+      currentTrack = track;
+      updatePlayerBar(track);
+      changedPlayingNow();
+      previewRunning = false;
+      previewAbort = false;
+      await playFromGesture(track, token);
+      renderTracks();
+      highlightTracks();
+      markGridHasTrack();
+      paintVersionsButton();
+      syncQueueViews();
+      if (typeof onPlay === "function") onPlay(track);
+      if (previewMode) {
+        const scheduledUri = track.uri;
+        const expectedSeq = _playingChangeSeq;
+        setTimeout(() => {
+          if (!previewMode || _playingChangeSeq !== expectedSeq) return;
+          if (!currentTrack || currentTrack.uri !== scheduledUri) return;
+          previewRunning = false;
+          previewAbort = false;
+          if (OFFLINE) runOfflinePreview();
+          else runPreviewForCurrent();
+        }, 700);
+      }
+    } catch (err) {
+      setFeedback(err.message, true);
+    }
+  });
+
+  return card;
+}
+
+function findQueueTrackByUri(uri) {
+  if (!uri) return null;
+  if (Array.isArray(manualQueue)) {
+    const m = manualQueue.find(t => t && t.uri === uri);
+    if (m) return m;
+  }
+  const upcoming = typeof queueUpcoming === "function" ? queueUpcoming(50) : [];
+  const u = upcoming.find(t => t && t.uri === uri);
+  if (u) return u;
+  return typeof findTrackByUri === "function" ? findTrackByUri(uri) : null;
+}
+
+function syncQueueCardIndices(list) {
+  const cards = [...list.querySelectorAll(".track")];
+  cards.forEach((c, i) => {
+    c.dataset.index = String(i);
+    c.querySelectorAll(".np-next-badge:not(.queue-remove-badge)").forEach(b => b.remove());
+    if (i === 0) {
+      const nextBadge = c.ownerDocument.createElement("span");
+      nextBadge.className = "np-next-badge";
+      nextBadge.style.cssText = "position:absolute;top:6px;left:6px;right:auto;";
+      nextBadge.textContent = "next";
+      c.appendChild(nextBadge);
+    }
+  });
+}
+
+function renderQueueToolbar(container, doc = document) {
+  const bar = doc.createElement("div");
+  bar.className = "queue-toolbar tools-bar";
+  bar.style.cssText = "display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:6px;width:100%;grid-column:1 / -1;margin-bottom:8px;";
+
+  const input = doc.createElement("input");
+  input.type = "text";
+  input.className = "queue-quick-input";
+  input.placeholder = "Paste Spotify track link or URI...";
+  input.style.cssText = "flex:1 1 auto;min-width:0;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:var(--r-sm);padding:6px 10px;font-size:12px;outline:none;";
+
+  const addBtn = doc.createElement("button");
+  addBtn.type = "button";
+  addBtn.className = "outline-btn";
+  addBtn.style.cssText = "flex:0 0 auto;white-space:nowrap;";
+  addBtn.textContent = "Add";
+
+  const bulkBtn = doc.createElement("button");
+  bulkBtn.type = "button";
+  bulkBtn.className = "outline-btn";
+  bulkBtn.style.cssText = "flex:0 0 auto;white-space:nowrap;";
+  bulkBtn.innerHTML = '<i class="fa-solid fa-up-right-from-square"></i><span>Bulk</span>';
+  bulkBtn.title = "Bulk links modal";
+  bulkBtn.addEventListener("click", ev => {
+    ev.stopPropagation();
+    openAddToQueuePanel(doc);
+  });
+
+  const clearBtn = doc.createElement("button");
+  clearBtn.type = "button";
+  clearBtn.className = "outline-btn";
+  clearBtn.style.cssText = "flex:0 0 auto;white-space:nowrap;";
+  clearBtn.textContent = "Clear";
+  clearBtn.addEventListener("click", ev => {
+    ev.stopPropagation();
+    clearManualQueue();
+  });
+
+  const submitValue = async () => {
+    const ids = parseTrackIds(input.value);
+    if (!ids.length) {
+      setFeedback("ERROR no tracks", true);
+      return;
+    }
+    addBtn.disabled = true;
+    try {
+      const token = !OFFLINE ? await getToken() : "";
+      const resolved = await resolveTracksByIds(ids, token);
+      const existing = manualQueue.filter(t => !resolved.some(r => r.uri === t.uri));
+      manualQueue = [...existing, ...resolved];
+      saveManualQueue();
+      syncQueueViews();
+      input.value = "";
+      setFeedback("added " + resolved.length + " to queue", false);
+    } catch (err) {
+      setFeedback(err.message, true);
+    } finally {
+      addBtn.disabled = false;
+    }
+  };
+
+  input.addEventListener("keydown", ev => {
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      submitValue();
+    }
+  });
+  addBtn.addEventListener("click", submitValue);
+
+  bar.append(input, addBtn, bulkBtn, clearBtn);
+  container.prepend(bar);
+}
+
+function removeUriFromUpcoming(src, uri) {
+  if (!src || !uri) return;
+  if (typeof shuffleEnabled !== "undefined" && shuffleEnabled && typeof getShuffleHistory === "function" && typeof getShuffleRemaining === "function" && typeof setShuffleState === "function") {
+    const curUri = typeof currentTrack !== "undefined" && currentTrack && currentTrack.uri ? currentTrack.uri : "";
+    const hist = getShuffleHistory(src).filter(u => u !== uri);
+    const remaining = getShuffleRemaining(src, curUri).filter(u => u !== uri);
+    setShuffleState(src, hist, remaining);
+  }
+  if (typeof getPlaylistTracks === "function") {
+    const list = getPlaylistTracks(src);
+    if (Array.isArray(list)) {
+      const idx = list.findIndex(t => t && t.uri === uri);
+      if (idx !== -1) list.splice(idx, 1);
+    }
+  }
+}
+
+function attachQueueCardHandlers(card, track, listEl, doc = document, win = window) {
+  if (!track || !track.uri) return;
+
+  const isManualSlot = () => {
+    if (track._queueKind === "manual") return true;
+    if (track._queueKind === "auto") return false;
+    const cards = [...listEl.querySelectorAll(".track")];
+    const pos = cards.indexOf(card);
+    if (pos !== -1 && Array.isArray(manualQueue)) {
+      const manualCardsCount = cards.filter(el => el.dataset && el.dataset.queueKind === "manual").length;
+      if (card.dataset.queueKind === "manual") return true;
+      if (card.dataset.queueKind === "auto") return false;
+      return pos < manualQueue.length && manualCardsCount < manualQueue.length;
+    }
+    return false;
+  };
+
+  const removeSingleCardFromQueue = () => {
+    const manual = isManualSlot();
+    const cards = [...listEl.querySelectorAll(".track")];
+    const cardIdx = cards.indexOf(card);
+    const src = (typeof getPlaybackSource === "function" && getPlaybackSource()) || (typeof sourceName === "function" ? sourceName() : "");
+
+    if (manual && Array.isArray(manualQueue)) {
+      const sameUriManualIndices = [];
+      manualQueue.forEach((t, i) => {
+        if (t && t.uri === track.uri) sameUriManualIndices.push(i);
+      });
+      const manualCardsBefore = cardIdx === -1
+        ? 0
+        : cards.slice(0, cardIdx).filter(el => el.dataset && el.dataset.queueKind === "manual").length;
+      const targetManualIdx = sameUriManualIndices[manualCardsBefore] ?? sameUriManualIndices[0] ?? manualQueue.findIndex(t => t && t.uri === track.uri);
+      if (targetManualIdx !== -1) {
+        manualQueue.splice(targetManualIdx, 1);
+        saveManualQueue();
+      }
+    } else {
+      const autoCardsBefore = cardIdx === -1
+        ? 0
+        : cards.slice(0, cardIdx).filter(el => !(el.dataset && el.dataset.queueKind === "manual")).length;
+
+      let removedFromSource = false;
+
+      if (typeof shuffleEnabled !== "undefined" && shuffleEnabled && src && typeof getShuffleHistory === "function" && typeof getShuffleRemaining === "function" && typeof setShuffleState === "function") {
+        const curUri = typeof currentTrack !== "undefined" && currentTrack && currentTrack.uri ? currentTrack.uri : "";
+        const hist = getShuffleHistory(src);
+        const remaining = getShuffleRemaining(src, curUri);
+        let matchCount = 0;
+        const nextRem = remaining.filter(u => {
+          if (u === track.uri) {
+            const shouldDrop = matchCount === autoCardsBefore;
+            matchCount += 1;
+            if (shouldDrop) removedFromSource = true;
+            return !shouldDrop;
+          }
+          return true;
+        });
+        if (removedFromSource) {
+          setShuffleState(src, hist, nextRem);
+        }
+      }
+
+      if (!removedFromSource && typeof cache !== "undefined" && cache && src && cache[src] && Array.isArray(cache[src].tracks)) {
+        const cTracks = cache[src].tracks;
+        const cIdx = cTracks.findIndex(t => t && t.uri === track.uri && (!currentTrack || t.uri !== currentTrack.uri));
+        if (cIdx !== -1) {
+          cTracks.splice(cIdx, 1);
+        }
+      }
+
+      if (typeof removeUriFromUpcoming === "function" && src) {
+        removeUriFromUpcoming(src, track.uri);
+      }
+    }
+
+    if (typeof renderTracks === "function") renderTracks();
+    if (typeof renderGrid === "function") renderGrid();
+    syncQueueViews();
+    if (typeof syncTrackListPip === "function") syncTrackListPip(true);
+    setFeedback("removed from queue: " + track.name, false);
+  };
+
+  card.style.position = card.style.position || "relative";
+
+  card.querySelectorAll(".np-tile-btn, .np-next-badge, .queue-remove-btn, .queue-list-badge, [data-queue-badge]").forEach(el => el.remove());
+
+  let queuedBadge = [...card.querySelectorAll("*")].find(el =>
+    el !== card &&
+    !el.classList.contains("queue-remove-badge") &&
+    !el.classList.contains("queue-add-badge") &&
+    !el.closest("button") &&
+    (el.textContent || "").trim().toUpperCase() === "QUEUED"
+  );
+
+  if (!queuedBadge) {
+    queuedBadge = card.querySelector(".queue-card-badge");
+  }
+  if (!queuedBadge) {
+    queuedBadge = doc.createElement("span");
+    card.appendChild(queuedBadge);
+  }
+
+  for (const el of [...card.querySelectorAll("*")]) {
+    if (el === card || el === queuedBadge || queuedBadge.contains(el) || el.classList.contains("queue-remove-badge") || el.classList.contains("queue-add-badge") || el.closest("button")) continue;
+    const txt = (el.textContent || "").trim().toUpperCase();
+    if (txt === "QUEUED" || el.classList.contains("queue-badge") || el.classList.contains("queue-card-badge")) {
+      el.remove();
+    }
+  }
+
+  queuedBadge.className = "np-badge np-badge-left queue-card-badge";
+  queuedBadge.innerHTML = '<i class="fa-solid fa-bars"></i>';
+  queuedBadge.style.left = "0";
+  queuedBadge.style.right = "auto";
+  queuedBadge.style.borderRadius = "0 0 5px 0";
+  queuedBadge.style.pointerEvents = "none";
+
+  let addBadge = card.querySelector(".queue-add-badge");
+  if (!addBadge) {
+    addBadge = doc.createElement("button");
+    addBadge.type = "button";
+    addBadge.title = "Add to queue";
+    addBadge.innerHTML = '<i class="fa-solid fa-plus"></i>';
+    addBadge.className = "np-badge np-badge-left queue-add-badge";
+    card.appendChild(addBadge);
+  }
+  addBadge.style.left = "0";
+  addBadge.style.right = "auto";
+  addBadge.style.borderRadius = "0 0 5px 0";
+  addBadge._queueTrack = { ...track, _queueKind: "manual" };
+  if (!addBadge.dataset.pipAddBound) {
+    addBadge.dataset.pipAddBound = "1";
+    addBadge.addEventListener("pointerdown", ev => {
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      ev.stopImmediatePropagation();
+      card.dataset.skipNextCardClick = "1";
+      const targetTrack = addBadge._queueTrack || { ...track, _queueKind: "manual" };
+      if (typeof enqueueNext === "function") {
+        enqueueNext(targetTrack);
+      } else if (Array.isArray(manualQueue)) {
+        manualQueue.push(targetTrack);
+        if (typeof saveManualQueue === "function") saveManualQueue();
+      }
+      if (typeof syncQueueViews === "function") syncQueueViews();
+      if (typeof syncTrackListPip === "function") syncTrackListPip(true);
+    });
+    addBadge.addEventListener("click", ev => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      ev.stopImmediatePropagation();
+    });
+  }
+
+  let removeBadge = card.querySelector(".queue-remove-badge");
+  if (!removeBadge) {
+    removeBadge = doc.createElement("button");
+    removeBadge.type = "button";
+    removeBadge.title = "Remove from queue";
+    removeBadge.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+    removeBadge.className = "np-badge queue-remove-badge";
+    card.appendChild(removeBadge);
+  }
+  removeBadge.style.left = "";
+  removeBadge.style.right = "0";
+  removeBadge.style.borderRadius = "0 0 0 5px";
+  removeBadge._removeAction = removeSingleCardFromQueue;
+  if (!removeBadge.dataset.pipRemoveBound) {
+    removeBadge.dataset.pipRemoveBound = "1";
+    removeBadge.addEventListener("pointerdown", ev => {
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      ev.stopImmediatePropagation();
+      card.dataset.skipNextCardClick = "1";
+      if (typeof removeBadge._removeAction === "function") {
+        removeBadge._removeAction();
+      }
+    });
+    removeBadge.addEventListener("click", ev => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      ev.stopImmediatePropagation();
+    });
+  }
+
+  const manualNow = isManualSlot();
+  card.dataset.queueKind = manualNow ? "manual" : "auto";
+  card.classList.toggle("manual-queued", manualNow);
+  card.classList.toggle("pinned", manualNow);
+  queuedBadge.style.display = manualNow ? "" : "none";
+  addBadge.style.display = manualNow ? "none" : "";
+  removeBadge.style.display = "";
+
+  if (!card.dataset.pipQueueClickBound) {
+    card.dataset.pipQueueClickBound = "1";
+    card.addEventListener("click", ev => {
+      if (card.dataset.skipNextCardClick === "1") {
+        delete card.dataset.skipNextCardClick;
+        return;
+      }
+      if (card.dataset.justDragged === "1") {
+        delete card.dataset.justDragged;
+        return;
+      }
+      if (ev.target.closest("button, [role='button'], .queue-card-badge, .queue-add-badge, .queue-remove-badge")) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const src = sourceName();
+      if (src) setPlaybackSource(src);
+      if (isManualSlot()) {
+        removeSingleCardFromQueue();
+      } else if (src) {
+        removeUriFromUpcoming(src, track.uri);
+      }
+      changedPlayingNow();
+      Promise.resolve(!OFFLINE ? getToken() : "").then(async token => {
+        currentTrack = track;
+        await playFromGesture(track, token);
+        updatePlayerBar(track);
+        highlightTracks();
+        if (queueTrackListActive || queueTabActive) {
+          syncQueueViews();
+        }
+      }).catch(err => setFeedback(err.message, true));
+    });
+  }
+
+  if (!card.dataset.pipQueueContextBound) {
+    card.dataset.pipQueueContextBound = "1";
+    card.addEventListener("contextmenu", ev => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      doc.querySelectorAll(".queue-context-menu, #track-context-menu, .pip-ctx-menu").forEach(m => m.remove());
+      const menu = doc.createElement("div");
+      menu.className = "queue-context-menu track-context-menu";
+      menu.style.cssText = `position:fixed;left:${ev.clientX}px;top:${ev.clientY}px;z-index:9999;display:flex;flex-direction:column;gap:4px;padding:6px;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-sm);color:var(--text);font-size:11px;`;
+
+      if (isManualSlot()) {
+        const topBtn = doc.createElement("button");
+        topBtn.type = "button";
+        topBtn.className = "outline-btn";
+        topBtn.innerHTML = '<i class="fa-solid fa-arrow-up"></i><span>Move to front</span>';
+        topBtn.addEventListener("click", e => {
+          e.stopPropagation();
+          menu.remove();
+          const i = manualQueue.findIndex(t => t && t.uri === track.uri);
+          if (i > 0) {
+            const [item] = manualQueue.splice(i, 1);
+            manualQueue.unshift(item);
+            saveManualQueue();
+            syncQueueViews();
+          }
+        });
+        menu.appendChild(topBtn);
+      } else {
+        const pinBtn = doc.createElement("button");
+        pinBtn.type = "button";
+        pinBtn.className = "outline-btn";
+        pinBtn.innerHTML = '<i class="fa-solid fa-thumbtack"></i><span>Pin to manual queue</span>';
+        pinBtn.addEventListener("click", e => {
+          e.stopPropagation();
+          menu.remove();
+          const src = sourceName();
+          if (src) removeUriFromUpcoming(src, track.uri);
+          enqueueNext({ ...track, _queueKind: "manual" });
+          syncQueueViews();
+        });
+        menu.appendChild(pinBtn);
+      }
+
+      doc.body.appendChild(menu);
+      const rect = menu.getBoundingClientRect();
+      const maxW = win.innerWidth || 400;
+      const maxH = win.innerHeight || 350;
+      menu.style.left = Math.max(8, Math.min(ev.clientX, maxW - rect.width - 8)) + "px";
+      menu.style.top = Math.max(8, Math.min(ev.clientY, maxH - rect.height - 8)) + "px";
+
+      const closeMenu = closeEv => {
+        if (!menu.contains(closeEv.target)) {
+          menu.remove();
+          doc.removeEventListener("pointerdown", closeMenu);
+          doc.removeEventListener("contextmenu", closeMenu);
+        }
+      };
+      setTimeout(() => {
+        doc.addEventListener("pointerdown", closeMenu);
+        doc.addEventListener("contextmenu", closeMenu);
+      }, 0);
+    });
+  }
+
+  if (!card.dataset.pipQueueDragBound) {
+    card.dataset.pipQueueDragBound = "1";
+    card.addEventListener("pointerdown", ev => {
+      if (ev.button !== 0 || ev.target.closest("button, [role='button'], .queue-card-badge, .queue-add-badge, .queue-remove-badge")) return;
+      ev.preventDefault();
+      const startX = ev.clientX;
+      const startY = ev.clientY;
+      const initialManualCount = Array.isArray(manualQueue) ? manualQueue.length : 0;
+      let dragging = false;
+
+      const onMove = moveEv => {
+        moveEv.preventDefault();
+        if (!dragging) {
+          if (Math.hypot(moveEv.clientX - startX, moveEv.clientY - startY) < 8) return;
+          dragging = true;
+          card.classList.add("moving");
+          listEl.classList.add("has-moving");
+          const sel = win.getSelection ? win.getSelection() : window.getSelection();
+          if (sel) sel.removeAllRanges();
+        }
+        const under = doc.elementFromPoint(moveEv.clientX, moveEv.clientY);
+        const target = under && under.closest(".track");
+        if (!target || target === card || !listEl.contains(target)) return;
+        const rect = target.getBoundingClientRect();
+        const before = moveEv.clientX < rect.left + rect.width / 2;
+        if (before) {
+          if (target.previousElementSibling !== card) listEl.insertBefore(card, target);
+        } else {
+          if (target.nextElementSibling !== card) listEl.insertBefore(card, target.nextSibling);
+        }
+      };
+
+      const onUp = () => {
+        doc.removeEventListener("pointermove", onMove);
+        doc.removeEventListener("pointerup", onUp);
+        doc.removeEventListener("pointercancel", onUp);
+        if (!dragging) return;
+        card.classList.remove("moving");
+        listEl.classList.remove("has-moving");
+        card.dataset.justDragged = "1";
+        setTimeout(() => { delete card.dataset.justDragged; }, 150);
+
+        const cards = [...listEl.querySelectorAll(".track")];
+        const dropPos = cards.indexOf(card);
+        const wasManual = card.dataset.queueKind === "manual";
+        const droppedIntoManual = !wasManual && dropPos !== -1 && dropPos <= initialManualCount;
+        const src = (typeof getPlaybackSource === "function" && getPlaybackSource()) || (typeof sourceName === "function" ? sourceName() : "");
+
+        const nextManual = [];
+        const nextAutoUris = [];
+        const promotedUris = [];
+
+        for (const node of cards) {
+          const uri = node.dataset.uri;
+          if (!uri) continue;
+          if (node === card && droppedIntoManual) {
+            const resolved = findQueueTrackByUri(uri) || { ...track };
+            nextManual.push({ ...resolved, _queueKind: "manual" });
+            promotedUris.push(uri);
+            continue;
+          }
+          if (node.dataset.queueKind === "manual") {
+            const mIdx = Number(node.dataset.manualIndex);
+            const sourceItem = Number.isInteger(mIdx) && manualQueue[mIdx]
+              ? manualQueue[mIdx]
+              : manualQueue.find(t => t && t.uri === uri);
+            if (sourceItem) nextManual.push({ ...sourceItem, _queueKind: "manual" });
+          } else {
+            if (!nextAutoUris.includes(uri)) nextAutoUris.push(uri);
+          }
+        }
+
+        if (Array.isArray(manualQueue) && manualQueue.length > nextManual.length) {
+          const usedIndices = new Set(cards.filter(n => n.dataset.queueKind === "manual").map(n => Number(n.dataset.manualIndex)));
+          manualQueue.forEach((t, idx) => {
+            if (!usedIndices.has(idx) && t) nextManual.push({ ...t, _queueKind: "manual" });
+          });
+        }
+
+        manualQueue = nextManual;
+        saveManualQueue();
+
+        if (promotedUris.length) {
+          for (const pUri of promotedUris) {
+            if (src && typeof removeUriFromUpcoming === "function") {
+              removeUriFromUpcoming(src, pUri);
+            }
+            if (typeof cache !== "undefined" && cache && src && cache[src] && Array.isArray(cache[src].tracks)) {
+              const cIdx = cache[src].tracks.findIndex(t => t && t.uri === pUri && (!currentTrack || t.uri !== currentTrack.uri));
+              if (cIdx !== -1) cache[src].tracks.splice(cIdx, 1);
+            }
+          }
+          if (Array.isArray(window._upcomingAutoOrder)) {
+            window._upcomingAutoOrder = window._upcomingAutoOrder.filter(u => !promotedUris.includes(u));
+          }
+          if (Array.isArray(shuffleQueue)) {
+            shuffleQueue = shuffleQueue.filter(u => !promotedUris.includes(u));
+          }
+          if (typeof renderTracks === "function") renderTracks();
+          if (typeof renderGrid === "function") renderGrid();
+        }
+
+        if (nextAutoUris.length) {
+          window._upcomingAutoOrder = [...nextAutoUris];
+          if (Array.isArray(shuffleQueue)) {
+            const remainingShuffle = shuffleQueue.filter(u => !nextAutoUris.includes(u));
+            shuffleQueue = [...nextAutoUris, ...remainingShuffle];
+          }
+        }
+        syncQueueViews();
+      };
+
+      doc.addEventListener("pointermove", onMove);
+      doc.addEventListener("pointerup", onUp);
+      doc.addEventListener("pointercancel", onUp);
+    });
+  }
+}
+
+function wireShuffleQueueSync() {
+  const bindBtn = btn => {
+    if (!btn || btn.dataset.queueSyncBound) return;
+    btn.dataset.queueSyncBound = "1";
+    btn.addEventListener("click", () => {
+      [0, 50, 150, 300].forEach(ms => {
+        setTimeout(() => {
+          if (shuffleOn && currentTrack && typeof resetShuffleQueue === "function") {
+            resetShuffleQueue(sourceName(), currentTrack.uri);
+          }
+          syncQueueViews();
+        }, ms);
+      });
+    });
+  };
+  document.querySelectorAll("button").forEach(btn => {
+    const id = (btn.id || "").toLowerCase();
+    const cls = (btn.className || "").toLowerCase();
+    const title = (btn.title || "").toLowerCase();
+    if (id.includes("shuffle") || cls.includes("shuffle") || title.includes("shuffle")) {
+      bindBtn(btn);
+    }
+  });
+}
+
+function renderQueueInTrackList() {
+  if (!el || !el.list) return;
+  el.list.innerHTML = "";
+  renderQueueToolbar(el.list, document);
+  const tracks = typeof queueUpcoming === "function" ? queueUpcoming(50) : [];
+  if (!tracks.length) {
+    const empty = document.createElement("p");
+    empty.className = "recent-empty";
+    empty.textContent = "Nothing queued";
+    el.list.appendChild(empty);
+    if (typeof syncTrackListPip === "function") syncTrackListPip();
+    return;
+  }
+  for (let i = 0; i < tracks.length; i++) {
+    const track = tracks[i];
+    const isManualSlot = Array.isArray(manualQueue) && i < manualQueue.length && manualQueue[i] && manualQueue[i].uri === track.uri;
+    const card = buildQueueCardElement(track, i, el.list, { includeDuration: true, showPinBadge: isManualSlot });
+    card.classList.toggle("current", isManualSlot);
+    card.classList.toggle("pinned", isManualSlot);
+    card.classList.toggle("manual-queued", isManualSlot);
+    card.style.position = "relative";
+    attachQueueCardHandlers(card, track, el.list, document, window);
+    card.classList.toggle("current", isManualSlot);
+    card.classList.toggle("pinned", isManualSlot);
+    card.classList.toggle("manual-queued", isManualSlot);
+    el.list.appendChild(card);
+  }
+  if (typeof syncTrackListPip === "function") syncTrackListPip();
+}
+
+function queueTabButtonClick() {
+  queueTabActive = !queueTabActive;
+  const btn = document.getElementById("songs-queue-tab-btn");
+  if (btn) btn.classList.toggle("active", queueTabActive);
+  if (queueTabActive) {
+    if (typeof setTracksOpen === "function") setTracksOpen(true);
+    renderQueueInTrackList();
+  } else if (typeof renderTracks === "function") {
+    _lastDisplayKey = "";
+    renderTracks();
+  }
+}
+
+function attachTrackListQueueDrag(card, track, list) {
+  card.addEventListener("pointerdown", ev => {
+    if (ev.button !== 0 || ev.target.closest(".np-next-badge, .queue-remove-badge")) return;
+    ev.preventDefault();
+    const startX = ev.clientX;
+    const startY = ev.clientY;
+    const initialManualCount = Array.isArray(manualQueue) ? manualQueue.length : 0;
+    let dragging = false;
+    const onMove = moveEv => {
+      moveEv.preventDefault();
+      if (!dragging) {
+        if (Math.hypot(moveEv.clientX - startX, moveEv.clientY - startY) < 8) return;
+        dragging = true;
+        card.classList.add("moving");
+        list.classList.add("has-moving");
+        const sel = window.getSelection();
+        if (sel) sel.removeAllRanges();
+      }
+      const under = document.elementFromPoint(moveEv.clientX, moveEv.clientY);
+      const target = under && under.closest("#track-list .track");
+      if (!target || target === card) return;
+      const rect = target.getBoundingClientRect();
+      const before = moveEv.clientX < rect.left + rect.width / 2;
+      if (before) {
+        if (target.previousElementSibling !== card) list.insertBefore(card, target);
+      } else {
+        if (target.nextElementSibling !== card) list.insertBefore(card, target.nextSibling);
+      }
+    };
+    const onUp = () => {
+      document.removeEventListener("pointermove", onMove);
+      document.removeEventListener("pointerup", onUp);
+      document.removeEventListener("pointercancel", onUp);
+      if (!dragging) return;
+      card.classList.remove("moving");
+      list.classList.remove("has-moving");
+      card.dataset.justDragged = "1";
+      setTimeout(() => { delete card.dataset.justDragged; }, 150);
+
+      const cards = [...list.querySelectorAll(".track")];
+      const dropPos = cards.indexOf(card);
+      const wasManual = card.dataset.queueKind === "manual";
+      const droppedIntoManual = !wasManual && dropPos !== -1 && dropPos <= initialManualCount;
+      const src = (typeof getPlaybackSource === "function" && getPlaybackSource()) || (typeof sourceName === "function" ? sourceName() : "");
+
+      const nextManual = [];
+      const nextAutoUris = [];
+      const promotedUris = [];
+
+      for (const node of cards) {
+        const uri = node.dataset.uri;
+        if (!uri) continue;
+        if (node === card && droppedIntoManual) {
+          const resolved = findQueueTrackByUri(uri) || { ...track };
+          nextManual.push({ ...resolved, _queueKind: "manual" });
+          promotedUris.push(uri);
+          continue;
+        }
+        if (node.dataset.queueKind === "manual") {
+          const mIdx = Number(node.dataset.manualIndex);
+          const sourceItem = Number.isInteger(mIdx) && manualQueue[mIdx]
+            ? manualQueue[mIdx]
+            : manualQueue.find(t => t && t.uri === uri);
+          if (sourceItem) nextManual.push({ ...sourceItem, _queueKind: "manual" });
+        } else {
+          if (!nextAutoUris.includes(uri)) nextAutoUris.push(uri);
+        }
+      }
+
+      if (Array.isArray(manualQueue) && manualQueue.length > nextManual.length) {
+        const usedIndices = new Set(cards.filter(n => n.dataset.queueKind === "manual").map(n => Number(n.dataset.manualIndex)));
+        manualQueue.forEach((t, idx) => {
+          if (!usedIndices.has(idx) && t) nextManual.push({ ...t, _queueKind: "manual" });
+        });
+      }
+
+      manualQueue = nextManual;
+      saveManualQueue();
+
+      if (promotedUris.length) {
+        for (const pUri of promotedUris) {
+          if (src && typeof removeUriFromUpcoming === "function") {
+            removeUriFromUpcoming(src, pUri);
+          }
+          if (typeof cache !== "undefined" && cache && src && cache[src] && Array.isArray(cache[src].tracks)) {
+            const cIdx = cache[src].tracks.findIndex(t => t && t.uri === pUri && (!currentTrack || t.uri !== currentTrack.uri));
+            if (cIdx !== -1) cache[src].tracks.splice(cIdx, 1);
+          }
+        }
+        if (Array.isArray(window._upcomingAutoOrder)) {
+          window._upcomingAutoOrder = window._upcomingAutoOrder.filter(u => !promotedUris.includes(u));
+        }
+        if (Array.isArray(shuffleQueue)) {
+          shuffleQueue = shuffleQueue.filter(u => !promotedUris.includes(u));
+        }
+        if (typeof renderTracks === "function") renderTracks();
+        if (typeof renderGrid === "function") renderGrid();
+      }
+
+      if (nextAutoUris.length) {
+        window._upcomingAutoOrder = [...nextAutoUris];
+        if (Array.isArray(shuffleQueue)) {
+          const remainingShuffle = shuffleQueue.filter(u => !nextAutoUris.includes(u));
+          shuffleQueue = [...nextAutoUris, ...remainingShuffle];
+        }
+      }
+      syncQueueViews();
+    };
+    document.addEventListener("pointermove", onMove);
+    document.addEventListener("pointerup", onUp);
+    document.addEventListener("pointercancel", onUp);
+  });
+}
+
+function renderQueueQuickAddBar(container) {
+  const bar = document.createElement("div");
+  bar.className = "queue-quick-add";
+  bar.style.cssText = "display:flex;gap:6px;align-items:center;margin-bottom:10px;width:100%;";
+
+  const input = document.createElement("input");
+  input.type = "text";
+  input.placeholder = "Paste Spotify track link or URI and press Enter...";
+  input.style.cssText = "flex:1;min-width:0;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:var(--r-sm);padding:6px 10px;font-size:12px;outline:none;";
+
+  const addBtn = document.createElement("button");
+  addBtn.type = "button";
+  addBtn.className = "outline-btn-scndry";
+  addBtn.textContent = "Add";
+
+  const modalBtn = document.createElement("button");
+  modalBtn.type = "button";
+  modalBtn.className = "outline-btn-scndry";
+  modalBtn.innerHTML = '<i class="fa-solid fa-up-right-from-square"></i><span>Bulk</span>';
+  modalBtn.title = "Open bulk queue modal";
+  modalBtn.addEventListener("click", () => openAddToQueuePanel());
+
+  const clearBtn = document.createElement("button");
+  clearBtn.type = "button";
+  clearBtn.className = "outline-btn-scndry";
+  clearBtn.textContent = "Clear";
+  clearBtn.addEventListener("click", () => clearManualQueue());
+
+  const submitValue = async () => {
+    const ids = parseTrackIds(input.value);
+    if (!ids.length) {
+      setFeedback("ERROR no tracks", true);
+      return;
+    }
+    addBtn.disabled = true;
+    try {
+      const token = !OFFLINE ? await getToken() : "";
+      const resolved = await resolveTracksByIds(ids, token);
+      const existing = manualQueue.filter(t => !resolved.some(r => r.uri === t.uri));
+      manualQueue = [...existing, ...resolved];
+      saveManualQueue();
+      syncQueueViews();
+      input.value = "";
+      setFeedback("added " + resolved.length + " to queue", false);
+    } catch (err) {
+      setFeedback(err.message, true);
+    } finally {
+      addBtn.disabled = false;
+    }
+  };
+
+  input.addEventListener("keydown", ev => {
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      submitValue();
+    }
+  });
+  addBtn.addEventListener("click", submitValue);
+
+  bar.append(input, addBtn, modalBtn, clearBtn);
+  container.appendChild(bar);
+} 
+
+function openAddToQueuePanel(targetDoc = document) {
+  const doc = targetDoc && targetDoc.body ? targetDoc : document;
+  const isPip = doc !== document;
+  const old = doc.getElementById("queue-links-modal");
+  if (old) {
+    old.remove();
+    return;
+  }
+
+  const backdrop = doc.createElement("div");
+  backdrop.id = "queue-links-modal";
+  backdrop.style.cssText = isPip
+    ? "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.72);display:flex;align-items:stretch;justify-content:stretch;padding:4px;box-sizing:border-box;"
+    : "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.68);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;";
+  backdrop.addEventListener("click", () => backdrop.remove());
+
+  const panel = doc.createElement("div");
+  panel.id = "queue-links-panel";
+  panel.className = "tool-panel";
+  panel.style.cssText = isPip
+    ? "position:relative;z-index:10000;width:100%;height:100%;max-width:100%;max-height:100%;margin:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);padding:6px;display:flex;flex-direction:column;gap:4px;box-sizing:border-box;color:var(--text);overflow:hidden;"
+    : "position:relative;z-index:10000;max-width:720px;width:94%;max-height:90vh;margin:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:16px;display:flex;flex-direction:column;gap:12px;box-sizing:border-box;color:var(--text);overflow:hidden;";
+  panel.addEventListener("click", ev => ev.stopPropagation());
+
+  const head = doc.createElement("div");
+  head.className = "tool-head";
+  head.style.cssText = isPip
+    ? "display:flex;align-items:center;justify-content:space-between;gap:4px;padding-bottom:4px;border-bottom:1px solid var(--line);flex-shrink:0;"
+    : "display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:10px;border-bottom:1px solid var(--line);flex-shrink:0;";
+  const h3 = doc.createElement("h3");
+  h3.textContent = "Queue Links";
+  h3.style.cssText = isPip
+    ? "margin:0;font-size:11px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"
+    : "margin:0;font-size:15px;font-weight:600;color:var(--text);";
+  const close = doc.createElement("button");
+  close.type = "button";
+  close.className = "tool-close";
+  close.style.cssText = isPip
+    ? "display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--surface-2);color:var(--text);cursor:pointer;flex-shrink:0;font-size:10px;"
+    : "display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--surface-2);color:var(--text);cursor:pointer;flex-shrink:0;";
+  close.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+  close.addEventListener("click", () => backdrop.remove());
+  head.append(h3, close);
+
+  const hint = doc.createElement("p");
+  hint.className = "tool-hint";
+  hint.style.cssText = isPip
+    ? "margin:0;font-size:9px;line-height:1.25;color:var(--muted);flex-shrink:0;"
+    : "margin:0;font-size:12px;line-height:1.4;color:var(--muted);flex-shrink:0;";
+  hint.textContent = "Paste Spotify track links or URIs to pin them to your queue across songs and playlists.";
+
+  const area = doc.createElement("textarea");
+  area.rows = isPip ? 2 : 4;
+  area.style.cssText = isPip
+    ? "width:100%;min-height:36px;max-height:58px;resize:vertical;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:var(--r-sm);padding:4px 6px;font-family:monospace;font-size:10px;line-height:1.3;outline:none;box-sizing:border-box;flex-shrink:0;"
+    : "width:100%;min-height:72px;resize:vertical;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:var(--r-sm);padding:10px;font-family:monospace;font-size:12px;line-height:1.45;outline:none;box-sizing:border-box;flex-shrink:0;";
+  area.placeholder = "https://open.spotify.com/track/...";
+
+  const previewGrid = doc.createElement("div");
+  previewGrid.id = "queue-links-preview-grid";
+  previewGrid.className = "np-grid-list";
+  previewGrid.style.cssText = isPip
+    ? "display:none;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));grid-auto-rows:max-content;align-content:start;gap:4px;flex:1 1 auto;min-height:0;overflow:auto;padding:3px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);box-sizing:border-box;"
+    : "display:none;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));grid-auto-rows:max-content;align-content:start;gap:8px;flex:1 1 auto;min-height:120px;max-height:260px;overflow:auto;padding:8px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);box-sizing:border-box;";
+
+  let previewToken = 0;
+  let resolvedPreviewTracks = [];
+
+  const formatArtists = t => {
+    if (!t) return "";
+    if (typeof t.artists === "string" && t.artists.trim()) return t.artists.trim();
+    if (Array.isArray(t.artists)) {
+      return t.artists.map(a => (typeof a === "string" ? a : (a && a.name) || "")).filter(Boolean).join(", ");
+    }
+    if (t.artist) return String(t.artist);
+    return "";
+  };
+
+  const findTrackFallback = uri => {
+    if (typeof findTrackByUri === "function") {
+      const hit = findTrackByUri(uri);
+      if (hit && hit.uri) return hit;
+    }
+    if (typeof cache !== "undefined" && cache && typeof cache === "object") {
+      for (const entry of Object.values(cache)) {
+        const list = entry && Array.isArray(entry.tracks) ? entry.tracks : [];
+        const match = list.find(t => t && t.uri === uri);
+        if (match) return match;
+      }
+    }
+    return null;
+  };
+
+  const removeLinkForId = targetId => {
+    const escaped = targetId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const lines = area.value.split(/\r?\n/);
+    const filteredLines = lines.filter(line => {
+      const idsInLine = typeof parseTrackIds === "function" ? parseTrackIds(line) : [];
+      if (idsInLine.includes(targetId)) {
+        const cleaned = line
+          .replace(new RegExp("https?://open\\.spotify\\.com/(?:intl-[a-z-]+/)?track/" + escaped + "(?:\\?[^\\s]*)?", "gi"), "")
+          .replace(new RegExp("spotify:track:" + escaped, "gi"), "")
+          .replace(/[,;\s]+/g, " ")
+          .trim();
+        return Boolean(cleaned);
+      }
+      return true;
+    });
+    area.value = filteredLines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+    renderPreviewGrid();
+  };
+
+  const renderPreviewGrid = async () => {
+    const seq = ++previewToken;
+    const ids = typeof parseTrackIds === "function" ? parseTrackIds(area.value) : [];
+    if (!ids.length) {
+      resolvedPreviewTracks = [];
+      previewGrid.innerHTML = "";
+      previewGrid.style.display = "none";
+      return;
+    }
+
+    previewGrid.style.display = "grid";
+    let tracks = ids.map(id => findTrackFallback("spotify:track:" + id));
+
+    const missingIds = ids.filter((_, idx) => !tracks[idx]);
+    if (missingIds.length && typeof resolveTracksByIds === "function") {
+      try {
+        const token = !OFFLINE && typeof getToken === "function" ? await getToken() : "";
+        if (seq !== previewToken) return;
+        const resolved = await resolveTracksByIds(missingIds, token);
+        if (seq !== previewToken) return;
+        const byId = new Map();
+        for (const r of (Array.isArray(resolved) ? resolved : [])) {
+          if (!r || !r.uri) continue;
+          const parts = r.uri.split(":");
+          const rid = parts[parts.length - 1];
+          byId.set(rid, r);
+          byId.set(r.uri, r);
+        }
+        tracks = ids.map((id, idx) => tracks[idx] || byId.get(id) || byId.get("spotify:track:" + id) || null);
+      } catch (_) {}
+    }
+
+    if (seq !== previewToken) return;
+    resolvedPreviewTracks = tracks.filter(t => t && t.uri);
+    previewGrid.innerHTML = "";
+
+    const buildCard = (id, uri, imageSrc, titleText, artistText) => {
+      const card = doc.createElement("div");
+      card.className = "track";
+      card.dataset.uri = uri;
+      card.style.cssText = isPip
+        ? "position:relative;display:block;width:100%;min-width:0;max-width:none;height:auto;min-height:0;align-self:start;margin:0;padding:1px;box-sizing:border-box;overflow:hidden;"
+        : "position:relative;display:flex;flex-direction:column;width:100%;min-width:0;max-width:none;height:auto;min-height:0;align-self:start;margin:0;padding:4px;box-sizing:border-box;overflow:hidden;";
+
+      const delBadge = doc.createElement("button");
+      delBadge.type = "button";
+      delBadge.className = "np-badge queue-remove-badge";
+      delBadge.title = "Remove link";
+      delBadge.style.cssText = "position:absolute;top:0;right:0;left:auto;z-index:3;border-radius:0 0 0 5px;cursor:pointer;";
+      delBadge.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+      delBadge.addEventListener("pointerdown", ev => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation();
+      });
+      delBadge.addEventListener("click", ev => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation();
+        removeLinkForId(id);
+      });
+
+      const img = doc.createElement("img");
+      img.src = imageSrc;
+      img.alt = "";
+      img.loading = "lazy";
+      img.style.cssText = isPip
+        ? "width:100%;aspect-ratio:1/1;object-fit:cover;display:block;"
+        : "width:100%;aspect-ratio:1/1;object-fit:cover;display:block;flex-shrink:0;";
+
+      const nameEl = doc.createElement("div");
+      nameEl.className = "track-name";
+      nameEl.textContent = titleText;
+      nameEl.title = titleText;
+      nameEl.style.cssText = isPip
+        ? "margin:1px 0 0;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15;font-size:9px;font-weight:600;color:var(--text);"
+        : "margin:0;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25;font-size:11px;font-weight:600;color:var(--text);";
+
+      if (isPip) {
+        card.append(delBadge, img, nameEl);
+        return card;
+      }
+
+      const meta = doc.createElement("div");
+      meta.className = "track-meta";
+      meta.style.cssText = "display:flex;flex-direction:column;gap:1px;min-width:0;max-width:100%;width:100%;overflow:hidden;padding-top:3px;";
+
+      const artEl = doc.createElement("div");
+      artEl.className = "track-artists";
+      artEl.textContent = artistText;
+      artEl.title = artistText;
+      artEl.style.cssText = "margin:0;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25;font-size:10px;color:var(--muted);";
+
+      meta.append(nameEl, artEl);
+      card.append(delBadge, img, meta);
+      return card;
+    };
+
+    const placeholderSrc = typeof PLACEHOLDER !== "undefined" ? PLACEHOLDER : "";
+    ids.forEach((id, idx) => {
+      const t = tracks[idx];
+      if (t && t.uri) {
+        previewGrid.appendChild(
+          buildCard(id, t.uri, t.image || placeholderSrc, t.name || id, formatArtists(t))
+        );
+      } else {
+        previewGrid.appendChild(
+          buildCard(id, "spotify:track:" + id, placeholderSrc, id, "")
+        );
+      }
+    });
+  };
+
+  area.addEventListener("input", renderPreviewGrid);
+  area.addEventListener("paste", () => setTimeout(renderPreviewGrid, 0));
+
+  const actions = doc.createElement("div");
+  actions.className = "tool-actions";
+  actions.style.cssText = isPip
+    ? "display:flex;align-items:center;justify-content:space-between;gap:4px;padding-top:2px;flex-shrink:0;"
+    : "display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:4px;flex-shrink:0;";
+
+  const clearBtn = doc.createElement("button");
+  clearBtn.type = "button";
+  clearBtn.className = "outline-btn";
+  clearBtn.style.cssText = isPip
+    ? "display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:5px 7px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--surface-2);color:var(--text);font-size:9px;font-weight:500;cursor:pointer;flex-shrink:0;"
+    : "display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 12px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--surface-2);color:var(--text);font-size:12px;font-weight:500;cursor:pointer;flex-shrink:0;";
+  clearBtn.innerHTML = '<i class="fa-solid fa-trash-can"></i><span>Clear queue</span>';
+  clearBtn.addEventListener("click", () => clearManualQueue());
+
+  const addBtn = doc.createElement("button");
+  addBtn.type = "button";
+  addBtn.className = "tool-create";
+  addBtn.style.cssText = isPip
+    ? "flex:1;display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:6px 10px;border-radius:var(--r-sm);border:1px solid var(--accent);background:var(--accent);color:var(--bg);font-size:10px;font-weight:600;cursor:pointer;"
+    : "flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 18px;border-radius:var(--r-sm);border:1px solid var(--accent);background:var(--accent);color:var(--bg);font-size:13px;font-weight:600;cursor:pointer;";
+  addBtn.innerHTML = '<i class="fa-solid fa-plus"></i><span>Add</span>';
+  addBtn.addEventListener("click", async () => {
+    const ids = typeof parseTrackIds === "function" ? parseTrackIds(area.value) : [];
+    if (!ids.length) {
+      setFeedback("ERROR no tracks", true);
+      return;
+    }
+    addBtn.disabled = true;
+    addBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>...</span>';
+    try {
+      const token = !OFFLINE && typeof getToken === "function" ? await getToken() : "";
+      const resolved = resolvedPreviewTracks.length === ids.length
+        ? resolvedPreviewTracks
+        : await resolveTracksByIds(ids, token);
+      const existing = manualQueue.filter(t => !resolved.some(r => r.uri === t.uri));
+      manualQueue = [...existing, ...resolved];
+      saveManualQueue();
+      syncQueueViews();
+      area.value = "";
+      previewGrid.innerHTML = "";
+      previewGrid.style.display = "none";
+      backdrop.remove();
+      setFeedback("added " + resolved.length + " to queue", false);
+    } catch (err) {
+      setFeedback(err.message, true);
+    } finally {
+      addBtn.disabled = false;
+      addBtn.innerHTML = '<i class="fa-solid fa-plus"></i><span>Add</span>';
+    }
+  });
+
+  actions.append(clearBtn, addBtn);
+  panel.append(head, hint, area, previewGrid, actions);
+  backdrop.appendChild(panel);
+  doc.body.appendChild(backdrop);
 }
 
 async function playFromManualQueue(hide) {
@@ -27,12 +1247,15 @@ async function playFromManualQueue(hide) {
   const token = !OFFLINE ? await getToken() : "";
   while (manualQueue.length) {
     const candidate = manualQueue.shift();
+    saveManualQueue();
+    syncQueueViews();
     try {
       currentTrack = candidate;
       updatePlayerBar(candidate);
       await playFromGesture(candidate, token);
       renderTracks();
       highlightTracks();
+      if (queueTabActive) renderQueueInTrackList();
       if (previewMode) {
         previewAbort = true;
         previewRunning = false;
@@ -909,6 +2132,8 @@ async function previewAdvance() {
   if (manualQueue.length) {
     while (manualQueue.length) {
       const next = manualQueue.shift();
+      saveManualQueue();
+      syncQueueViews();
       if (isPlayableTrack(name, next)) {
         candidate = next;
         break;
@@ -933,6 +2158,7 @@ async function previewAdvance() {
     await playFromGesture(candidate, token);
     renderTracks();
     highlightTracks();
+    if (queueTabActive) renderQueueInTrackList();
     const expectedSeq = _playingChangeSeq;
     setTimeout(() => {
       if (!previewMode || previewRunning || _playingChangeSeq !== expectedSeq) return;
@@ -1114,77 +2340,231 @@ function queueUpcoming(count) {
   count = count || 8;
   const out = [];
   const name = getPlaybackSource();
+  const removedSet = window._removedQueueUris instanceof Set ? window._removedQueueUris : new Set();
 
-  for (const t of manualQueue) {
-    if (!isPlayableTrack(name, t)) continue;
-    if (!out.some(o => o.uri === t.uri)) out.push(t);
+  for (let i = 0; i < manualQueue.length; i++) {
+    const t = manualQueue[i];
+    if (!t || removedSet.has(t.uri) || !isPlayableTrack(name, t)) continue;
+    out.push({ ...t, _queueKind: "manual", _manualIndex: i });
     if (out.length >= count) return out;
   }
 
+  let autoCandidates = [];
   if (shuffleOn) {
     const tracks = playableTracks(name);
     const byUri = new Map(tracks.map(t => [t.uri, t]));
-    for (let i = shufflePos + 1; i < shuffleHistory.length && out.length < count; i++) {
+    for (let i = shufflePos + 1; i < shuffleHistory.length; i++) {
       const t = byUri.get(shuffleHistory[i]);
-      if (t && isPlayableTrack(name, t) && !out.some(o => o.uri === t.uri)) out.push(t);
+      if (t && !removedSet.has(t.uri) && isPlayableTrack(name, t)) autoCandidates.push(t);
     }
     for (const uri of shuffleQueue) {
+      if (removedSet.has(uri)) continue;
       const t = byUri.get(uri);
-      if (t && isPlayableTrack(name, t) && !out.some(o => o.uri === t.uri)) out.push(t);
-      if (out.length >= count) break;
+      if (t && isPlayableTrack(name, t)) autoCandidates.push(t);
     }
-    return out;
-  }
-
-  const tracks = queueTracks(name).filter(t => isPlayableTrack(name, t));
-  if (!tracks.length) return out;
-
-  const curUri = currentTrack ? currentTrack.uri : "";
-  let idx = -1;
-  if (_trackIndexCache.name === name && _trackIndexCache.uri === curUri && _trackIndexCache.index !== -1) {
-    idx = tracks.findIndex(t => sameRecording(t, currentTrack));
-    if (idx === -1) idx = 0;
   } else {
-    idx = currentTrack ? tracks.findIndex(t => sameRecording(t, currentTrack)) : 0;
-    if (idx === -1) idx = 0;
-    _trackIndexCache = { name, uri: curUri, index: idx };
+    const tracks = queueTracks(name).filter(t => isPlayableTrack(name, t));
+    if (tracks.length) {
+      const curUri = currentTrack ? currentTrack.uri : "";
+      let idx = -1;
+      if (_trackIndexCache.name === name && _trackIndexCache.uri === curUri && _trackIndexCache.index !== -1) {
+        idx = tracks.findIndex(t => sameRecording(t, currentTrack));
+        if (idx === -1) idx = 0;
+      } else {
+        idx = currentTrack ? tracks.findIndex(t => sameRecording(t, currentTrack)) : 0;
+        if (idx === -1) idx = 0;
+        _trackIndexCache = { name, uri: curUri, index: idx };
+      }
+      for (let i = 1; i <= tracks.length; i++) {
+        const next = tracks[(idx + i) % tracks.length];
+        if (next && !removedSet.has(next.uri)) autoCandidates.push(next);
+      }
+    }
   }
 
-  for (let i = 1; out.length < count && i <= tracks.length; i++) {
-    const next = tracks[(idx + i) % tracks.length];
-    if (next && !out.some(o => o.uri === next.uri)) out.push(next);
+  if (Array.isArray(window._upcomingAutoOrder) && window._upcomingAutoOrder.length) {
+    const orderMap = new Map(window._upcomingAutoOrder.map((u, i) => [u, i]));
+    autoCandidates = [...autoCandidates].sort((a, b) => {
+      const ia = orderMap.has(a.uri) ? orderMap.get(a.uri) : Number.MAX_SAFE_INTEGER;
+      const ib = orderMap.has(b.uri) ? orderMap.get(b.uri) : Number.MAX_SAFE_INTEGER;
+      return ia - ib;
+    });
+  }
+
+  for (const t of autoCandidates) {
+    out.push({ ...t, _queueKind: "auto" });
+    if (out.length >= count) break;
   }
   return out;
 }
 
+function appendToRealQueue(track) {
+  if (!track || !track.uri) return;
+  if (window._removedQueueUris instanceof Set) {
+    window._removedQueueUris.delete(track.uri);
+  }
+  const existingIdx = manualQueue.findIndex(t => t.uri === track.uri);
+  if (existingIdx !== -1) {
+    manualQueue.splice(existingIdx, 1);
+  }
+  manualQueue.push(track);
+  saveManualQueue();
+  syncQueueViews();
+  setFeedback("added to queue: " + track.name, false);
+}
+
+function attachQueueContextMenu(card, track, doc = document) {
+  card.addEventListener("contextmenu", ev => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    doc.querySelectorAll(".queue-context-menu").forEach(m => m.remove());
+    const menu = doc.createElement("div");
+    menu.className = "queue-context-menu";
+    menu.style.cssText = `position:fixed;top:${ev.clientY}px;left:${ev.clientX}px;z-index:9999;`;
+    const addBtn = doc.createElement("button");
+    addBtn.type = "button";
+    addBtn.textContent = "Add to queue";
+    addBtn.addEventListener("click", e => {
+      e.stopPropagation();
+      appendToRealQueue(track);
+      menu.remove();
+    });
+    const removeBtn = doc.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.textContent = "Remove from queue";
+    removeBtn.addEventListener("click", e => {
+      e.stopPropagation();
+      removeFromQueue(track);
+      menu.remove();
+    });
+    menu.append(addBtn, removeBtn);
+    doc.body.appendChild(menu);
+    const closeMenu = closeEv => {
+      if (!menu.contains(closeEv.target)) {
+        menu.remove();
+        doc.removeEventListener("click", closeMenu);
+      }
+    };
+    setTimeout(() => doc.addEventListener("click", closeMenu), 0);
+  });
+}
+
 function removeFromQueue(track) {
   if (!track || !track.uri) return;
+  if (!window._removedQueueUris) window._removedQueueUris = new Set();
+  window._removedQueueUris.add(track.uri);
   const idx = manualQueue.findIndex(t => t.uri === track.uri);
   if (idx !== -1) {
     manualQueue.splice(idx, 1);
-  } else if (shuffleOn) {
-    shuffleQueue = shuffleQueue.filter(u => u !== track.uri);
-  } else {
-    const upcoming = queueUpcoming(8);
-    const qIdx = upcoming.findIndex(t => t.uri === track.uri);
-    if (qIdx !== -1) {
-      manualQueue = upcoming.slice(qIdx + 1);
-    }
+    saveManualQueue();
   }
-  refreshNpPanel();
+  if (Array.isArray(shuffleQueue)) {
+    shuffleQueue = shuffleQueue.filter(u => u !== track.uri);
+  }
+  if (Array.isArray(shuffleHistory)) {
+    shuffleHistory = shuffleHistory.filter((u, i) => i <= shufflePos || u !== track.uri);
+  }
+  syncQueueViews();
   setFeedback("removed from queue: " + track.name, false);
+}
+
+function attachQueueContextMenu(card, track, doc = document) {
+  card.addEventListener("contextmenu", ev => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    const existing = doc.querySelector(".track-context-menu, .context-menu, .queue-context-menu");
+    if (existing) existing.remove();
+    const menu = doc.createElement("div");
+    menu.className = "track-context-menu context-menu";
+    menu.style.top = `${ev.clientY}px`;
+    menu.style.left = `${ev.clientX}px`;
+    const addItem = doc.createElement("button");
+    addItem.type = "button";
+    addItem.className = "context-menu-item track-context-item";
+    addItem.textContent = "Add to queue";
+    addItem.addEventListener("click", e => {
+      e.stopPropagation();
+      addToQueue(track);
+      menu.remove();
+    });
+    const removeItem = doc.createElement("button");
+    removeItem.type = "button";
+    removeItem.className = "context-menu-item track-context-item";
+    removeItem.textContent = "Remove from queue";
+    removeItem.addEventListener("click", e => {
+      e.stopPropagation();
+      removeFromQueue(track);
+      menu.remove();
+    });
+    menu.append(addItem, removeItem);
+    doc.body.appendChild(menu);
+    const closeMenu = closeEv => {
+      if (!menu.contains(closeEv.target)) {
+        menu.remove();
+        doc.removeEventListener("click", closeMenu);
+      }
+    };
+    setTimeout(() => doc.addEventListener("click", closeMenu), 0);
+  });
+}
+
+function addToQueue(track) {
+  if (!track || !track.uri) return;
+  if (window._removedQueueUris instanceof Set) {
+    window._removedQueueUris.delete(track.uri);
+  }
+  manualQueue.push({ ...track });
+  saveManualQueue();
+  syncQueueViews();
+  setFeedback("added to queue: " + track.name, false);
 }
 
 function attachTrackTouchHold(card, track) {
   return;
 }
 
+function applyQueueDropOrder(orderedUris, draggedUri, targetIndex) {
+  const manualCount = Array.isArray(manualQueue) ? manualQueue.length : 0;
+  const upcoming = typeof queueUpcoming === "function" ? queueUpcoming(50) : [];
+  const nextManual = [];
+  const nextAuto = [];
+
+  for (let i = 0; i < orderedUris.length; i++) {
+    const uri = orderedUris[i];
+    const isDragged = uri === draggedUri;
+    const wasManual = isDragged ? i < manualCount : i < manualCount;
+    const match = upcoming.find(t => t && t.uri === uri) || (Array.isArray(manualQueue) ? manualQueue.find(t => t && t.uri === uri) : null);
+    if (!match) continue;
+    if (isDragged) {
+      if (targetIndex < manualCount) nextManual.push({ ...match });
+      else nextAuto.push(match.uri);
+    } else if (wasManual) {
+      nextManual.push({ ...match });
+    } else {
+      nextAuto.push(match.uri);
+    }
+  }
+
+  manualQueue = nextManual;
+  saveManualQueue();
+
+  if (shuffleOn && Array.isArray(shuffleQueue)) {
+    const keptShuffle = shuffleQueue.filter(u => !nextAuto.includes(u));
+    shuffleQueue = [...nextAuto, ...keptShuffle];
+  } else if (Array.isArray(shuffleQueue)) {
+    const keptShuffle = shuffleQueue.filter(u => !nextAuto.includes(u));
+    shuffleQueue = [...nextAuto, ...keptShuffle];
+  }
+  syncQueueViews();
+}
+
 function attachQueueDrag(card, track, list) {
   card.addEventListener("pointerdown", ev => {
-    if (ev.button !== 0 || ev.target.closest(".np-tile-btn")) return;
+    if (ev.button !== 0 || ev.target.closest(".np-tile-btn, .queue-remove-badge")) return;
     ev.preventDefault();
     const startX = ev.clientX;
     const startY = ev.clientY;
+    const initialManualCount = Array.isArray(manualQueue) ? manualQueue.length : 0;
     let dragging = false;
 
     const onMove = moveEv => {
@@ -1199,7 +2579,7 @@ function attachQueueDrag(card, track, list) {
       }
       const under = document.elementFromPoint(moveEv.clientX, moveEv.clientY);
       const target = under && under.closest(".np-grid-list .track");
-      if (!target || target === card) return;
+      if (!target || target === card || !list.contains(target)) return;
       const rect = target.getBoundingClientRect();
       const before = moveEv.clientX < rect.left + rect.width / 2;
       if (before) {
@@ -1219,12 +2599,74 @@ function attachQueueDrag(card, track, list) {
       card.dataset.justDragged = "1";
       setTimeout(() => { delete card.dataset.justDragged; }, 150);
 
-      const orderedUris = [...list.querySelectorAll(".track")].map(el => el.dataset.uri).filter(Boolean);
-      const byUri = new Map(queueUpcoming(8).map(t => [t.uri, t]));
-      const nextManual = orderedUris.map(u => byUri.get(u)).filter(Boolean);
-      const remainder = manualQueue.filter(t => !orderedUris.includes(t.uri));
-      manualQueue = [...nextManual, ...remainder];
-      refreshNpPanel();
+      const cards = [...list.querySelectorAll(".track")];
+      const dropPos = cards.indexOf(card);
+      const wasManual = card.dataset.queueKind === "manual";
+      const droppedIntoManual = !wasManual && dropPos !== -1 && dropPos <= initialManualCount;
+      const src = (typeof getPlaybackSource === "function" && getPlaybackSource()) || (typeof sourceName === "function" ? sourceName() : "");
+
+      const nextManual = [];
+      const nextAutoUris = [];
+      const promotedUris = [];
+
+      for (const node of cards) {
+        const uri = node.dataset.uri;
+        if (!uri) continue;
+        if (node === card && droppedIntoManual) {
+          const resolved = findQueueTrackByUri(uri) || { ...track };
+          nextManual.push({ ...resolved, _queueKind: "manual" });
+          promotedUris.push(uri);
+          continue;
+        }
+        if (node.dataset.queueKind === "manual") {
+          const mIdx = Number(node.dataset.manualIndex);
+          const sourceItem = Number.isInteger(mIdx) && manualQueue[mIdx]
+            ? manualQueue[mIdx]
+            : manualQueue.find(t => t && t.uri === uri);
+          if (sourceItem) nextManual.push({ ...sourceItem, _queueKind: "manual" });
+        } else {
+          if (!nextAutoUris.includes(uri)) nextAutoUris.push(uri);
+        }
+      }
+
+      if (Array.isArray(manualQueue) && manualQueue.length > nextManual.length) {
+        const usedIndices = new Set(cards.filter(n => n.dataset.queueKind === "manual").map(n => Number(n.dataset.manualIndex)));
+        manualQueue.forEach((t, idx) => {
+          if (!usedIndices.has(idx) && t) nextManual.push({ ...t, _queueKind: "manual" });
+        });
+      }
+
+      manualQueue = nextManual;
+      saveManualQueue();
+
+      if (promotedUris.length) {
+        for (const pUri of promotedUris) {
+          if (src && typeof removeUriFromUpcoming === "function") {
+            removeUriFromUpcoming(src, pUri);
+          }
+          if (typeof cache !== "undefined" && cache && src && cache[src] && Array.isArray(cache[src].tracks)) {
+            const cIdx = cache[src].tracks.findIndex(t => t && t.uri === pUri && (!currentTrack || t.uri !== currentTrack.uri));
+            if (cIdx !== -1) cache[src].tracks.splice(cIdx, 1);
+          }
+        }
+        if (Array.isArray(window._upcomingAutoOrder)) {
+          window._upcomingAutoOrder = window._upcomingAutoOrder.filter(u => !promotedUris.includes(u));
+        }
+        if (Array.isArray(shuffleQueue)) {
+          shuffleQueue = shuffleQueue.filter(u => !promotedUris.includes(u));
+        }
+        if (typeof renderTracks === "function") renderTracks();
+        if (typeof renderGrid === "function") renderGrid();
+      }
+
+      if (nextAutoUris.length) {
+        window._upcomingAutoOrder = [...nextAutoUris];
+        if (Array.isArray(shuffleQueue)) {
+          const remainingShuffle = shuffleQueue.filter(u => !nextAutoUris.includes(u));
+          shuffleQueue = [...nextAutoUris, ...remainingShuffle];
+        }
+      }
+      syncQueueViews();
     };
 
     document.addEventListener("pointermove", onMove);
@@ -1257,7 +2699,7 @@ function paintNpGrid() {
   npPanel.appendChild(list);
 
   const curUri = currentPlayingUri();
-const tracks = npView === "queue"
+  const tracks = npView === "queue"
     ? queueUpcoming(8)
     : recentList().filter(t => {
         if (!t) return false;
@@ -1274,6 +2716,10 @@ const tracks = npView === "queue"
   }
   for (let i = 0; i < tracks.length; i++) {
     const t = tracks[i];
+    if (npView === "queue") {
+      list.appendChild(buildQueueCardElement(t, i, list, { includeDuration: false, showPinBadge: true }));
+      continue;
+    }
     const card = document.createElement("div");
     card.className = "track";
     card.dataset.uri = t.uri;
@@ -1284,12 +2730,7 @@ const tracks = npView === "queue"
     meta.innerHTML = `<p class="track-name"></p><p class="track-artists"></p>`;
     meta.querySelector(".track-name").textContent = t.name;
     meta.querySelector(".track-artists").textContent = t.artists;
-    if (npView === "queue" && i === 0) {
-      const badge = document.createElement("span");
-      badge.className = "np-next-badge";
-      badge.textContent = "next";
-      card.appendChild(badge);
-    } else if (npView === "recent" && i === 0) {
+    if (i === 0) {
       const badge = document.createElement("span");
       badge.className = "np-next-badge";
       badge.textContent = "previous";
@@ -1299,22 +2740,12 @@ const tracks = npView === "queue"
     const actionBtn = document.createElement("span");
     actionBtn.className = "np-tile-btn";
     actionBtn.setAttribute("role", "button");
-    if (npView === "queue") {
-      actionBtn.textContent = "-";
-      actionBtn.title = "Remove from queue";
-      actionBtn.addEventListener("click", ev => {
-        ev.stopPropagation();
-        removeFromQueue(t);
-      });
-      attachQueueDrag(card, t, list);
-    } else {
-      actionBtn.textContent = "+";
-      actionBtn.title = "Add to queue";
-      actionBtn.addEventListener("click", ev => {
-        ev.stopPropagation();
-        enqueueNext(t);
-      });
-    }
+    actionBtn.textContent = "+";
+    actionBtn.title = "Add to queue";
+    actionBtn.addEventListener("click", ev => {
+      ev.stopPropagation();
+      enqueueNext(t);
+    });
 
     card.append(img, meta, actionBtn);
     card.addEventListener("click", async () => {
@@ -1875,9 +3306,22 @@ const playingFrom = document.createElement("div");
   queueBtn.type = "button";
   queueBtn.id = "np-queue-btn";
   queueBtn.className = "playerBtn3";
-  queueBtn.innerHTML = '<i class="fa-solid fa-list-ol"></i>';
+  queueBtn.innerHTML = '<i class="fa-solid fa-bars"></i>';
   queueBtn.title = "Queue / Recent";
   queueBtn.addEventListener("click", toggleNpPanel);
+
+  const queuePlusBadge = document.createElement("span");
+  queuePlusBadge.className = "np-badge";
+  queuePlusBadge.setAttribute("role", "button");
+  queuePlusBadge.title = "Add links to pinned queue";
+  queuePlusBadge.innerHTML = '<i class="fa-solid fa-plus"></i>';
+  queuePlusBadge.addEventListener("pointerdown", ev => ev.stopPropagation());
+  queuePlusBadge.addEventListener("pointerup", ev => ev.stopPropagation());
+  queuePlusBadge.addEventListener("click", ev => {
+    ev.stopPropagation();
+    openAddToQueuePanel();
+  });
+  queueBtn.appendChild(queuePlusBadge);
 
   const repeatBtn = document.createElement("button");
   repeatBtn.type = "button";

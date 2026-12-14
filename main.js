@@ -104,6 +104,7 @@ async function boot() {
   installApiCounter();
   renderGrid();
   buildPlayer();
+  loadManualQueue();
   buildHeader();
   buildAuthBox();
   el.redirect.textContent = redirectUri();
@@ -288,11 +289,11 @@ async function boot() {
   sUp.className= "outline-btn-scndry";
   sUp.textContent = "+";
   sDown.addEventListener("click", () => {
-    localStorage.setItem(sKey, String(Math.max(0.6, Number(localStorage.getItem(sKey) || 1) - 0.1)));
+    localStorage.setItem(sKey, String(Math.max(0.25, Number((Number(localStorage.getItem(sKey) || 1) - 0.1).toFixed(2)))));
     applyZoom();
   });
   sUp.addEventListener("click", () => {
-    localStorage.setItem(sKey, String(Math.min(2, Number(localStorage.getItem(sKey) || 1) + 0.1)));
+    localStorage.setItem(sKey, String(Math.min(2, Number((Number(localStorage.getItem(sKey) || 1) + 0.1).toFixed(2)))));
     applyZoom();
   });
   const songsZoom = document.createElement("div");
@@ -380,7 +381,7 @@ async function boot() {
   queueToggle.className = "outline-btn-scndry";
   const paintQueue = () => {
     queueToggle.classList.toggle("on", filterQueue);
-    queueToggle.innerHTML = '<i class="fa-solid fa-list-check"></i><span>Queue filter</span>';
+    queueToggle.innerHTML = '<i class="fa-solid fa-bars"></i><span>Queue filter</span>';
     queueToggle.title = filterQueue ? "Next/prev walk only filtered songs" : "Next/prev walk the full playlist";
   };
   paintQueue();
@@ -410,7 +411,15 @@ async function boot() {
     renderTracks();
   });
 
-  songsFilters.append(filterWrap, hiddenSelect, hiddenStageGroup, sortSelect);
+  const queueTabBtn = document.createElement("button");
+  queueTabBtn.type = "button";
+  queueTabBtn.id = "songs-queue-tab-btn";
+  queueTabBtn.className = "outline-btn";
+  queueTabBtn.innerHTML = '<i class="fa-solid fa-bars"></i><span>Queue</span>';
+  queueTabBtn.title = "View queue in track list";
+  queueTabBtn.addEventListener("click", queueTabButtonClick);
+  songsFilters.append(queueTabBtn, filterWrap, hiddenSelect, hiddenStageGroup, sortSelect);
+  wireShuffleQueueSync();
 
   songsTools.append(playSourceBtn, twoDotsBtn, threeDotsBtn, unhideBtn, undoBtn, trackListWinBtn, reverseBtn, queueToggle, spacer, songsZoom);
 

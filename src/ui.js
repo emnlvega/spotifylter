@@ -579,52 +579,53 @@ function closeTrackContextMenu() {
 }
 
 function openTrackContextMenu(x, y, track) {
-  closeTrackContextMenu();
+  const old = document.getElementById("track-context-menu");
+  if (old) old.remove();
   const menu = document.createElement("div");
   menu.id = "track-context-menu";
   menu.className = "track-context-menu";
-
-  const name = sourceName();
-  const hidden = isHidden(name, track.uri);
-
-  const addBtn = document.createElement("button");
-  addBtn.type = "button";
-  addBtn.innerHTML = '<i class="fa-solid fa-plus"></i><span>Add to queue</span>';
-  addBtn.addEventListener("click", ev => {
+  const addQ = document.createElement("button");
+  addQ.type = "button";
+  addQ.innerHTML = '<i class="fa-solid fa-plus"></i><span>Add to queue</span>';
+  addQ.addEventListener("click", ev => {
     ev.stopPropagation();
     enqueueNext(track);
-    closeTrackContextMenu();
+    menu.remove();
   });
-
-  const hideBtn = document.createElement("button");
-  hideBtn.type = "button";
-  hideBtn.innerHTML = '<i class="fa-solid ' + (hidden ? "fa-eye" : "fa-eye-slash") + '"></i><span>' + (hidden ? "Unfilter song" : "Filter song") + '</span>';
-  hideBtn.addEventListener("click", ev => {
+  menu.appendChild(addQ);
+  const name = sourceName();
+  const hidden = isHidden(name, track.uri);
+  const tog = document.createElement("button");
+  tog.type = "button";
+  tog.innerHTML = hidden
+    ? '<i class="fa-solid fa-eye"></i><span>Unfilter song</span>'
+    : '<i class="fa-solid fa-eye-slash"></i><span>Filter song</span>';
+  tog.addEventListener("click", ev => {
     ev.stopPropagation();
     setHidden(name, track.uri, !hidden);
+    menu.remove();
     renderTracks();
     renderGrid();
-    closeTrackContextMenu();
   });
-
-  menu.append(addBtn, hideBtn);
+  menu.appendChild(tog);
   document.body.appendChild(menu);
-
   const rect = menu.getBoundingClientRect();
   const left = Math.min(x, window.innerWidth - rect.width - 8);
   const top = Math.min(y, window.innerHeight - rect.height - 8);
   menu.style.left = Math.max(8, left) + "px";
   menu.style.top = Math.max(8, top) + "px";
-
   const dismiss = ev => {
     if (menu.contains(ev.target)) return;
-    if (ev.target && ev.target.closest("#track-list .track")) return;
-    closeTrackContextMenu();
+    menu.remove();
+    document.removeEventListener("click", dismiss);
+    document.removeEventListener("contextmenu", dismiss);
+    window.removeEventListener("scroll", dismiss, true);
   };
-  _trackContextDismiss = dismiss;
-  document.addEventListener("click", dismiss);
-  document.addEventListener("contextmenu", dismiss);
-  window.addEventListener("scroll", dismiss, true);
+  setTimeout(() => {
+    document.addEventListener("click", dismiss);
+    document.addEventListener("contextmenu", dismiss);
+    window.addEventListener("scroll", dismiss, true);
+  }, 50);
 }
 
 function renderSourceGrid() {
@@ -840,6 +841,17 @@ function paintSongsProgress(name) {
 }
 
 function renderTracks() {
+  wireShuffleQueueSync();
+  if (queueTabActive) {
+    renderQueueInTrackList();
+    return;
+  }
+  const host = el.list && el.list.parentElement;
+  if (host) host.querySelectorAll(".queue-toolbar").forEach(n => n.remove());
+  if (queueTabActive) {
+    renderQueueInTrackList();
+    return;
+  }
   const name = sourceName();
   const tracks = displayTracks(name);
   let idx = 0;
@@ -1039,21 +1051,51 @@ function renderTracks() {
     meta.querySelector(".track-artists").textContent = track.artists;
     meta.querySelector(".track-dur").textContent = formatMs(track.durationMs);
     card.append(img, meta);
-    if (hidden) {
-      const un = document.createElement("button");
-      un.type = "button";
-      un.className = "track-unhide";
-      un.textContent = "+";
-      un.addEventListener("click", ev => {
+
+    if (!hidden) {
+      const addBadge = document.createElement("button");
+      addBadge.type = "button";
+      addBadge.title = "Add to queue";
+      addBadge.innerHTML = '<i class="fa-solid fa-plus"></i>';
+      addBadge.className = "np-badge np-badge-dark-left queue-add-badge";
+      addBadge.style.left = "0";
+      addBadge.style.right = "auto";
+      addBadge.style.borderRadius = "0 0 5px 0";
+      addBadge.addEventListener("pointerdown", ev => {
+        if (ev.button !== 0) return;
+        ev.preventDefault();
         ev.stopPropagation();
-        setHidden(name, track.uri, false);
-        renderTracks();
+        ev.stopImmediatePropagation();
+        justSelected = true;
+        enqueueNext({ ...track, _queueKind: "manual" });
+        setTimeout(() => { justSelected = false; }, 150);
       });
-      card.appendChild(un);
+      addBadge.addEventListener("click", ev => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation();
+      });
+      card.appendChild(addBadge);
     }
 
+    const hideToggle = document.createElement("button");
+    hideToggle.type = "button";
+    hideToggle.className = "np-badge track-unhide";
+    hideToggle.style.top = "0";
+    hideToggle.style.right = "0";
+    hideToggle.style.left = "auto";
+    hideToggle.style.bottom = "auto";
+    hideToggle.style.borderRadius = "0 0 0 5px";
+    hideToggle.textContent = hidden ? "+" : "-";
+    hideToggle.addEventListener("click", ev => {
+      ev.stopPropagation();
+      setHidden(name, track.uri, !hidden);
+      renderTracks();
+    });
+    card.appendChild(hideToggle);
+
     card.addEventListener("pointerdown", ev => {
-      if (ev.button !== 0 || ev.target.closest(".track-unhide")) return;
+      if (ev.button !== 0 || ev.target.closest(".track-unhide, .queue-add-badge")) return;
       const startX = ev.clientX;
       const startY = ev.clientY;
       let dragging = false;
@@ -1115,7 +1157,7 @@ function renderTracks() {
     });
 
     card.addEventListener("dblclick", ev => {
-      if (ev.target.closest(".track-unhide")) return;
+      if (ev.target.closest(".track-unhide, .queue-add-badge")) return;
       ev.preventDefault();
       ev.stopPropagation();
       if (rangeAnchorIdx === null) {
@@ -1161,11 +1203,30 @@ function renderTracks() {
 }
 
 function highlightTracks() {
-  const tracks = displayTracks(sourceName());
-  for (const node of el.list.querySelectorAll(".track")) {
-    const i = Number(node.dataset.index);
-    node.classList.toggle("current", Boolean(currentTrack) && sameRecording(tracks[i], currentTrack));
+  if (!el || !el.list) return;
+  const isQueueView = !!(typeof queueTrackListActive !== "undefined" && queueTrackListActive);
+  const cards = [...el.list.querySelectorAll(".track")];
+  cards.forEach(card => {
+    card.classList.remove("current", "playing");
+  });
+  if (isQueueView) {
+    const remainingManual = Array.isArray(manualQueue) ? manualQueue.filter(t => t && t.uri).length : 0;
+    cards.forEach((card, idx) => {
+      if (idx < remainingManual) {
+        card.classList.add("current", "pinned", "manual-queued");
+      } else {
+        card.classList.remove("current", "pinned", "manual-queued");
+      }
+    });
+    return;
   }
+  if (!currentTrack) return;
+  cards.forEach(card => {
+    const uri = card.dataset.uri || "";
+    if (uri && currentTrack.uri && uri === currentTrack.uri) {
+      card.classList.add("current", "playing");
+    }
+  });
 }
 
 function markGridHasTrack() {

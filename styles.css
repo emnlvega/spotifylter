@@ -735,22 +735,23 @@ select:focus, input:focus, textarea:focus {
 
 #track-list .track .track-unhide {
   position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 22px;
-  height: 22px;
-  display: flex;
+  top: 0;
+  right: 0;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0;
-  border: none;
-  border-radius: 50%;
+  font-size: 20px;
   background: var(--scndry4);
+  border-color: transparent;
   color: var(--white);
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1;
+  border-radius: 0 0 0 5px;
   cursor: pointer;
+}
+
+#track-list .track .track-unhide:hover {
+  color: var(--action);
 }
 
 #target-grid {
@@ -2743,6 +2744,73 @@ body.auth-mode #auth-box {
   background: var(--primaryGrad);
   color: var(--white);
 }
+
+.np-badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  background: var(--scndry4);
+  border-color: transparent;
+  color: var(--white);
+  border-radius: 0 0 0 5px;
+  cursor: pointer;
+}
+
+.np-badge:hover {
+  color: var(--action);
+  border-color: transparent;
+}
+
+.np-badge.np-badge-left {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  background: var(--primaryGrad);
+  border-color: transparent;
+  color: var(--white);
+  border-radius: 0 0 0 0;
+  cursor: pointer;
+}
+
+.np-badge.np-badge-left:hover {
+  color: var(--action);
+  border-color: transparent;
+}
+
+.np-badge.np-badge-dark-left {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  background: var(--scndry4);
+  border-color: transparent;
+  color: var(--white);
+  border-radius: 0 0 0 0;
+  cursor: pointer;
+}
+
+.np-badge.np-badge-dark-left:hover {
+  color: var(--action);
+}
+
+
 
 /* PIP MODE STYLES */ 
 
