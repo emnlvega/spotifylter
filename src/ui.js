@@ -110,7 +110,13 @@ function restoreDefaultTertiary() {
 
 function applyAdaptiveColor(track) {
   if (localStorage.getItem("sp_adaptive_color") === "1" && track && track.image) {
-    extractHueFromImageUrl(track.image).then(res => {
+    let customParams = null;
+    try {
+      customParams = JSON.parse(localStorage.getItem("sp_cover_color_params") || "null");
+    } catch (_) {
+      customParams = null;
+    }
+    extractHueFromImageUrl(track.image, customParams).then(res => {
       applyHue(res.h, res.s, res.l);
       applySecondaryHue(res.secondaryH, res.secondaryS, res.secondaryL);
       applyTertiaryHue(res.tertiaryH, res.tertiaryS, res.tertiaryL);
@@ -126,13 +132,150 @@ function clampLeadLightness(l, h = 0, sat = 0.73, defL = 0.45) {
   return Math.min(maxL, Math.max(0.24, base));
 }
 
-async function extractHueFromImageUrl(url) {
+const COVER_COLOR_PRIMARY_RAW = `{
+  "primary": {
+    "primaryColorRank": 1,
+    "primaryHueOffset": 0,
+    "primarySatBlend": 0.5
+  },
+  "all": {
+    "minSecondaryGap": 60,
+    "secondaryLowSatThreshold": 0.12,
+    "secondaryMaxLightness": 0.78,
+    "secondaryMinWeightRatio": 0.04,
+    "primaryColorRank": 1,
+    "primaryHueOffset": 0,
+    "primarySatBlend": 0.5,
+    "secondaryColorRank": 3,
+    "secondaryHueOffset": 0,
+    "secondarySatBlend": 0.7,
+    "tertiaryColorRank": 2,
+    "tertiaryHueOffset": 0,
+    "tertiarySatBlend": 0.5,
+    "includeLightBeige": true
+  }
+}`;
+
+const COVER_COLOR_SECONDARY_RAW = `{
+  "secondary": {
+    "secondaryColorRank": 3,
+    "minSecondaryGap": 60,
+    "secondaryLowSatThreshold": 0.12,
+    "secondaryHueOffset": 0,
+    "secondarySatBlend": 0.7
+  },
+  "all": {
+    "minSecondaryGap": 60,
+    "secondaryLowSatThreshold": 0.12,
+    "secondaryMaxLightness": 0.78,
+    "secondaryMinWeightRatio": 0.04,
+    "primaryColorRank": 1,
+    "primaryHueOffset": 0,
+    "primarySatBlend": 0.5,
+    "secondaryColorRank": 3,
+    "secondaryHueOffset": 0,
+    "secondarySatBlend": 0.7,
+    "tertiaryColorRank": 2,
+    "tertiaryHueOffset": 0,
+    "tertiarySatBlend": 0.5,
+    "includeLightBeige": true
+  }
+}`;
+
+const COVER_COLOR_TERTIARY_RAW = `{
+  "tertiary": {
+    "tertiaryColorRank": 2,
+    "tertiaryHueOffset": 0,
+    "tertiarySatBlend": 0.5,
+    "includeLightBeige": true
+  },
+  "all": {
+    "minSecondaryGap": 60,
+    "secondaryLowSatThreshold": 0.12,
+    "secondaryMaxLightness": 0.78,
+    "secondaryMinWeightRatio": 0.04,
+    "primaryColorRank": 1,
+    "primaryHueOffset": 0,
+    "primarySatBlend": 0.5,
+    "secondaryColorRank": 3,
+    "secondaryHueOffset": 0,
+    "secondarySatBlend": 0.7,
+    "tertiaryColorRank": 2,
+    "tertiaryHueOffset": 0,
+    "tertiarySatBlend": 0.5,
+    "includeLightBeige": true
+  }
+}`;
+
+function getHardcodedCoverColorParams() {
+  const fallback = {
+    minSecondaryGap: 60,
+    secondaryLowSatThreshold: 0.12,
+    secondaryMaxLightness: 0.78,
+    secondaryMinWeightRatio: 0.04,
+    primaryColorRank: 1,
+    primaryHueOffset: 0,
+    primarySatBlend: 0.5,
+    secondaryColorRank: 5,
+    secondaryHueOffset: 0,
+    secondarySatBlend: 0.7,
+    tertiaryColorRank: 2,
+    tertiaryHueOffset: 0,
+    tertiarySatBlend: 0.5,
+    includeLightBeige: true
+  };
+  const parseRaw = raw => {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  };
+  const pri = parseRaw(COVER_COLOR_PRIMARY_RAW);
+  const sec = parseRaw(COVER_COLOR_SECONDARY_RAW);
+  const ter = parseRaw(COVER_COLOR_TERTIARY_RAW);
+  return {
+    ...fallback,
+    ...(pri.all || {}),
+    ...(sec.all || {}),
+    ...(ter.all || {}),
+    ...(pri.primary || pri),
+    ...(sec.secondary || sec),
+    ...(ter.tertiary || ter)
+  };
+}
+
+function resolveCoverColorParams(customParams = null) {
+  const hardcoded = getHardcodedCoverColorParams();
+  const presetSignature = COVER_COLOR_PRIMARY_RAW + "|" + COVER_COLOR_SECONDARY_RAW + "|" + COVER_COLOR_TERTIARY_RAW;
+  let savedParams = null;
+  try {
+    const lastPreset = localStorage.getItem("sp_cover_color_preset_raw");
+    if (lastPreset !== presetSignature) {
+      localStorage.setItem("sp_cover_color_preset_raw", presetSignature);
+      localStorage.removeItem("sp_cover_color_params");
+    } else {
+      savedParams = JSON.parse(localStorage.getItem("sp_cover_color_params") || "null");
+    }
+  } catch (_) {
+    savedParams = null;
+  }
+  return {
+    ...hardcoded,
+    ...(savedParams || {}),
+    ...(customParams || {})
+  };
+}
+
+async function extractHueFromImageUrl(url, customParams = null) {
   return new Promise(resolve => {
     const fallback = {
       h: 141, s: 0.73, l: 0.42,
       secondaryH: 202, secondaryS: 0.73, secondaryL: 0.52,
       tertiaryH: 270, tertiaryS: 0.73, tertiaryL: 0.54
     };
+    const params = resolveCoverColorParams(customParams);
     if (!url) { resolve(fallback); return; }
     const img = new Image();
     img.crossOrigin = "Anonymous";
@@ -160,7 +303,7 @@ async function extractHueFromImageUrl(url) {
           const nx = px / size - 0.5;
           const ny = py / size - 0.5;
           const dist = Math.min(1, Math.hypot(nx, ny) * 1.414);
-          const centerBias = 1.35 - 0.5 * dist;
+          const centerBias = 1.15 - 0.25 * dist;
 
           const r = data[i] / 255;
           const g = data[i + 1] / 255;
@@ -177,9 +320,13 @@ async function extractHueFromImageUrl(url) {
           }
           h *= 360;
           fallbackHue = h;
-          if (s > 0.02 && l > 0.08 && l < 0.92) {
+          const maxL = params.includeLightBeige ? 0.97 : 0.92;
+          if (s > 0.02 && l > 0.06 && l < maxL) {
             const hueBin = (Math.round(h / 15) * 15) % 360;
-            const weight = (s + 0.1) * (1 - Math.abs(l - 0.5)) * centerBias;
+            const lightFactor = params.includeLightBeige
+              ? Math.max(0.35, 1 - Math.abs(l - 0.55) * 0.85)
+              : (1 - Math.abs(l - 0.5));
+            const weight = (s + 0.12) * lightFactor * centerBias;
             colorBuckets[hueBin] = (colorBuckets[hueBin] || 0) + weight;
             bucketSatSum[hueBin] = (bucketSatSum[hueBin] || 0) + s * weight;
             bucketLightSum[hueBin] = (bucketLightSum[hueBin] || 0) + l * weight;
@@ -193,18 +340,38 @@ async function extractHueFromImageUrl(url) {
         const bucketAvgS = bin => (bucketWeightSum[bin] ? bucketSatSum[bin] / bucketWeightSum[bin] : 0);
         const bucketAvgL = (bin, defL) => (bucketWeightSum[bin] ? bucketLightSum[bin] / bucketWeightSum[bin] : defL);
 
-        let bestHue = fallbackHue;
-        let maxWeight = -1;
-        for (const [hueStr, weight] of Object.entries(colorBuckets)) {
-          if (weight > maxWeight) {
-            maxWeight = weight;
-            bestHue = Number(hueStr);
-          }
-        }
+        const rankedHues = Object.entries(colorBuckets)
+          .map(([hueStr, weight]) => {
+            const hueNum = Number(hueStr);
+            const avgS = bucketAvgS(hueNum);
+            const avgL = bucketAvgL(hueNum, 0.5);
+            const satScore = weight * (0.35 + avgS * 1.35);
+            return {
+              hue: hueNum,
+              weight,
+              s: avgS,
+              l: avgL,
+              satScore,
+              rgb: hslToRgb(hueNum, Math.max(0.08, avgS), Math.min(0.88, Math.max(0.18, avgL)))
+            };
+          })
+          .sort((a, b) => b.satScore - a.satScore);
+
+        const pickByRank = (rankVal, defaultItem) => {
+          if (!rankVal || !rankedHues.length) return defaultItem;
+          const idx = Math.max(0, Math.min(rankedHues.length - 1, Number(rankVal) - 1));
+          return rankedHues[idx] || defaultItem;
+        };
+
+        const primaryDefault = rankedHues[0] || { hue: fallbackHue, weight: -1 };
+        const primaryPicked = pickByRank(params.primaryColorRank, primaryDefault);
+        let bestHue = primaryPicked.hue;
+        let maxWeight = primaryPicked.weight;
+        const finalPrimaryHue = (((bestHue + params.primaryHueOffset) % 360) + 360) % 360;
 
         const avgS = totalWeight > 0 ? totalWeightedS / totalWeight : 0;
         const avgL = totalWeight > 0 ? totalWeightedL / totalWeight : 0.42;
-        const isMonochrome = avgS < 0.08 || maxWeight < 15;
+        const isMonochrome = avgS < 0.06 || maxWeight < 10;
 
         if (isMonochrome) {
           const neutralL = clampLeadLightness(avgL, 0, 0, 0.5);
@@ -217,69 +384,79 @@ async function extractHueFromImageUrl(url) {
             secondaryL: clampLeadLightness(neutralL * 1.1, 0, 0, 0.52),
             tertiaryH: 0,
             tertiaryS: 0,
-            tertiaryL: clampLeadLightness(neutralL * 0.85, 0, 0, 0.42)
+            tertiaryL: clampLeadLightness(neutralL * 0.85, 0, 0, 0.42),
+            palette: rankedHues.slice(0, 8)
           });
           return;
         }
 
         let secondaryHue = (bestHue + 180) % 360;
         let secondaryMaxWeight = -1;
-        for (const [hueStr, weight] of Object.entries(colorBuckets)) {
-          const candidateHue = Number(hueStr);
-          if (circularHueDistance(candidateHue, bestHue) >= 60 && weight > secondaryMaxWeight) {
-            secondaryMaxWeight = weight;
-            secondaryHue = candidateHue;
+        if (params.secondaryColorRank) {
+          const secPicked = pickByRank(params.secondaryColorRank, { hue: secondaryHue, weight: maxWeight * 0.5 });
+          secondaryHue = secPicked.hue;
+          secondaryMaxWeight = secPicked.weight;
+        } else {
+          const minSecWeight = Math.max(8, maxWeight * params.secondaryMinWeightRatio);
+          for (const { hue: candidateHue, weight, l: candL } of rankedHues) {
+            if (
+              weight >= minSecWeight &&
+              candL <= params.secondaryMaxLightness &&
+              circularHueDistance(candidateHue, bestHue) >= params.minSecondaryGap &&
+              weight > secondaryMaxWeight
+            ) {
+              secondaryMaxWeight = weight;
+              secondaryHue = candidateHue;
+            }
           }
-        }
-
-        let tertiaryHue = null;
-        let bestTertiaryScore = 0;
-        const minTertiaryWeight = Math.max(25, maxWeight * 0.06);
-        for (const [hueStr, weight] of Object.entries(colorBuckets)) {
-          const candidateHue = Number(hueStr);
-          const dBest = circularHueDistance(candidateHue, bestHue);
-          const dSec = circularHueDistance(candidateHue, secondaryHue);
-          const bS = bucketAvgS(candidateHue);
-          if (weight >= minTertiaryWeight && dBest >= 35 && dSec >= 35 && bS >= 0.15) {
-            const minGap = Math.min(dBest, dSec);
-            const score = weight * (0.5 + bS) * (minGap / 90);
-            if (score > bestTertiaryScore) {
-              bestTertiaryScore = score;
-              tertiaryHue = candidateHue;
+          if (secondaryMaxWeight < 0) {
+            for (const { hue: candidateHue, weight } of rankedHues) {
+              if (circularHueDistance(candidateHue, bestHue) >= params.minSecondaryGap && weight > secondaryMaxWeight) {
+                secondaryMaxWeight = weight;
+                secondaryHue = candidateHue;
+              }
             }
           }
         }
+        const finalSecondaryHue = (((secondaryHue + params.secondaryHueOffset) % 360) + 360) % 360;
 
+        const rankIdx = Math.max(0, Math.min(rankedHues.length - 1, (Number(params.tertiaryColorRank) || 3) - 1));
+        const rankedCandidate = rankedHues[rankIdx] || rankedHues[rankedHues.length - 1] || { hue: bestHue };
+        const rawThirdHue = rankedCandidate.hue;
+        const finalTertiaryHue = (((rawThirdHue + params.tertiaryHueOffset) % 360) + 360) % 360;
+
+        const priBaseS = maxWeight > 0 ? Math.max(avgS, bucketAvgS(bestHue)) : avgS;
+        const priS = Math.max(0, Math.min(1, priBaseS + (params.primarySatBlend - 0.5) * 0.6));
         const priL = maxWeight > 0
-          ? clampLeadLightness(bucketAvgL(bestHue, avgL), bestHue, avgS, 0.42)
+          ? clampLeadLightness(bucketAvgL(bestHue, avgL), finalPrimaryHue, priS, 0.42)
           : 0.42;
 
         const rawSecS = secondaryMaxWeight > 0 ? bucketAvgS(secondaryHue) : 0;
-        const secS = rawSecS < 0.12 ? 0 : rawSecS;
+        const blendedSecS = rawSecS < params.secondaryLowSatThreshold
+          ? 0
+          : Math.max(0, Math.min(1, rawSecS + (params.secondarySatBlend - 0.5) * 0.6));
         const secL = secondaryMaxWeight > 0
-          ? clampLeadLightness(bucketAvgL(secondaryHue, 0.52), secondaryHue, secS, 0.52)
+          ? clampLeadLightness(bucketAvgL(secondaryHue, 0.52), finalSecondaryHue, blendedSecS, 0.52)
           : 0.52;
 
-        const hasDistinctTertiary = tertiaryHue !== null && Boolean(bucketWeightSum[tertiaryHue]);
-        const finalTertiaryHue = hasDistinctTertiary ? tertiaryHue : bestHue;
-        const rawTerS = hasDistinctTertiary ? bucketAvgS(finalTertiaryHue) : avgS;
-        const terS = hasDistinctTertiary
-          ? (rawTerS < 0.18 ? Math.max(0.35, avgS || 0.45) : rawTerS)
-          : avgS;
-        const terL = hasDistinctTertiary
-          ? clampLeadLightness(bucketAvgL(finalTertiaryHue, 0.54), finalTertiaryHue, terS, 0.54)
-          : clampLeadLightness(priL * 0.78, finalTertiaryHue, terS, 0.36);
+        const thirdAvgS = bucketAvgS(rawThirdHue);
+        const terS = Math.max(0.08, Math.min(1, thirdAvgS + (params.tertiarySatBlend - 0.5) * 0.6));
+        const rawThirdL = bucketAvgL(rawThirdHue, 0.52);
+        const terL = rawThirdL > 0.75 && params.includeLightBeige
+          ? Math.min(0.84, Math.max(0.55, rawThirdL * 0.92))
+          : clampLeadLightness(rawThirdL, finalTertiaryHue, terS, 0.52);
 
         resolve({
-          h: Number.isNaN(bestHue) ? 141 : bestHue,
-          s: Math.max(0, avgS),
+          h: Number.isNaN(finalPrimaryHue) ? 141 : finalPrimaryHue,
+          s: Number.isNaN(priS) ? 0.73 : priS,
           l: Number.isNaN(priL) ? 0.42 : priL,
-          secondaryH: Number.isNaN(secondaryHue) ? 202 : secondaryHue,
-          secondaryS: Math.max(0, secS),
+          secondaryH: Number.isNaN(finalSecondaryHue) ? 202 : finalSecondaryHue,
+          secondaryS: Number.isNaN(blendedSecS) ? 0.73 : blendedSecS,
           secondaryL: Number.isNaN(secL) ? 0.52 : secL,
           tertiaryH: Number.isNaN(finalTertiaryHue) ? 270 : finalTertiaryHue,
-          tertiaryS: Math.max(0, terS),
-          tertiaryL: Number.isNaN(terL) ? 0.54 : terL
+          tertiaryS: Number.isNaN(terS) ? 0.73 : terS,
+          tertiaryL: Number.isNaN(terL) ? 0.54 : terL,
+          palette: rankedHues.slice(0, 8)
         });
       } catch (e) {
         resolve(fallback);
@@ -372,9 +549,14 @@ function openColorTool() {
   const prevHue = localStorage.getItem("sp_theme_hue") !== null ? Number(localStorage.getItem("sp_theme_hue")) : 141;
   const prevSat = localStorage.getItem("sp_theme_sat") !== null ? Number(localStorage.getItem("sp_theme_sat")) : 0.73;
   const prevAdaptive = localStorage.getItem("sp_adaptive_color") === "1";
+  const defaultCoverParams = getHardcodedCoverColorParams();
+  const prevCoverParams = resolveCoverColorParams();
   let currentHue = prevHue;
   let currentSat = prevSat;
   let adaptiveActive = prevAdaptive;
+  let activeSlot = "secondary";
+  let coverParams = { ...prevCoverParams };
+  let lastSeenTrackKey = currentTrack ? (currentTrack.uri || currentTrack.image || "") : "";
 
   const restoreDefaultSecondary = () => {
     const root = document.documentElement;
@@ -382,6 +564,12 @@ function openColorTool() {
     root.style.setProperty("--scndry2", "rgb(110, 120, 130)");
     root.style.setProperty("--scndry3", "rgb(70, 78, 86)");
     root.style.setProperty("--scndry4", "rgb(22, 26, 30)");
+  };
+
+  const getCoverUrl = () => {
+    if (currentTrack && currentTrack.image) return currentTrack.image;
+    const recents = typeof recentList === "function" ? recentList() : [];
+    return (recents.length && recents[0].image) || null;
   };
 
   const panel = document.createElement("div");
@@ -396,14 +584,34 @@ function openColorTool() {
   close.type = "button";
   close.className = "tool-close";
   close.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+
+  const trackWatchTimer = setInterval(() => {
+    if (!panel.isConnected) {
+      clearInterval(trackWatchTimer);
+      return;
+    }
+    const nextKey = currentTrack ? (currentTrack.uri || currentTrack.image || "") : "";
+    if (nextKey !== lastSeenTrackKey) {
+      lastSeenTrackKey = nextKey;
+      syncCoverLivePreview();
+    }
+  }, 400);
+
+  const cleanupAndClose = () => {
+    clearInterval(trackWatchTimer);
+    closeToolPanel();
+  };
+
   close.addEventListener("click", () => {
+    localStorage.setItem("sp_cover_color_params", JSON.stringify(prevCoverParams));
     if (adaptiveActive) {
       localStorage.setItem("sp_adaptive_color", "1");
-      if (currentTrack && currentTrack.image) {
-        extractHueFromImageUrl(currentTrack.image).then(res => {
-          applyHue(res.h, res.s);
-          applySecondaryHue(res.secondaryH, res.secondaryS);
-          applyTertiaryHue(res.tertiaryH, res.tertiaryS);
+      const imgUrl = getCoverUrl();
+      if (imgUrl) {
+        extractHueFromImageUrl(imgUrl, prevCoverParams).then(res => {
+          applyHue(res.h, res.s, res.l);
+          applySecondaryHue(res.secondaryH, res.secondaryS, res.secondaryL);
+          applyTertiaryHue(res.tertiaryH, res.tertiaryS, res.tertiaryL);
         });
       }
     } else {
@@ -412,7 +620,7 @@ function openColorTool() {
       restoreDefaultSecondary();
       restoreDefaultTertiary();
     }
-    closeToolPanel();
+    cleanupAndClose();
   });
   head.append(h3, close);
   panel.appendChild(head);
@@ -432,6 +640,281 @@ function openColorTool() {
   adaptiveToggle.className = "skip-toggle" + (adaptiveActive ? " on" : "");
   adaptiveToggle.innerHTML = adaptiveActive ? '<i class="fa-solid fa-toggle-on"></i><span>ON</span>' : '<i class="fa-solid fa-toggle-off"></i><span>OFF</span>';
 
+  const selectorBox = document.createElement("div");
+  selectorBox.style.cssText = "display:flex;flex-direction:column;gap:8px;padding:10px 12px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);";
+
+  const slotTabs = document.createElement("div");
+  slotTabs.style.cssText = "display:grid;grid-template-columns:repeat(3,1fr);gap:6px;";
+  const priTab = document.createElement("button");
+  priTab.type = "button";
+  priTab.textContent = "Primary";
+  const secTab = document.createElement("button");
+  secTab.type = "button";
+  secTab.textContent = "Secondary";
+  const terTab = document.createElement("button");
+  terTab.type = "button";
+  terTab.textContent = "Tertiary";
+
+  const previewStrip = document.createElement("div");
+  previewStrip.style.cssText = "display:grid;grid-template-columns:repeat(3,1fr);gap:6px;align-items:stretch;";
+
+  const makeSwatch = titleText => {
+    const card = document.createElement("div");
+    card.style.cssText = "display:flex;flex-direction:column;gap:4px;padding:6px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);font-family:monospace;font-size:10px;";
+    const chip = document.createElement("div");
+    chip.style.cssText = "height:22px;border-radius:4px;border:1px solid var(--line);";
+    const title = document.createElement("span");
+    title.textContent = titleText;
+    title.style.cssText = "color:var(--muted);font-weight:700;";
+    const val = document.createElement("span");
+    val.style.cssText = "color:var(--text);word-break:break-all;";
+    card.append(chip, title, val);
+    return { card, chip, val };
+  };
+
+  const priSwatch = makeSwatch("PRIMARY");
+  const secSwatch = makeSwatch("SECONDARY");
+  const terSwatch = makeSwatch("TERTIARY");
+  previewStrip.append(priSwatch.card, secSwatch.card, terSwatch.card);
+
+  const palettePickerWrap = document.createElement("div");
+  palettePickerWrap.style.cssText = "display:flex;flex-direction:column;gap:4px;";
+  const paletteLabel = document.createElement("span");
+  paletteLabel.style.cssText = "font-size:11px;font-weight:600;color:var(--muted);font-family:monospace;";
+  const paletteRow = document.createElement("div");
+  paletteRow.style.cssText = "display:flex;flex-wrap:wrap;gap:5px;";
+  palettePickerWrap.append(paletteLabel, paletteRow);
+
+  const controlsHost = document.createElement("div");
+  controlsHost.style.cssText = "display:flex;flex-direction:column;gap:8px;";
+
+  const beigeToggleRow = document.createElement("div");
+  beigeToggleRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:6px 8px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);font-family:monospace;font-size:11px;";
+  const beigeToggleLabel = document.createElement("span");
+  beigeToggleLabel.textContent = "Include Light / Beige Border";
+  const beigeToggleBtn = document.createElement("button");
+  beigeToggleBtn.type = "button";
+  const paintBeigeBtn = () => {
+    const on = Boolean(coverParams.includeLightBeige);
+    beigeToggleBtn.textContent = on ? "ON" : "OFF";
+    beigeToggleBtn.style.cssText = `padding:3px 8px;border-radius:var(--r-sm);font-size:10px;font-family:monospace;font-weight:700;cursor:pointer;border:1px solid ${on ? "var(--accent)" : "var(--line)"};background:${on ? "var(--surface-2)" : "var(--bg)"};color:${on ? "var(--accent)" : "var(--muted)"};`;
+  };
+  paintBeigeBtn();
+  beigeToggleBtn.addEventListener("click", () => {
+    coverParams.includeLightBeige = !coverParams.includeLightBeige;
+    paintBeigeBtn();
+    syncCoverLivePreview();
+  });
+  beigeToggleRow.append(beigeToggleLabel, beigeToggleBtn);
+  controlsHost.appendChild(beigeToggleRow);
+
+  const slotConfig = {
+    primary: {
+      rankKey: "primaryColorRank",
+      offsetKey: "primaryHueOffset",
+      satKey: "primarySatBlend",
+      label: "Cover Colors (Click for Primary)"
+    },
+    secondary: {
+      rankKey: "secondaryColorRank",
+      offsetKey: "secondaryHueOffset",
+      satKey: "secondarySatBlend",
+      label: "Cover Colors (Click for Secondary)"
+    },
+    tertiary: {
+      rankKey: "tertiaryColorRank",
+      offsetKey: "tertiaryHueOffset",
+      satKey: "tertiarySatBlend",
+      label: "Cover Colors (Click for Tertiary)"
+    }
+  };
+
+  const paramDefs = {
+    primary: [
+      { key: "primaryColorRank", label: "Color Slot Rank", min: 1, max: 8, step: 1 },
+      { key: "primaryHueOffset", label: "Hue Nudge", min: -90, max: 90, step: 5 },
+      { key: "primarySatBlend", label: "Sat Push", min: 0, max: 1, step: 0.05 }
+    ],
+    secondary: [
+      { key: "secondaryColorRank", label: "Color Slot Rank", min: 1, max: 8, step: 1 },
+      { key: "minSecondaryGap", label: "Min Hue Gap vs Primary", min: 0, max: 180, step: 5 },
+      { key: "secondaryLowSatThreshold", label: "Neutral Sat Cutoff", min: 0, max: 0.6, step: 0.02 },
+      { key: "secondaryHueOffset", label: "Hue Nudge", min: -90, max: 90, step: 5 },
+      { key: "secondarySatBlend", label: "Sat Push", min: 0, max: 1, step: 0.05 }
+    ],
+    tertiary: [
+      { key: "tertiaryColorRank", label: "Color Slot Rank", min: 1, max: 8, step: 1 },
+      { key: "tertiaryHueOffset", label: "Hue Nudge", min: -90, max: 90, step: 5 },
+      { key: "tertiarySatBlend", label: "Sat Push", min: 0, max: 1, step: 0.05 }
+    ]
+  };
+
+  const paramInputs = {};
+  const addedKeys = new Set();
+  for (const slotKey of ["primary", "secondary", "tertiary"]) {
+    for (const def of paramDefs[slotKey]) {
+      if (addedKeys.has(def.key)) continue;
+      addedKeys.add(def.key);
+      const wrap = document.createElement("label");
+      wrap.className = "tool-label";
+      wrap.style.cssText = "margin:0;display:flex;flex-direction:column;gap:3px;font-size:11px;";
+      const topLine = document.createElement("div");
+      topLine.style.cssText = "display:flex;justify-content:space-between;font-family:monospace;";
+      const nameSpan = document.createElement("span");
+      nameSpan.textContent = def.label;
+      const valSpan = document.createElement("span");
+      valSpan.textContent = coverParams[def.key] === null ? "AUTO" : String(coverParams[def.key]);
+      const input = document.createElement("input");
+      input.type = "range";
+      input.min = String(def.min);
+      input.max = String(def.max);
+      input.step = String(def.step);
+      input.value = String(coverParams[def.key] === null ? def.min : coverParams[def.key]);
+      input.style.cssText = "width:100%;cursor:pointer;";
+      input.addEventListener("input", () => {
+        coverParams[def.key] = Number(input.value);
+        valSpan.textContent = String(coverParams[def.key]);
+        syncCoverLivePreview();
+      });
+      topLine.append(nameSpan, valSpan);
+      wrap.append(topLine, input);
+      paramInputs[def.key] = { wrap, input, valSpan };
+      controlsHost.appendChild(wrap);
+    }
+  }
+
+  const copyRow = document.createElement("div");
+  copyRow.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;justify-content:space-between;align-items:center;padding-top:4px;border-top:1px solid var(--line);";
+  const copyParamsBtn = document.createElement("button");
+  copyParamsBtn.type = "button";
+  copyParamsBtn.textContent = "Copy Params";
+  copyParamsBtn.style.cssText = "background:var(--surface-2);color:var(--text);border:1px solid var(--line);padding:6px 10px;border-radius:var(--r-sm);font-size:11px;font-weight:600;cursor:pointer;";
+  const setDefaultBtn = document.createElement("button");
+  setDefaultBtn.type = "button";
+  setDefaultBtn.textContent = "Default Slot";
+  setDefaultBtn.style.cssText = "background:var(--surface-2);color:var(--accent);border:1px solid var(--line);padding:6px 10px;border-radius:var(--r-sm);font-size:11px;font-weight:600;cursor:pointer;";
+
+  const copyText = text => {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).catch(() => {});
+    }
+  };
+
+  copyParamsBtn.addEventListener("click", () => {
+    const slotKeys = paramDefs[activeSlot].map(d => d.key);
+    const activeObj = Object.fromEntries(slotKeys.map(k => [k, coverParams[k]]));
+    if (activeSlot === "tertiary") activeObj.includeLightBeige = coverParams.includeLightBeige;
+    copyText(JSON.stringify({ [activeSlot]: activeObj, all: coverParams }, null, 2));
+    if (typeof setFeedback === "function") setFeedback("Copied " + activeSlot + " cover parameters", false);
+  });
+
+  setDefaultBtn.addEventListener("click", () => {
+    const slotKeys = paramDefs[activeSlot].map(d => d.key);
+    for (const k of slotKeys) {
+      const defVal = defaultCoverParams[k];
+      coverParams[k] = defVal;
+      if (paramInputs[k]) {
+        paramInputs[k].input.value = String(defVal === null ? paramInputs[k].input.min : defVal);
+        paramInputs[k].valSpan.textContent = defVal === null ? "AUTO" : String(defVal);
+      }
+    }
+    if (activeSlot === "tertiary") {
+      coverParams.includeLightBeige = defaultCoverParams.includeLightBeige;
+      paintBeigeBtn();
+    }
+    localStorage.setItem("sp_cover_color_params", JSON.stringify(coverParams));
+    syncCoverLivePreview();
+    if (typeof setFeedback === "function") setFeedback("Restored default " + activeSlot + " parameters", false);
+  });
+
+  copyRow.append(copyParamsBtn, setDefaultBtn);
+  selectorBox.append(slotTabs, previewStrip, palettePickerWrap, controlsHost, copyRow);
+
+  const paintSlotTabs = () => {
+    const styleTab = (btn, isActive) => {
+      btn.style.cssText = `padding:6px 8px;border-radius:var(--r-sm);font-size:12px;font-weight:700;cursor:pointer;border:1px solid ${isActive ? "var(--accent)" : "var(--line)"};background:${isActive ? "var(--surface-2)" : "var(--surface)"};color:${isActive ? "var(--text)" : "var(--muted)"};`;
+    };
+    styleTab(priTab, activeSlot === "primary");
+    styleTab(secTab, activeSlot === "secondary");
+    styleTab(terTab, activeSlot === "tertiary");
+    paletteLabel.textContent = slotConfig[activeSlot].label;
+    beigeToggleRow.style.display = activeSlot === "tertiary" ? "flex" : "none";
+    for (const k of Object.keys(paramInputs)) {
+      const belongs = paramDefs[activeSlot].some(d => d.key === k);
+      paramInputs[k].wrap.style.display = belongs ? "flex" : "none";
+    }
+  };
+
+  const renderPaletteSwatches = palette => {
+    paletteRow.innerHTML = "";
+    const items = Array.isArray(palette) ? palette : [];
+    const cfg = slotConfig[activeSlot];
+    const currentRank = coverParams[cfg.rankKey];
+    items.forEach((item, idx) => {
+      const rank = idx + 1;
+      const chipBtn = document.createElement("button");
+      chipBtn.type = "button";
+      const isSelected = Number(currentRank) === rank;
+      chipBtn.style.cssText = `display:flex;align-items:center;gap:5px;padding:4px 7px;border-radius:var(--r-sm);cursor:pointer;font-family:monospace;font-size:10px;font-weight:700;border:1px solid ${isSelected ? "var(--accent)" : "var(--line)"};background:${isSelected ? "var(--surface-2)" : "var(--surface)"};color:var(--text);`;
+      const dot = document.createElement("span");
+      dot.style.cssText = `width:12px;height:12px;border-radius:2px;background:${item.rgb};border:1px solid rgba(255,255,255,0.25);flex-shrink:0;`;
+      const txt = document.createElement("span");
+      txt.textContent = `#${rank} H${Math.round(item.hue)}`;
+      chipBtn.append(dot, txt);
+      chipBtn.addEventListener("click", () => {
+        coverParams[cfg.rankKey] = rank;
+        if (paramInputs[cfg.rankKey]) {
+          paramInputs[cfg.rankKey].input.value = String(rank);
+          paramInputs[cfg.rankKey].valSpan.textContent = String(rank);
+        }
+        syncCoverLivePreview();
+      });
+      paletteRow.appendChild(chipBtn);
+    });
+  };
+
+  const syncCoverLivePreview = async () => {
+    const imgUrl = getCoverUrl();
+    const res = await extractHueFromImageUrl(imgUrl, coverParams);
+    const pRgb = hslToRgb(res.h, Math.max(0, res.s), clampLeadLightness(res.l, res.h, Math.max(0, res.s), 0.42));
+    const sRgb = hslToRgb(res.secondaryH, Math.max(0, res.secondaryS), clampLeadLightness(res.secondaryL, res.secondaryH, Math.max(0, res.secondaryS), 0.52));
+    const tRgb = hslToRgb(res.tertiaryH, Math.max(0, res.tertiaryS), clampLeadLightness(res.tertiaryL, res.tertiaryH, Math.max(0, res.tertiaryS), 0.54));
+
+    priSwatch.chip.style.background = pRgb;
+    priSwatch.val.textContent = `H:${Math.round(res.h)} S:${res.s.toFixed(2)} L:${res.l.toFixed(2)}`;
+    secSwatch.chip.style.background = sRgb;
+    secSwatch.val.textContent = `H:${Math.round(res.secondaryH)} S:${res.secondaryS.toFixed(2)} L:${res.secondaryL.toFixed(2)}`;
+    terSwatch.chip.style.background = tRgb;
+    terSwatch.val.textContent = `H:${Math.round(res.tertiaryH)} S:${res.tertiaryS.toFixed(2)} L:${res.tertiaryL.toFixed(2)}`;
+
+    renderPaletteSwatches(res.palette);
+
+    if (adaptiveActive) {
+      applyHue(res.h, res.s, res.l);
+      applySecondaryHue(res.secondaryH, res.secondaryS, res.secondaryL);
+      applyTertiaryHue(res.tertiaryH, res.tertiaryS, res.tertiaryL);
+    }
+  };
+
+  priTab.addEventListener("click", () => {
+    activeSlot = "primary";
+    paintSlotTabs();
+    syncCoverLivePreview();
+  });
+  secTab.addEventListener("click", () => {
+    activeSlot = "secondary";
+    paintSlotTabs();
+    syncCoverLivePreview();
+  });
+  terTab.addEventListener("click", () => {
+    activeSlot = "tertiary";
+    paintSlotTabs();
+    syncCoverLivePreview();
+  });
+  slotTabs.append(priTab, secTab, terTab);
+  paintSlotTabs();
+  syncCoverLivePreview();
+
   adaptiveToggle.addEventListener("click", async () => {
     adaptiveActive = !adaptiveActive;
     adaptiveToggle.classList.toggle("on", adaptiveActive);
@@ -439,15 +922,12 @@ function openColorTool() {
     slider.disabled = adaptiveActive;
     satSlider.disabled = adaptiveActive;
     if (adaptiveActive) {
-      let imgUrl = (currentTrack && currentTrack.image) || null;
-      if (!imgUrl) {
-        const recents = recentList();
-        if (recents.length && recents[0].image) imgUrl = recents[0].image;
-      }
-      const res = await extractHueFromImageUrl(imgUrl);
-      applyHue(res.h, res.s);
-      applySecondaryHue(res.secondaryH, res.secondaryS);
-      applyTertiaryHue(res.tertiaryH, res.tertiaryS);
+      const imgUrl = getCoverUrl();
+      const res = await extractHueFromImageUrl(imgUrl, coverParams);
+      applyHue(res.h, res.s, res.l);
+      applySecondaryHue(res.secondaryH, res.secondaryS, res.secondaryL);
+      applyTertiaryHue(res.tertiaryH, res.tertiaryS, res.tertiaryL);
+      syncCoverLivePreview();
     } else {
       applyHue(currentHue, currentSat);
       restoreDefaultSecondary();
@@ -455,7 +935,7 @@ function openColorTool() {
     }
   });
   adaptiveRow.append(adaptiveLabel, adaptiveToggle);
-  panel.appendChild(adaptiveRow);
+  panel.append(adaptiveRow, selectorBox);
 
   const sliderWrap = document.createElement("label");
   sliderWrap.className = "tool-label";
@@ -508,6 +988,13 @@ function openColorTool() {
     currentSat = 0.73;
     slider.value = "141";
     satSlider.value = "0.73";
+    coverParams = { ...defaultCoverParams };
+    paintBeigeBtn();
+    for (const [k, obj] of Object.entries(paramInputs)) {
+      const defVal = defaultCoverParams[k];
+      obj.input.value = String(defVal === null ? obj.input.min : defVal);
+      obj.valSpan.textContent = defVal === null ? "AUTO" : String(defVal);
+    }
     adaptiveActive = false;
     adaptiveToggle.classList.remove("on");
     adaptiveToggle.innerHTML = '<i class="fa-solid fa-toggle-off"></i><span>OFF</span>';
@@ -516,6 +1003,7 @@ function openColorTool() {
     applyHue(141, 0.73);
     restoreDefaultSecondary();
     restoreDefaultTertiary();
+    syncCoverLivePreview();
   });
 
   const rightActions = document.createElement("div");
@@ -526,13 +1014,15 @@ function openColorTool() {
   cancelBtn.textContent = "Cancel";
   cancelBtn.style.cssText = "background:var(--surface-2);color:var(--text);border:1px solid var(--line);padding:8px 14px;border-radius:var(--r-sm);cursor:pointer;";
   cancelBtn.addEventListener("click", () => {
+    localStorage.setItem("sp_cover_color_params", JSON.stringify(prevCoverParams));
     if (prevAdaptive) {
       localStorage.setItem("sp_adaptive_color", "1");
-      if (currentTrack && currentTrack.image) {
-        extractHueFromImageUrl(currentTrack.image).then(res => {
-          applyHue(res.h, res.s);
-          applySecondaryHue(res.secondaryH, res.secondaryS);
-          applyTertiaryHue(res.tertiaryH, res.tertiaryS);
+      const imgUrl = getCoverUrl();
+      if (imgUrl) {
+        extractHueFromImageUrl(imgUrl, prevCoverParams).then(res => {
+          applyHue(res.h, res.s, res.l);
+          applySecondaryHue(res.secondaryH, res.secondaryS, res.secondaryL);
+          applyTertiaryHue(res.tertiaryH, res.tertiaryS, res.tertiaryL);
         });
       }
     } else {
@@ -541,7 +1031,7 @@ function openColorTool() {
       restoreDefaultSecondary();
       restoreDefaultTertiary();
     }
-    closeToolPanel();
+    cleanupAndClose();
   });
 
   const confirmBtn = document.createElement("button");
@@ -552,10 +1042,12 @@ function openColorTool() {
     localStorage.setItem("sp_theme_hue", String(currentHue));
     localStorage.setItem("sp_theme_sat", String(currentSat));
     localStorage.setItem("sp_adaptive_color", adaptiveActive ? "1" : "0");
+    localStorage.setItem("sp_cover_color_params", JSON.stringify(coverParams));
     if (!adaptiveActive) {
       restoreDefaultSecondary();
       restoreDefaultTertiary();
     }
+    clearInterval(trackWatchTimer);
     panel.remove();
     setFeedback("Theme color saved", false);
   });

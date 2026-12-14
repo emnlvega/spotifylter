@@ -364,10 +364,12 @@ select:focus, input:focus, textarea:focus {
   display: inline-flex;
   gap: 4px;
   align-items: center;
-  padding: 4px 8px;
+  height: var(--btn-h, 34px);
+  padding: 0 8px;
   background: var(--trtry3);
-  border: 0px solid transparent;
+  border: 0 solid transparent;
   border-radius: var(--r-sm);
+  box-sizing: border-box;
 }
 
 .zoom-group i {
