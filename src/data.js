@@ -151,7 +151,7 @@ async function loadPlaylist(name, token, prefetchedMeta) {
     snapshot_id: meta.snapshot_id || null,
     tracks
   };
-  writeCache();
+  scheduleWriteCache();
   return cache[name];
 }
 
@@ -484,7 +484,7 @@ function applyPendingLocally(name, track, action) {
       cache[name].tracks = cache[name].tracks.filter(t => !sameRecording(t, track));
     }
   }
-  writeCache();
+  scheduleWriteCache();
 }
 
 async function addTrack(track, selectedName, token) {
@@ -520,7 +520,7 @@ async function addTrack(track, selectedName, token) {
   if (!cache[selectedName].tracks) cache[selectedName].tracks = [];
   cache[selectedName].tracks.push(track);
   cache[selectedName].loadedAt = Date.now();
-  writeCache();
+  scheduleWriteCache();
   pushOp({ playlistId, trackUri: track.uri, action: "add", track }).catch(err => setFeedback(err.message, true));
   return 1;
 }
@@ -819,7 +819,11 @@ function syncRatingDotFilterState() {
 function displayTracks(name) {
   const hiddenList = hiddenMap()[name] || [];
   const all = getTracksForSource(name);
-  const cacheKey = `${name}:${songFilter}:${songHiddenFilter}:${songSort}:${reverseOrder}:${ratingDot2Filter}:${ratingDot3Filter}:${all.length}:${hiddenList.length}`;
+  let hiddenSig = "";
+  for (let i = 0; i < hiddenList.length; i++) {
+    hiddenSig += hiddenList[i] + "|";
+  }
+  const cacheKey = `${name}:${songFilter}:${songHiddenFilter}:${songSort}:${reverseOrder}:${ratingDot2Filter}:${ratingDot3Filter}:${all.length}:${hiddenList.length}:${hiddenSig}`;
   if (cacheKey === _lastDisplayKey) return _lastDisplayResult;
 
   let list = all;
@@ -881,6 +885,9 @@ function sameRecording(a, b) {
   if (!a || !b) return false;
   if (a.uri === b.uri) return true;
   if (a.isrc && b.isrc) return a.isrc === b.isrc;
+  if (a._recKey && b._recKey) {
+    if (a._recKey !== b._recKey) return false;
+  }
   const norm = s => String(s || "")
     .toLowerCase()
     .replace(/\s*[\(\[\{][^\)\]\}]*[\)\]\}]/g, "")
@@ -923,7 +930,7 @@ async function removeTrack(track, name, token) {
   if (entry && entry.tracks) {
     entry.tracks = entry.tracks.filter(t => !sameRecording(t, track));
     entry.loadedAt = Date.now();
-    writeCache();
+    scheduleWriteCache();
   }
   pushOp({ playlistId: id, trackUri: uri, action: "remove" }).catch(err => setFeedback(err.message, true));
 }
@@ -1109,6 +1116,10 @@ function versionsOf(track) {
 }
 
 function findCachedTrack(uri) {
+  if (!uri) return null;
+  if (window._uriTrackMap && window._uriTrackMap.has(uri)) {
+    return window._uriTrackMap.get(uri);
+  }
   for (const name of Object.keys(cache)) {
     const hit = cache[name].tracks.find(t => t.uri === uri);
     if (hit) return hit;
@@ -1572,7 +1583,60 @@ function hiddenMap() {
   return raw ? JSON.parse(raw) : {};
 }
 
+function refreshTrackIndexAndKeys() {
+  if (!window._uriTrackMap) window._uriTrackMap = new Map();
+  else window._uriTrackMap.clear();
+  if (typeof currentTrack !== "undefined" && currentTrack && currentTrack.uri) {
+    window._uriTrackMap.set(currentTrack.uri, currentTrack);
+  }
+  const normTitle = s => String(s || "")
+    .toLowerCase()
+    .replace(/\s*[\(\[\{][^\)\]\}]*[\)\]\}]/g, "")
+    .replace(/\s*-\s*(remaster(ed)?|single|album|bonus|radio|extended|original|deluxe|version|mix|edit|live|acoustic|mono|stereo|explicit|clean)\b.*$/i, "")
+    .replace(/[^a-z0-9]+/g, "");
+  const normArtist = s => String(s || "").split(",")[0].trim().toLowerCase().replace(/[^a-z0-9]+/g, "");
+  if (typeof cache === "undefined" || !cache) return;
+  for (const entry of Object.values(cache)) {
+    if (!entry || !Array.isArray(entry.tracks)) continue;
+    for (const t of entry.tracks) {
+      if (!t || typeof t !== "object") continue;
+      if (t.uri) window._uriTrackMap.set(t.uri, t);
+      const nt = normTitle(t.name);
+      const na = normArtist(t.artists);
+      const durBucket = Math.round((Number(t.durationMs) || 0) / 3000);
+      t._recKey = nt && na ? `${nt}|${na}|${durBucket}` : "";
+    }
+  }
+}
+
+function scheduleWriteCache(flushNow = false) {
+  if (typeof writeCache !== "function") return;
+  if (flushNow) {
+    if (window._writeCacheTimer) {
+      clearTimeout(window._writeCacheTimer);
+      window._writeCacheTimer = null;
+    }
+    refreshTrackIndexAndKeys();
+    writeCache();
+    return;
+  }
+  refreshTrackIndexAndKeys();
+  if (window._writeCacheTimer) clearTimeout(window._writeCacheTimer);
+  window._writeCacheTimer = setTimeout(() => {
+    window._writeCacheTimer = null;
+    writeCache();
+  }, 300);
+}
+
 function lookupTrack(uri) {
+  if (!uri) return null;
+  if (window._uriTrackMap && window._uriTrackMap.has(uri)) {
+    return window._uriTrackMap.get(uri);
+  }
+  refreshTrackIndexAndKeys();
+  if (window._uriTrackMap && window._uriTrackMap.has(uri)) {
+    return window._uriTrackMap.get(uri);
+  }
   for (const name of Object.keys(cache)) {
     const hit = cache[name].tracks.find(t => t.uri === uri);
     if (hit) return hit;

@@ -436,7 +436,7 @@ function attachQueueCardHandlers(card, track, listEl, doc = document, win = wind
       if (typeof enqueueNext === "function") {
         enqueueNext(targetTrack);
       } else if (Array.isArray(manualQueue)) {
-        manualQueue.push(targetTrack);
+        manualQueue.unshift(targetTrack);
         if (typeof saveManualQueue === "function") saveManualQueue();
       }
       if (typeof syncQueueViews === "function") syncQueueViews();
@@ -494,20 +494,28 @@ function attachQueueCardHandlers(card, track, listEl, doc = document, win = wind
     card.addEventListener("click", ev => {
       if (card.dataset.skipNextCardClick === "1") {
         delete card.dataset.skipNextCardClick;
+        ev.stopImmediatePropagation();
         return;
       }
       if (card.dataset.justDragged === "1") {
         delete card.dataset.justDragged;
+        ev.stopImmediatePropagation();
         return;
       }
-      if (ev.target.closest("button, [role='button'], .queue-card-badge, .queue-add-badge, .queue-remove-badge")) return;
+      if (ev.target.closest("button, [role='button'], .queue-card-badge, .queue-add-badge, .queue-remove-badge")) {
+        ev.stopImmediatePropagation();
+        return;
+      }
       ev.preventDefault();
       ev.stopPropagation();
+      ev.stopImmediatePropagation();
       const src = sourceName();
       if (src) setPlaybackSource(src);
       if (isManualSlot()) {
         removeSingleCardFromQueue();
-      } else if (src) {
+        return;
+      }
+      if (src) {
         removeUriFromUpcoming(src, track.uri);
       }
       changedPlayingNow();
@@ -520,7 +528,7 @@ function attachQueueCardHandlers(card, track, listEl, doc = document, win = wind
           syncQueueViews();
         }
       }).catch(err => setFeedback(err.message, true));
-    });
+    }, true);
   }
 
   if (!card.dataset.pipQueueContextBound) {
@@ -722,10 +730,11 @@ function wireShuffleQueueSync() {
     });
   };
   document.querySelectorAll("button").forEach(btn => {
+    if (btn.id === "np-preview-btn" || btn.id === "np-repeat-btn") return;
     const id = (btn.id || "").toLowerCase();
-    const cls = (btn.className || "").toLowerCase();
     const title = (btn.title || "").toLowerCase();
-    if (id.includes("shuffle") || cls.includes("shuffle") || title.includes("shuffle")) {
+    const hasShuffleIcon = Boolean(btn.querySelector(".fa-shuffle"));
+    if (id.includes("shuffle") || title.includes("shuffle") || hasShuffleIcon) {
       bindBtn(btn);
     }
   });
@@ -2548,41 +2557,6 @@ function appendToRealQueue(track) {
   setFeedback("added to queue: " + track.name, false);
 }
 
-function attachQueueContextMenu(card, track, doc = document) {
-  card.addEventListener("contextmenu", ev => {
-    ev.preventDefault();
-    ev.stopPropagation();
-    doc.querySelectorAll(".queue-context-menu").forEach(m => m.remove());
-    const menu = doc.createElement("div");
-    menu.className = "queue-context-menu";
-    menu.style.cssText = `position:fixed;top:${ev.clientY}px;left:${ev.clientX}px;z-index:9999;`;
-    const addBtn = doc.createElement("button");
-    addBtn.type = "button";
-    addBtn.textContent = "Add to queue";
-    addBtn.addEventListener("click", e => {
-      e.stopPropagation();
-      appendToRealQueue(track);
-      menu.remove();
-    });
-    const removeBtn = doc.createElement("button");
-    removeBtn.type = "button";
-    removeBtn.textContent = "Remove from queue";
-    removeBtn.addEventListener("click", e => {
-      e.stopPropagation();
-      removeFromQueue(track);
-      menu.remove();
-    });
-    menu.append(addBtn, removeBtn);
-    doc.body.appendChild(menu);
-    const closeMenu = closeEv => {
-      if (!menu.contains(closeEv.target)) {
-        menu.remove();
-        doc.removeEventListener("click", closeMenu);
-      }
-    };
-    setTimeout(() => doc.addEventListener("click", closeMenu), 0);
-  });
-}
 
 function removeFromQueue(track) {
   if (!track || !track.uri) return;
@@ -2607,31 +2581,27 @@ function attachQueueContextMenu(card, track, doc = document) {
   card.addEventListener("contextmenu", ev => {
     ev.preventDefault();
     ev.stopPropagation();
-    const existing = doc.querySelector(".track-context-menu, .context-menu, .queue-context-menu");
-    if (existing) existing.remove();
+    doc.querySelectorAll(".queue-context-menu, #track-context-menu, .pip-ctx-menu").forEach(m => m.remove());
     const menu = doc.createElement("div");
-    menu.className = "track-context-menu context-menu";
-    menu.style.top = `${ev.clientY}px`;
-    menu.style.left = `${ev.clientX}px`;
-    const addItem = doc.createElement("button");
-    addItem.type = "button";
-    addItem.className = "context-menu-item track-context-item";
-    addItem.textContent = "Add to queue";
-    addItem.addEventListener("click", e => {
+    menu.className = "queue-context-menu track-context-menu";
+    menu.style.cssText = `position:fixed;top:${ev.clientY}px;left:${ev.clientX}px;z-index:9999;`;
+    const addBtn = doc.createElement("button");
+    addBtn.type = "button";
+    addBtn.textContent = "Add to queue";
+    addBtn.addEventListener("click", e => {
       e.stopPropagation();
-      addToQueue(track);
+      enqueueNext({ ...track, _queueKind: "manual" });
       menu.remove();
     });
-    const removeItem = doc.createElement("button");
-    removeItem.type = "button";
-    removeItem.className = "context-menu-item track-context-item";
-    removeItem.textContent = "Remove from queue";
-    removeItem.addEventListener("click", e => {
+    const removeBtn = doc.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.textContent = "Remove from queue";
+    removeBtn.addEventListener("click", e => {
       e.stopPropagation();
       removeFromQueue(track);
       menu.remove();
     });
-    menu.append(addItem, removeItem);
+    menu.append(addBtn, removeBtn);
     doc.body.appendChild(menu);
     const closeMenu = closeEv => {
       if (!menu.contains(closeEv.target)) {
@@ -3507,18 +3477,21 @@ const playingFrom = document.createElement("div");
 
   previewBtn.addEventListener("pointerdown", ev => {
     if (ev.target.closest(".np-preview-badge")) return;
+    ev.stopPropagation();
   });
 
   previewBtn.addEventListener("pointerup", ev => {
     if (ev.target.closest(".np-preview-badge")) return;
+    ev.stopPropagation();
     clearTimeout(previewClickTimer);
     previewClickTimer = setTimeout(() => {
       togglePreviewMode();
     }, 200);
   });
 
-  previewBtn.addEventListener("pointercancel", () => {
-    clearTimeout(previewClickTimer);
+  previewBtn.addEventListener("click", ev => {
+    if (ev.target.closest(".np-preview-badge")) return;
+    ev.stopPropagation();
   });
 
   previewBtn.addEventListener("contextmenu", ev => ev.preventDefault());

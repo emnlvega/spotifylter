@@ -1094,10 +1094,74 @@ function openTrackContextMenu(x, y, track) {
     : '<i class="fa-solid fa-eye-slash"></i><span>Filter song</span>';
   tog.addEventListener("click", ev => {
     ev.stopPropagation();
-    setHidden(name, track.uri, !hidden);
+    const nextHidden = !hidden;
+    setHidden(name, track.uri, nextHidden);
     menu.remove();
-    renderTracks();
+    const shouldRebuild = (songHiddenFilter === "hidden" && !nextHidden) || (songHiddenFilter === "visible" && nextHidden);
+    if (shouldRebuild) {
+      renderTracks();
+    } else {
+      const card = el.list && el.list.querySelector(`.track[data-uri="${CSS.escape(track.uri)}"]`);
+      if (card) {
+        card.classList.toggle("dimmed", nextHidden);
+        const addBadge = card.querySelector(".queue-add-badge");
+        const unhideBtn = card.querySelector(".track-unhide");
+        if (nextHidden) {
+          if (addBadge) addBadge.remove();
+          if (!unhideBtn) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "np-badge track-unhide";
+            btn.style.top = "0";
+            btn.style.right = "0";
+            btn.style.left = "auto";
+            btn.style.bottom = "auto";
+            btn.style.borderRadius = "0 0 0 5px";
+            btn.textContent = "+";
+            btn.addEventListener("click", e2 => {
+              e2.stopPropagation();
+              setHidden(name, track.uri, false);
+              if (songHiddenFilter === "hidden") {
+                renderTracks();
+              } else {
+                card.classList.remove("dimmed");
+                btn.remove();
+                renderGrid();
+                refreshNpPanel();
+              }
+            });
+            card.appendChild(btn);
+          }
+        } else {
+          if (unhideBtn) unhideBtn.remove();
+          if (!addBadge) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.title = "Add to queue";
+            btn.innerHTML = '<i class="fa-solid fa-plus"></i>';
+            btn.className = "np-badge np-badge-dark-left queue-add-badge";
+            btn.style.left = "0";
+            btn.style.right = "auto";
+            btn.style.borderRadius = "0 0 5px 0";
+            btn.addEventListener("pointerdown", e2 => {
+              if (e2.button !== 0) return;
+              e2.preventDefault();
+              e2.stopPropagation();
+              e2.stopImmediatePropagation();
+              enqueueNext({ ...track, _queueKind: "manual" });
+            });
+            btn.addEventListener("click", e2 => {
+              e2.preventDefault();
+              e2.stopPropagation();
+              e2.stopImmediatePropagation();
+            });
+            card.appendChild(btn);
+          }
+        }
+      }
+    }
     renderGrid();
+    refreshNpPanel();
   });
   menu.appendChild(tog);
   document.body.appendChild(menu);
@@ -1346,6 +1410,11 @@ function renderTracks() {
   }
   const name = sourceName();
   const tracks = displayTracks(name);
+  const renderToken = (renderTracks._token = (renderTracks._token || 0) + 1);
+  if (renderTracks._rafId) {
+    cancelAnimationFrame(renderTracks._rafId);
+    renderTracks._rafId = null;
+  }
   let idx = 0;
   el.list.innerHTML = "";
 
@@ -1521,24 +1590,24 @@ function renderTracks() {
     openBatchContextMenu(anchorX || r.right, anchorY || r.bottom);
   };
 
-  for (const track of tracks) {
-    const cardIdx = idx;
+  const buildCard = (track, cardIdx) => {
     const isLocalFile = isSpotifyLocalTrack(track);
     if (isLocalFile && !isHidden(name, track.uri)) {
       setHidden(name, track.uri, true);
     }
     const hidden = isHidden(name, track.uri) || isLocalFile;
     const card = document.createElement("div");
-    card.dataset.index = String(idx);
+    card.dataset.index = String(cardIdx);
     if (track && track.uri) {
       card.dataset.uri = track.uri;
     }
     card.className = "track" + (currentTrack && sameRecording(track, currentTrack) ? " current" : "") + (hidden ? " dimmed" : "");
-    idx++;
     card.setAttribute("role", "listitem");
     const img = document.createElement("img");
     img.alt = "";
     img.draggable = false;
+    img.loading = "lazy";
+    img.decoding = "async";
     bindImg(img, track.image);
     const meta = document.createElement("div");
     meta.innerHTML = `<p class="track-name"></p><p class="track-artists"></p><p class="track-dur"></p>`;
@@ -1692,11 +1761,28 @@ function renderTracks() {
         setFeedback(err.message, true);
       }
     });
-    el.list.appendChild(card);
+    return card;
+  };
 
-  }
-  paintSongsProgress(name);
-  refreshNpPanel();
+  const batchSize = 70;
+  const appendBatch = () => {
+    if (renderTracks._token !== renderToken) return;
+    const frag = document.createDocumentFragment();
+    const limit = Math.min(idx + batchSize, tracks.length);
+    for (; idx < limit; idx++) {
+      frag.appendChild(buildCard(tracks[idx], idx));
+    }
+    el.list.appendChild(frag);
+    if (idx < tracks.length) {
+      renderTracks._rafId = requestAnimationFrame(appendBatch);
+    } else {
+      renderTracks._rafId = null;
+      paintSongsProgress(name);
+      refreshNpPanel();
+    }
+  };
+
+  appendBatch();
 }
 
 function highlightTracks() {
