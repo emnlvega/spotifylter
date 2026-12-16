@@ -278,20 +278,17 @@ function renderQueueToolbar(container, doc = document) {
 }
 
 function removeUriFromUpcoming(src, uri) {
-  if (!src || !uri) return;
-  if (typeof shuffleEnabled !== "undefined" && shuffleEnabled && typeof getShuffleHistory === "function" && typeof getShuffleRemaining === "function" && typeof setShuffleState === "function") {
-    const curUri = typeof currentTrack !== "undefined" && currentTrack && currentTrack.uri ? currentTrack.uri : "";
-    const hist = getShuffleHistory(src).filter(u => u !== uri);
-    const remaining = getShuffleRemaining(src, curUri).filter(u => u !== uri);
-    setShuffleState(src, hist, remaining);
+  if (!uri) return;
+  if (Array.isArray(shuffleQueue)) {
+    shuffleQueue = shuffleQueue.filter(u => u !== uri);
   }
-  if (typeof getPlaylistTracks === "function") {
-    const list = getPlaylistTracks(src);
-    if (Array.isArray(list)) {
-      const idx = list.findIndex(t => t && t.uri === uri);
-      if (idx !== -1) list.splice(idx, 1);
-    }
+  if (Array.isArray(shuffleHistory)) {
+    shuffleHistory = shuffleHistory.filter((u, i) => i <= shufflePos || u !== uri);
   }
+  if (Array.isArray(window._upcomingAutoOrder)) {
+    window._upcomingAutoOrder = window._upcomingAutoOrder.filter(u => u !== uri);
+  }
+  _trackIndexCache = { name: "", uri: "", index: -1 };
 }
 
 function attachQueueCardHandlers(card, track, listEl, doc = document, win = window) {
@@ -331,40 +328,7 @@ function attachQueueCardHandlers(card, track, listEl, doc = document, win = wind
         saveManualQueue();
       }
     } else {
-      const autoCardsBefore = cardIdx === -1
-        ? 0
-        : cards.slice(0, cardIdx).filter(el => !(el.dataset && el.dataset.queueKind === "manual")).length;
-
-      let removedFromSource = false;
-
-      if (typeof shuffleEnabled !== "undefined" && shuffleEnabled && src && typeof getShuffleHistory === "function" && typeof getShuffleRemaining === "function" && typeof setShuffleState === "function") {
-        const curUri = typeof currentTrack !== "undefined" && currentTrack && currentTrack.uri ? currentTrack.uri : "";
-        const hist = getShuffleHistory(src);
-        const remaining = getShuffleRemaining(src, curUri);
-        let matchCount = 0;
-        const nextRem = remaining.filter(u => {
-          if (u === track.uri) {
-            const shouldDrop = matchCount === autoCardsBefore;
-            matchCount += 1;
-            if (shouldDrop) removedFromSource = true;
-            return !shouldDrop;
-          }
-          return true;
-        });
-        if (removedFromSource) {
-          setShuffleState(src, hist, nextRem);
-        }
-      }
-
-      if (!removedFromSource && typeof cache !== "undefined" && cache && src && cache[src] && Array.isArray(cache[src].tracks)) {
-        const cTracks = cache[src].tracks;
-        const cIdx = cTracks.findIndex(t => t && t.uri === track.uri && (!currentTrack || t.uri !== currentTrack.uri));
-        if (cIdx !== -1) {
-          cTracks.splice(cIdx, 1);
-        }
-      }
-
-      if (typeof removeUriFromUpcoming === "function" && src) {
+      if (typeof removeUriFromUpcoming === "function") {
         removeUriFromUpcoming(src, track.uri);
       }
     }
@@ -503,22 +467,29 @@ function attachQueueCardHandlers(card, track, listEl, doc = document, win = wind
       if (ev.target.closest("button, [role='button'], .queue-card-badge, .queue-add-badge, .queue-remove-badge")) return;
       ev.preventDefault();
       ev.stopPropagation();
-      const src = sourceName();
+      const src = (typeof getPlaybackSource === "function" && getPlaybackSource()) || sourceName();
       if (src) setPlaybackSource(src);
       if (isManualSlot()) {
         removeSingleCardFromQueue();
-      } else if (src) {
+      } else {
         removeUriFromUpcoming(src, track.uri);
+      }
+      currentTrack = track;
+      _trackIndexCache = { name: "", uri: "", index: -1 };
+      if (shuffleOn) {
+        shuffleHistory = shuffleHistory.slice(0, shufflePos + 1);
+        if (shuffleHistory[shufflePos] !== track.uri) {
+          shuffleHistory.push(track.uri);
+          shufflePos = shuffleHistory.length - 1;
+        }
       }
       changedPlayingNow();
       Promise.resolve(!OFFLINE ? getToken() : "").then(async token => {
-        currentTrack = track;
         await playFromGesture(track, token);
         updatePlayerBar(track);
+        renderTracks();
         highlightTracks();
-        if (queueTabActive) {
-          syncQueueViews();
-        }
+        syncQueueViews();
       }).catch(err => setFeedback(err.message, true));
     });
   }
@@ -558,7 +529,7 @@ function attachQueueCardHandlers(card, track, listEl, doc = document, win = wind
         pinBtn.addEventListener("click", e => {
           e.stopPropagation();
           menu.remove();
-          const src = sourceName();
+          const src = (typeof getPlaybackSource === "function" && getPlaybackSource()) || sourceName();
           if (src) removeUriFromUpcoming(src, track.uri);
           enqueueNext({ ...track, _queueKind: "manual" });
           syncQueueViews();
@@ -674,16 +645,6 @@ function attachQueueCardHandlers(card, track, listEl, doc = document, win = wind
             if (src && typeof removeUriFromUpcoming === "function") {
               removeUriFromUpcoming(src, pUri);
             }
-            if (typeof cache !== "undefined" && cache && src && cache[src] && Array.isArray(cache[src].tracks)) {
-              const cIdx = cache[src].tracks.findIndex(t => t && t.uri === pUri && (!currentTrack || t.uri !== currentTrack.uri));
-              if (cIdx !== -1) cache[src].tracks.splice(cIdx, 1);
-            }
-          }
-          if (Array.isArray(window._upcomingAutoOrder)) {
-            window._upcomingAutoOrder = window._upcomingAutoOrder.filter(u => !promotedUris.includes(u));
-          }
-          if (Array.isArray(shuffleQueue)) {
-            shuffleQueue = shuffleQueue.filter(u => !promotedUris.includes(u));
           }
           if (typeof renderTracks === "function") renderTracks();
           if (typeof renderGrid === "function") renderGrid();
@@ -713,8 +674,9 @@ function wireShuffleQueueSync() {
     btn.addEventListener("click", () => {
       [0, 50, 150, 300].forEach(ms => {
         setTimeout(() => {
+          const playSrc = typeof getPlaybackSource === "function" ? getPlaybackSource() : sourceName();
           if (shuffleOn && currentTrack && typeof resetShuffleQueue === "function") {
-            resetShuffleQueue(sourceName(), currentTrack.uri);
+            resetShuffleQueue(playSrc, currentTrack.uri);
           }
           syncQueueViews();
         }, ms);
@@ -1584,12 +1546,90 @@ function paintPlayingFromLabel() {
   node.textContent = label ? "PLAYING FROM " + label : "\u00A0";
 }
 
+const LAST_TRACK_KEY = "sp_last_track_uri";
+
+function saveLastTrackUri(track) {
+  if (!track || !track.uri) return;
+  try {
+    localStorage.setItem(LAST_TRACK_KEY, track.uri);
+  } catch (_) {}
+}
+
+function findSavedTrack(playlistName, savedUri) {
+  if (!savedUri) return null;
+  const entry = (typeof getRatingListEntry === "function" && getRatingListEntry(playlistName)) || (cache && cache[playlistName]);
+  if (entry && Array.isArray(entry.tracks)) {
+    const hit = entry.tracks.find(t => t && t.uri === savedUri);
+    if (hit) return hit;
+  }
+  if (typeof findCachedTrack === "function") {
+    const anyHit = findCachedTrack(savedUri);
+    if (anyHit) return anyHit;
+  }
+  return null;
+}
+
+async function restoreLastSession(fallbackName) {
+  const savedSource = localStorage.getItem(SOURCE_KEY) || fallbackName || "";
+  let validName = savedSource && (PLAYLISTS[savedSource] || cache[savedSource] || (typeof getRatingListEntry === "function" && getRatingListEntry(savedSource)))
+    ? savedSource
+    : (fallbackName || (typeof SOURCE_CANDIDATES !== "undefined" && SOURCE_CANDIDATES[0]) || "");
+
+  const savedUri = localStorage.getItem(LAST_TRACK_KEY) || "";
+  const savedPlaySrc = localStorage.getItem("sp_playback_source") || "";
+  const playSrc = (savedPlaySrc && (PLAYLISTS[savedPlaySrc] || cache[savedPlaySrc] || (typeof getRatingListEntry === "function" && getRatingListEntry(savedPlaySrc))))
+    ? savedPlaySrc
+    : validName;
+
+  const restored = findSavedTrack(playSrc, savedUri) || findSavedTrack(validName, savedUri);
+  if (restored && playSrc) {
+    validName = playSrc;
+  }
+
+  if (validName) {
+    localStorage.setItem(SOURCE_KEY, validName);
+    if (typeof selectSource === "function" && sourceName() !== validName) {
+      try {
+        await selectSource(validName, false);
+      } catch (_) {}
+    }
+    const sourcesLabel = document.getElementById("sources-label");
+    if (sourcesLabel) sourcesLabel.textContent = validName;
+  }
+
+  if (restored) {
+    currentTrack = restored;
+    _trackIndexCache = { name: "", uri: "", index: -1 };
+    updatePlayerBar(restored);
+    if (typeof applyAdaptiveColor === "function") applyAdaptiveColor(restored);
+  }
+
+  if (playSrc && typeof setPlaybackSource === "function") {
+    setPlaybackSource(playSrc);
+  }
+
+  if (shuffleOn && typeof resetShuffleQueue === "function") {
+    resetShuffleQueue(getPlaybackSource(), currentTrack && currentTrack.uri);
+  }
+
+  if (typeof renderGrid === "function") renderGrid();
+  if (typeof renderSourceGrid === "function") renderSourceGrid();
+  if (typeof renderTracks === "function") renderTracks();
+  if (typeof highlightTracks === "function") highlightTracks();
+  if (typeof markGridHasTrack === "function") markGridHasTrack();
+  if (typeof syncQueueViews === "function") syncQueueViews();
+}
+
 function updatePlayerBar(track) {
   if (!track) return;
+  try {
+    localStorage.setItem("sp_last_track_uri", track.uri || "");
+  } catch (_) {}
   el.title.textContent = track.name;
   el.artists.textContent = track.artists || "";
   bindImg(el.art, track.image);
   el.time.textContent = "0:00 / " + formatMs(track.durationMs);
+  if (typeof applyAdaptiveColor === "function") applyAdaptiveColor(track);
   paintPlayingFromLabel();
   paintVersionsButton();
   paintRatingPill();
@@ -2471,6 +2511,46 @@ async function runPreviewForCurrent() {
   }
 }
 
+async function restoreLastSessionPlayback(savedPlaylistName, savedTrackUri) {
+  if (!savedPlaylistName) return;
+  const selectEl = document.getElementById("playlist-select") || document.querySelector("[data-playlist-select]");
+  if (selectEl) {
+    const match = [...selectEl.options].find(opt => opt.value === savedPlaylistName || opt.textContent.trim() === savedPlaylistName);
+    if (match) {
+      selectEl.value = match.value;
+      selectEl.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  }
+  if (typeof setPlaybackSource === "function") {
+    setPlaybackSource(savedPlaylistName);
+  }
+  if (typeof renderTracks === "function") renderTracks();
+  if (typeof renderGrid === "function") renderGrid();
+
+  const pool = typeof playableTracks === "function" ? playableTracks(savedPlaylistName) : [];
+  if (!savedTrackUri || !Array.isArray(pool) || !pool.length) {
+    if (typeof syncQueueViews === "function") syncQueueViews();
+    return;
+  }
+
+  const target = pool.find(t => t && t.uri === savedTrackUri) || pool[0];
+  if (!target) return;
+
+  currentTrack = target;
+  _trackIndexCache = { name: "", uri: "", index: -1 };
+  if (shuffleOn && Array.isArray(shuffleHistory)) {
+    shuffleHistory = shuffleHistory.slice(0, shufflePos + 1);
+    if (shuffleHistory[shufflePos] !== target.uri) {
+      shuffleHistory.push(target.uri);
+      shufflePos = shuffleHistory.length - 1;
+    }
+  }
+  if (typeof changedPlayingNow === "function") changedPlayingNow();
+  if (typeof updatePlayerBar === "function") updatePlayerBar(target);
+  if (typeof highlightTracks === "function") highlightTracks();
+  if (typeof syncQueueViews === "function") syncQueueViews();
+}
+
 function queueUpcoming(count) {
   count = count || 8;
   const out = [];
@@ -2484,40 +2564,42 @@ function queueUpcoming(count) {
     if (out.length >= count) return out;
   }
 
+  const curUri = currentTrack ? currentTrack.uri : "";
   let autoCandidates = [];
   if (shuffleOn) {
     const tracks = playableTracks(name);
     const byUri = new Map(tracks.map(t => [t.uri, t]));
     for (let i = shufflePos + 1; i < shuffleHistory.length; i++) {
-      const t = byUri.get(shuffleHistory[i]);
+      const u = shuffleHistory[i];
+      if (u === curUri) continue;
+      const t = byUri.get(u);
       if (t && !removedSet.has(t.uri) && isPlayableTrack(name, t)) autoCandidates.push(t);
     }
     for (const uri of shuffleQueue) {
-      if (removedSet.has(uri)) continue;
+      if (uri === curUri || removedSet.has(uri)) continue;
       const t = byUri.get(uri);
       if (t && isPlayableTrack(name, t)) autoCandidates.push(t);
+    }
+    if (!autoCandidates.length && tracks.length) {
+      for (const t of tracks) {
+        if (t && t.uri !== curUri && !removedSet.has(t.uri)) autoCandidates.push(t);
+      }
     }
   } else {
     const tracks = queueTracks(name).filter(t => isPlayableTrack(name, t));
     if (tracks.length) {
-      const curUri = currentTrack ? currentTrack.uri : "";
-      let idx = -1;
-      if (_trackIndexCache.name === name && _trackIndexCache.uri === curUri && _trackIndexCache.index !== -1) {
-        idx = tracks.findIndex(t => sameRecording(t, currentTrack));
-        if (idx === -1) idx = 0;
-      } else {
-        idx = currentTrack ? tracks.findIndex(t => sameRecording(t, currentTrack)) : 0;
-        if (idx === -1) idx = 0;
-        _trackIndexCache = { name, uri: curUri, index: idx };
-      }
+      let idx = currentTrack ? tracks.findIndex(t => sameRecording(t, currentTrack)) : 0;
+      if (idx === -1) idx = 0;
+      _trackIndexCache = { name, uri: curUri, index: idx };
       for (let i = 1; i <= tracks.length; i++) {
         const next = tracks[(idx + i) % tracks.length];
-        if (next && !removedSet.has(next.uri)) autoCandidates.push(next);
+        if (next && next.uri !== curUri && !removedSet.has(next.uri)) autoCandidates.push(next);
       }
     }
   }
 
   if (Array.isArray(window._upcomingAutoOrder) && window._upcomingAutoOrder.length) {
+    window._upcomingAutoOrder = window._upcomingAutoOrder.filter(u => u !== curUri);
     const orderMap = new Map(window._upcomingAutoOrder.map((u, i) => [u, i]));
     autoCandidates = [...autoCandidates].sort((a, b) => {
       const ia = orderMap.has(a.uri) ? orderMap.get(a.uri) : Number.MAX_SAFE_INTEGER;
@@ -4052,21 +4134,37 @@ async function startOfflineSession() {
   if (!SOURCE_CANDIDATES.length) {
     SOURCE_CANDIDATES.push("playlist");
   }
-  const defaultSource = SOURCE_CANDIDATES.includes(sourceName()) ? sourceName() : SOURCE_CANDIDATES[0];
-  localStorage.setItem(SOURCE_KEY, defaultSource);
-  if (!playbackSourceName) {
-    setPlaybackSource(defaultSource);
-  }
+  const savedPlaySrc = localStorage.getItem("sp_playback_source") || "";
+  const defaultSource = SOURCE_CANDIDATES.includes(savedPlaySrc) ? savedPlaySrc : SOURCE_CANDIDATES[0];
+  try {
+    localStorage.setItem(SOURCE_KEY, defaultSource);
+  } catch (_) {}
+  setPlaybackSource(defaultSource);
+
   const activeEntry = getRatingListEntry(defaultSource) || cache[defaultSource];
-  if (!currentTrack && activeEntry && activeEntry.tracks && activeEntry.tracks.length) {
-    const firstPlayable = activeEntry.tracks.find(t =>
-      !isSpotifyLocalTrack(t) && (playAll || !isHidden(defaultSource, t.uri))
-    );
-    if (firstPlayable) {
-      currentTrack = firstPlayable;
-      updatePlayerBar(currentTrack);
-      applyAdaptiveColor(currentTrack);
+  const savedUri = localStorage.getItem("sp_last_track_uri") || "";
+  let restoredTrack = null;
+  if (savedUri) {
+    for (const listName of [defaultSource, ...Object.keys(cache)]) {
+      const e = getRatingListEntry(listName) || cache[listName];
+      const hit = e && Array.isArray(e.tracks) ? e.tracks.find(t => t && t.uri === savedUri) : null;
+      if (hit) {
+        restoredTrack = hit;
+        break;
+      }
     }
+  }
+  if (!restoredTrack && activeEntry && activeEntry.tracks && activeEntry.tracks.length) {
+    restoredTrack = activeEntry.tracks.find(t =>
+      !isSpotifyLocalTrack(t) && (playAll || !isHidden(defaultSource, t.uri))
+    ) || null;
+  }
+  if (restoredTrack) {
+    currentTrack = restoredTrack;
+    updatePlayerBar(currentTrack);
+  }
+  if (shuffleOn && typeof resetShuffleQueue === "function") {
+    resetShuffleQueue(defaultSource, currentTrack && currentTrack.uri);
   }
   ensureOfflineSimState();
   startOfflineSimLoop();
@@ -4076,6 +4174,7 @@ async function startOfflineSession() {
   renderTracks();
   highlightTracks();
   paintVersionsButton();
+  syncQueueViews();
   const sourcesLabel = document.getElementById("sources-label");
   if (sourcesLabel) sourcesLabel.textContent = sourceName();
   setStatus("OFFLINE - Ready");

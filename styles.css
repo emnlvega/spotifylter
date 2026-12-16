@@ -3778,3 +3778,265 @@ body.pip-body {
   height: 34px;
   box-sizing: border-box;
 }
+
+@media (max-width: 720px) and (hover: none) and (pointer: coarse) {
+  *,
+  *::before,
+  *::after {
+    transition-property: none;
+  }
+
+  button:hover,
+  .button-scndry:hover,
+  #player-view .np-toggle:hover,
+  .songs-tools .np-toggle:hover,
+  #player-view .np-seeks button:hover,
+  #player-view .np-controls .np-nav:hover,
+  #track-list .track:hover,
+  #track-list .track .track-unhide:hover,
+  #target-grid button:hover,
+  #target-grid .grid-minus:hover,
+  .source-tile:hover,
+  #player-view .np-preset-pill button.np-preset:hover,
+  .skip-toggle:hover,
+  .tool-tile:hover,
+  .tool-create:hover,
+  .tool-row:hover,
+  .hierarchy-row:hover,
+  .hierarchy-option:hover,
+  #auth-box .auth-help a:hover,
+  #auth-box .auth-login:hover,
+  #app-header .header-signout:hover,
+  .sources-collapse:hover,
+  .target-toggle:hover,
+  #target-grid .grid-sync:hover,
+  .outline-btn:hover,
+  .outline-btn-scndry:hover,
+  #player-view .np-versions-btn:hover,
+  .version-row:hover,
+  .version-play:hover,
+  .songs-filter-clear:hover,
+  #recently-grid .track:hover,
+  #target-grid .reorder-arrow:hover,
+  #player-view .np-seeks button.np-preset-adj:hover,
+  .np-grid-list .track:hover,
+  .track-context-menu button:hover,
+  .np-grid-list .np-tile-btn:hover,
+  .outline-btn.tool-btn-custom:hover,
+  .outline-btn.reload-btn-custom:hover,
+  .outline-btn.unfilter-btn-custom:hover,
+  .outline-btn.undo-btn-custom:hover,
+  .outline-btn.reverse-btn-custom:hover,
+  #source-grid .grid-minus:hover,
+  #source-grid .grid-edit:hover,
+  .np-badge:hover,
+  .np-badge.np-badge-left:hover,
+  .np-badge.np-badge-dark-left:hover,
+  #player-view .np-controls.pip-controls button.pip-prev-btn:hover,
+  #player-view .np-controls.pip-controls button.pip-next-btn:hover,
+  .fill-btn:hover,
+  .stage-toggle-btn:hover,
+  .rating-cover-card:hover,
+  .outline-btn-trtry:hover,
+  #player-view .playerBtn3:hover,
+  #player-view .np-shuffle.pip-ctrl-btn.pip-trtry-btn:hover {
+    background: revert;
+    background-color: revert;
+    background-image: revert;
+    border-color: revert;
+    color: revert;
+    transform: revert;
+  }
+
+  #player-view .np-shuffle:hover {
+    background: var(--scndry4);
+  }
+
+  #player-view .np-shuffle.active:hover {
+    background: var(--secondaryGrad);
+  }
+
+  .preview-setting-val:hover {
+    border-color: transparent;
+    background: transparent;
+  }
+
+  .rating-cover-card:hover span {
+    color: revert;
+  }
+}
+
+@media (max-width: 720px) and (hover: none) and (pointer: coarse) {
+  *,
+  *::before,
+  *::after {
+    transition-property: none;
+  }
+
+  button:hover,
+  .button-scndry:hover,
+  #player-view .np-toggle:hover,
+  .songs-tools .np-toggle:hover,
+  #player-view .np-seeks button:hover,
+  #player-view .np-controls .np-nav:hover,
+  #track-list .track:hover,
+  #track-list .track .track-unhide:hover,
+  #target-grid button:hover,
+  #target-grid .grid-minus:hover,
+  .source-tile:hover,
+  #player-view .np-preset-pill button.np-preset:hover,
+  .skip-toggle:hover,
+  .tool-tile:hover,
+  .tool-create:hover,
+  .tool-row:hover,
+  .hierarchy-row:hover,
+  .hierarchy-option:hover,
+  #auth-box .auth-help a:hover,
+  #auth-box .auth-login:hover,
+  #app-header .header-signout:hover,
+  .sources-collapse:hover,
+  .target-toggle:hover,
+  #target-grid .grid-sync:hover,
+  .outline-btn:hover,
+  .outline-btn-scndry:hover,
+  #player-view .np-versions-btn:hover,
+  .version-row:hover,
+  .version-play:hover,
+  .songs-filter-clear:hover,
+  #recently-grid .track:hover,
+  #target-grid .reorder-arrow:hover,
+  #player-view .np-seeks button.np-preset-adj:hover,
+  .np-grid-list .track:hover,
+  .track-context-menu button:hover,
+  .np-grid-list .np-tile-btn:hover,
+  .outline-btn.tool-btn-custom:hover,
+  .outline-btn.reload-btn-custom:hover,
+  .outline-btn.unfilter-btn-custom:hover,
+  .outline-btn.undo-btn-custom:hover,
+  .outline-btn.reverse-btn-custom:hover,
+  #source-grid .grid-minus:hover,
+  #source-grid .grid-edit:hover,
+  .np-badge:hover,
+  .np-badge.np-badge-left:hover,
+  .np-badge.np-badge-dark-left:hover,
+  #player-view .np-controls.pip-controls button.pip-prev-btn:hover,
+  #player-view .np-controls.pip-controls button.pip-next-btn:hover,
+  .fill-btn:hover,
+  .stage-toggle-btn:hover,
+  .rating-cover-card:hover,
+  .outline-btn-trtry:hover,
+  #player-view .playerBtn3:hover,
+  #player-view .np-shuffle.pip-ctrl-btn.pip-trtry-btn:hover {
+    background: revert;
+    background-color: revert;
+    background-image: revert;
+    border-color: revert;
+    color: revert;
+    transform: revert;
+  }
+
+  #player-view .np-shuffle:hover {
+    background: var(--scndry4);
+  }
+
+  #player-view .np-shuffle.active:hover {
+    background: var(--secondaryGrad);
+  }
+
+  .preview-setting-val:hover {
+    border-color: transparent;
+    background: transparent;
+  }
+
+  .rating-cover-card:hover span {
+    color: revert;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .some-element:hover {
+    background: var(--surface-2);
+  }
+}
+
+@media (max-width: 720px) {
+  button:hover,
+  .button-scndry:hover,
+  #player-view .np-toggle:hover,
+  .songs-tools .np-toggle:hover,
+  #player-view .np-seeks button:hover,
+  #player-view .np-controls .np-nav:hover,
+  #track-list .track:hover,
+  #track-list .track .track-unhide:hover,
+  #target-grid button:hover,
+  #target-grid .grid-minus:hover,
+  .source-tile:hover,
+  #player-view .np-preset-pill button.np-preset:hover,
+  .skip-toggle:hover,
+  .tool-tile:hover,
+  .tool-create:hover,
+  .tool-row:hover,
+  .hierarchy-row:hover,
+  .hierarchy-option:hover,
+  #auth-box .auth-help a:hover,
+  #auth-box .auth-login:hover,
+  #app-header .header-signout:hover,
+  .sources-collapse:hover,
+  .target-toggle:hover,
+  #target-grid .grid-sync:hover,
+  .outline-btn:hover,
+  .outline-btn-scndry:hover,
+  #player-view .np-versions-btn:hover,
+  .version-row:hover,
+  .version-play:hover,
+  .songs-filter-clear:hover,
+  #recently-grid .track:hover,
+  #target-grid .reorder-arrow:hover,
+  #player-view .np-seeks button.np-preset-adj:hover,
+  .np-grid-list .track:hover,
+  .track-context-menu button:hover,
+  .np-grid-list .np-tile-btn:hover,
+  .outline-btn.tool-btn-custom:hover,
+  .outline-btn.reload-btn-custom:hover,
+  .outline-btn.unfilter-btn-custom:hover,
+  .outline-btn.undo-btn-custom:hover,
+  .outline-btn.reverse-btn-custom:hover,
+  #source-grid .grid-minus:hover,
+  #source-grid .grid-edit:hover,
+  .np-badge:hover,
+  .np-badge.np-badge-left:hover,
+  .np-badge.np-badge-dark-left:hover,
+  #player-view .np-controls.pip-controls button.pip-prev-btn:hover,
+  #player-view .np-controls.pip-controls button.pip-next-btn:hover,
+  .fill-btn:hover,
+  .stage-toggle-btn:hover,
+  .rating-cover-card:hover,
+  .outline-btn-trtry:hover,
+  #player-view .playerBtn3:hover,
+  #player-view .np-shuffle.pip-ctrl-btn.pip-trtry-btn:hover,
+  #auth-import-btn:hover {
+    background: revert;
+    background-color: revert;
+    background-image: revert;
+    border-color: revert;
+    color: revert;
+    transform: revert;
+  }
+
+  #player-view .np-shuffle:hover {
+    background: var(--scndry4);
+  }
+
+  #player-view .np-shuffle.active:hover {
+    background: var(--secondaryGrad);
+  }
+
+  .preview-setting-val:hover {
+    border-color: transparent;
+    background: transparent;
+  }
+
+  .rating-cover-card:hover span {
+    color: revert;
+  }
+}

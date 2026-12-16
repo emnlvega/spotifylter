@@ -10,6 +10,20 @@ function handleEnd() {
   }
 }
 
+function syncTouchHoverState() {
+  const mq = window.matchMedia("(hover: hover) and (pointer: fine)");
+  const update = () => {
+    document.documentElement.classList.toggle("no-touch-hover", !mq.matches);
+  };
+  update();
+  if (mq.addEventListener) {
+    mq.addEventListener("change", update);
+  }
+  window.addEventListener("touchstart", () => {
+    document.documentElement.classList.add("no-touch-hover");
+  }, { passive: true });
+}
+
 async function onPlayerState(state) {
   const prev = lastState;
   lastState = state;
@@ -107,6 +121,7 @@ async function boot() {
   loadManualQueue();
   buildHeader();
   buildAuthBox();
+  syncTouchHoverState()
   el.redirect.textContent = redirectUri();
   el.clientId.value = getClientId();
   if (!document.getElementById("fa-css")) {
@@ -561,10 +576,7 @@ async function boot() {
     hydrateRatingListsState();
 
     const savedHue = localStorage.getItem("sp_theme_hue");
-    const adaptiveOn = localStorage.getItem("sp_adaptive_color") === "1";
-    if (adaptiveOn && currentTrack && currentTrack.image) {
-      applyAdaptiveColor(currentTrack);
-    } else if (savedHue !== null) {
+    if (savedHue !== null) {
       applyHue(Number(savedHue));
     }
 
@@ -616,6 +628,35 @@ async function boot() {
     }
     await startSession(token);
     hydrateRatingListsState();
+    const savedPlaySrc = localStorage.getItem("sp_playback_source") || "";
+    if (savedPlaySrc && (PLAYLISTS[savedPlaySrc] || cache[savedPlaySrc] || getRatingListEntry(savedPlaySrc))) {
+      localStorage.setItem("sp_source", savedPlaySrc);
+      if (typeof selectSource === "function") {
+        selectSource(savedPlaySrc, false, false);
+      } else if (typeof loadSource === "function") {
+        loadSource(savedPlaySrc);
+      }
+      setPlaybackSource(savedPlaySrc);
+    }
+    const savedUri = localStorage.getItem("sp_last_track_uri") || "";
+    if (savedUri) {
+      const orderedLists = savedPlaySrc ? [savedPlaySrc, ...Object.keys(cache)] : Object.keys(cache);
+      for (const listName of orderedLists) {
+        const entry = getRatingListEntry(listName) || cache[listName];
+        const hit = entry && Array.isArray(entry.tracks) ? entry.tracks.find(t => t && t.uri === savedUri) : null;
+        if (hit) {
+          currentTrack = hit;
+          updatePlayerBar(currentTrack);
+          if (shuffleOn && typeof resetShuffleQueue === "function") {
+            resetShuffleQueue(getPlaybackSource(), currentTrack.uri);
+          }
+          renderTracks();
+          highlightTracks();
+          syncQueueViews();
+          break;
+        }
+      }
+    }
   } catch (err) {
     localStorage.removeItem("sp_token");
     showAuth(err.message);

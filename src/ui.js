@@ -1164,13 +1164,15 @@ function setTracksOpen(open) {
   if (songsToggle) songsToggle.classList.toggle("active", Boolean(open));
 }
 
-async function selectSource(name, play) {
+async function selectSource(name, play, autoLoad = true) {
   if (play) {
     setPlaybackSource(name);
     changedPlayingNow();
   }
   localStorage.setItem(SOURCE_KEY, name);
-  setTracksOpen(true);
+  if (autoLoad) {
+    setTracksOpen(true);
+  }
 
   const sourcesLabel = document.getElementById("sources-label");
   if (sourcesLabel) sourcesLabel.textContent = sourceName();
