@@ -1142,7 +1142,7 @@ function openTrackContextMenu(x, y, track) {
     const nextHidden = !hidden;
     setHidden(name, track.uri, nextHidden);
     menu.remove();
-    const shouldRebuild = (songHiddenFilter === "hidden" && !nextHidden) || (songHiddenFilter === "visible" && nextHidden);
+    const shouldRebuild = (songHiddenFilter === "hidden" && !nextHidden) || (songHiddenFilter === "unhidden" && nextHidden);
     if (shouldRebuild) {
       renderTracks();
     } else {
@@ -1854,10 +1854,10 @@ function highlightTracks() {
   if (!currentTrack) return;
   const activeName = typeof sourceName === "function" ? sourceName() : "";
   const tracks = typeof displayTracks === "function" && activeName ? displayTracks(activeName) : [];
-  cards.forEach((card, idx) => {
+  cards.forEach(card => {
     const uri = card.dataset.uri || "";
-    const tIdx = card.dataset.index !== undefined ? Number(card.dataset.index) : idx;
-    const t = Number.isInteger(tIdx) && tracks[tIdx] ? tracks[tIdx] : null;
+    const tIdx = card.dataset.index !== undefined ? Number(card.dataset.index) : -1;
+    const t = Number.isInteger(tIdx) && tIdx >= 0 && tracks[tIdx] ? tracks[tIdx] : null;
     const matched = Boolean(
       (uri && currentTrack.uri && uri === currentTrack.uri) ||
       (t && typeof sameRecording === "function" && sameRecording(t, currentTrack))

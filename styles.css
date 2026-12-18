@@ -951,6 +951,10 @@ input[type="range"]::-moz-range-thumb {
     padding: 6px 10px;
     font-size: 12px;
   }
+  #track-list .track:hover {
+    background: var(--surface);
+    border: 1px solid var(--line);
+  }
 
 }
 

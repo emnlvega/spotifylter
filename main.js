@@ -265,7 +265,7 @@ async function boot() {
   const unhideBtn = document.createElement("button");
   unhideBtn.type = "button";
   unhideBtn.className = "outline-btn-scndry";
-  unhideBtn.innerHTML = '<span style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1;"><span style="display:inline-flex;align-items:center;gap:2px;"><i class="fa-solid fa-eye"></i><span>/</span><i class="fa-solid fa-filter"></i></span><span style="font-size:8px;line-height:1;text-align:center;">Unfilter</span></span>';
+  unhideBtn.innerHTML = '<span style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1;"><span style="display:inline-flex;align-items:center;gap:2px;"><i class="fa-solid fa-eye"></i><span>/</span><i class="fa-solid fa-filter"></i></span><span style="font-size:8px;line-height:1;text-align:center;">Unfilter All</span></span>';
   unhideBtn.title = "Unfilter all";
   unhideBtn.addEventListener("click", () => unhideAll());
 
@@ -430,7 +430,7 @@ async function boot() {
   queueToggle.className = "outline-btn-scndry";
   const paintQueue = () => {
     queueToggle.classList.toggle("on", filterQueue);
-    queueToggle.innerHTML = '<span style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1;"><span style="display:inline-flex;align-items:center;gap:2px;"><i class="fa-solid fa-bars"></i><span>/</span><i class="fa-solid fa-filter"></i></span><span style="font-size:8px;line-height:1;text-align:center;">Queue</span></span>';
+    queueToggle.innerHTML = '<span style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1;"><span style="display:inline-flex;align-items:center;gap:2px;"><i class="fa-solid fa-bars"></i><span>/</span><i class="fa-solid fa-filter"></i></span><span style="font-size:8px;line-height:1;text-align:center;">Filter Queue</span></span>';
     queueToggle.title = filterQueue ? "Queue filter: Next/prev walk only filtered songs" : "Queue filter: Next/prev walk the full playlist";
   };
   paintQueue();
@@ -470,7 +470,7 @@ async function boot() {
   songsFilters.append(queueTabBtn, hiddenStageGroup, filterWrap, hiddenSelect, sortSelect);
   wireShuffleQueueSync();
 
-  songsTools.append(playSourceBtn, twoDotsBtn, threeDotsBtn, cycleDotsBtn, unhideBtn, undoBtn, trackListWinBtn, reverseBtn, queueToggle, spacer);
+  songsTools.append(playSourceBtn, twoDotsBtn, threeDotsBtn, cycleDotsBtn, trackListWinBtn, reverseBtn, unhideBtn, queueToggle,undoBtn, spacer);
 
   const songsHeader = document.createElement("div");
   songsHeader.className = "songs-header";
