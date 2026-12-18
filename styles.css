@@ -26,6 +26,9 @@
   --trtry2: rgb(110, 120, 130);
   --trtry3: rgb(70, 78, 86);
   --trtry4: rgb(22, 26, 30);
+  --primary5: rgb(7, 20, 14);
+  --scndry5: rgb(11, 13, 15);
+  --trtry5: rgb(11, 13, 15);
   --tertiaryGrad: linear-gradient(135deg, var(--trtry1), var(--trtry2));
   --darkGrad: linear-gradient(135deg, var(--surface-2), var(--bg));
   --darkGrad2: linear-gradient(135deg, var(--bg), var(--surface-2));
@@ -42,11 +45,11 @@
   --backgroundGrad5: linear-gradient(90deg, var(--trtry4), color-mix(in srgb, var(--surface) 50%, transparent), var(--trtry4)),
     var(--surface);
   --btnGradprimaryON: linear-gradient(90deg, var(--action), var(--darkG));
-  --btnGradprimaryOFF: linear-gradient(135deg, var(--blackG), var(--darkG));
+  --btnGradprimaryOFF: linear-gradient(135deg, var(--primary5), var(--darkG));
   --btnGradsecondaryON: linear-gradient(90deg, var(--scndry1), var(--scndry3));
-  --btnGradsecondaryOFF: linear-gradient(135deg, var(--scndry4), var(--scndry2));
+  --btnGradsecondaryOFF: linear-gradient(135deg, var(--scndry5), var(--scndry2));
   --btnGradtertiaryON: linear-gradient(90deg, var(--trtry1), var(--trtry2));
-  --btnGradtertiaryOFF: linear-gradient(135deg, var(--trtry3), var(--trtry2));
+  --btnGradtertiaryOFF: linear-gradient(135deg, var(--trtry5), var(--trtry2));
 }
 
 @keyframes ani-your_css_selector_here {
@@ -603,9 +606,6 @@ select:focus, input:focus, textarea:focus {
 
 
 
-#player-view .np-toggle:hover {
-  color: var(--darkG);
-}
 
 .songs-tools .np-toggle {
   height: 40px;
@@ -630,9 +630,9 @@ select:focus, input:focus, textarea:focus {
 }
 
 #player-view .np-controls .np-nav {
-  background: var(--bg);
-  color: var(--text);
-  border: 2px solid var(--accent);
+  background: var(--secondaryGrad);
+  color: var(--white);
+  border: 0px solid var(--accent);
   box-shadow: none;
   position: absolute;
   top: calc(var(--np-art) + 50px);
@@ -651,7 +651,7 @@ select:focus, input:focus, textarea:focus {
 
 #player-view .np-controls .np-nav:hover,
 #player-view .np-controls .np-nav:active {
-  color: var(--accent);
+  color: var(--scndry2);
   transform: translateY(-120%);
 }
 
@@ -691,7 +691,7 @@ select:focus, input:focus, textarea:focus {
 }
 
 #track-list .track.current {
-  background: var(--primaryGrad);
+  background: var(--btnGradprimaryON);
   border-color: transparent;
 }
 
@@ -1112,7 +1112,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 #target-grid button.has-track {
-  background: var(--primaryGrad);
+  background: var(--btnGradprimaryON);
   border-color: var(--accent);
 }
 
@@ -1252,19 +1252,37 @@ input[type="range"]::-moz-range-thumb {
   justify-content: center;
   gap: 6px;
   padding: 14px 8px;
-  background: var(--darkGrad2);
+  background: var(--btnGradtertiaryOFF);
   border: 1px solid var(--trtry3);
   border-radius: var(--r-sm);
   font-size: 11px;
   text-align: center;
 }
+
 .tool-tile:hover {
-  background: var(--surface-2);
-  border-color: var(--trtry1);
+  background: var(--btnGradtertiaryOFF);
+  border: 1px solid var(--trtry3);
 }
+
+.tool-tile:hover i {
+  color: var(--white);
+}
+
 .tool-tile i {
   font-size: 22px;
   color: var(--trtry1);
+}
+
+.tool-tile.active,
+.tool-tile.is-open {
+  background: var(--white);
+  color: var(--trtry3);
+  border: 1px solid var(--trtry3);
+}
+
+.tool-tile.active i,
+.tool-tile.is-open i {
+  color: var(--trtry3);
 }
 .tool-panel {
   margin: 12px 0;
@@ -1588,7 +1606,7 @@ body.auth-mode #auth-box {
 #app-header .header-signout {
   margin: -16px -24px -16px 10px;
   align-self: stretch;
-  background: var(--darkGrad);
+  background: var(--btnGradprimaryOFF);
   color: var(--white);
   border: none;
   border-radius: 0 0 0 0;
@@ -1598,7 +1616,7 @@ body.auth-mode #auth-box {
 }
 
 #app-header .header-signout:hover {
-  background: var(--primaryGrad);
+  background: var(--btnGradprimaryON);
   border-color: transparent;
 }
 
@@ -1735,7 +1753,7 @@ body.auth-mode #auth-box {
   gap: 8px;
   background: var(--btnGradprimaryOFF);
   padding: 8px 16px;
-  color: var(--blackG);
+  color: var(--primary5);
   border: 0px solid transparent; 
   border-radius: var(--r-sm);
   font-size: 13px;
@@ -1762,7 +1780,7 @@ body.auth-mode #auth-box {
   gap: 8px;
   background: var(--btnGradsecondaryOFF);
   padding: 8px 16px;
-  color: var(--scndry4);
+  color: var(--scndry5);
   border: 0px solid transparent; 
   border-radius: var(--r-sm);
   font-size: 13px;
@@ -2172,7 +2190,7 @@ body.auth-mode #auth-box {
 #target-grid .reorder-down { top: 55%; }
 
 #target-grid .grid-minus {
-  border-radius: 10px;
+  border-radius:5px;
 }
 
 #target-grid .grid-sync {
@@ -3443,7 +3461,7 @@ body.pip-body {
   gap: 8px;
   background: var(--btnGradtertiaryOFF);
   padding: 8px 16px;
-  color: var(--trtry4);
+  color: var(--trtry5);
   border: 0px solid transparent; 
   border-radius: var(--r-sm);
   font-size: 13px;
@@ -3791,7 +3809,6 @@ body.pip-body {
   #player-view .np-toggle:hover,
   .songs-tools .np-toggle:hover,
   #player-view .np-seeks button:hover,
-  #player-view .np-controls .np-nav:hover,
   #track-list .track:hover,
   #track-list .track .track-unhide:hover,
   #target-grid button:hover,
@@ -3878,7 +3895,6 @@ body.pip-body {
   #player-view .np-toggle:hover,
   .songs-tools .np-toggle:hover,
   #player-view .np-seeks button:hover,
-  #player-view .np-controls .np-nav:hover,
   #track-list .track:hover,
   #track-list .track .track-unhide:hover,
   #target-grid button:hover,
@@ -3965,7 +3981,6 @@ body.pip-body {
   #player-view .np-toggle:hover,
   .songs-tools .np-toggle:hover,
   #player-view .np-seeks button:hover,
-  #player-view .np-controls .np-nav:hover,
   #track-list .track:hover,
   #track-list .track .track-unhide:hover,
   #target-grid button:hover,
@@ -4040,3 +4055,130 @@ body.pip-body {
     color: revert;
   }
 }
+
+.tools-hierarchy-badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  background: var(--surface-2);
+  color: var(--trtry3);
+  border-radius: 0 5px 0 5px;
+  cursor: pointer;
+}
+
+.outline-btn-trtry[data-tool="tools"].cascade-on .tools-hierarchy-badge,
+.outline-btn-trtry[data-tool="tools"].active .tools-hierarchy-badge.is-on {
+  background: var(--primaryGrad);
+  color: var(--white);
+}
+
+#track-list .track.playing,
+#track-list .track.manual-queued {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.modalButtonSecondary {
+  background: var(--scndry4);
+  color: var(--scndry3);
+  border:0px solid var(--accent);
+  box-shadow: none;
+  min-width: 72px;
+  padding: 14px 12px;
+  border-radius: var(--r-sm);
+  position: relative;
+  font-size: 14px;
+  font-weight: 800;
+  transition: background var(--fast), color var(--fast);
+}
+
+.modalButtonSecondary:hover {
+  background: var(--scndry2);
+  border:0px solid var(--accent);
+}
+
+
+.modalButtonSecondaryactive {
+  background: var(--secondaryGrad);
+  color: var(--white);
+  border:0px solid var(--accent);
+}
+
+.modalButtonPrimary {
+  background: var(--trtry4);
+  color: var(--trtry3);
+  border: 0px solid var(--accent);
+  box-shadow: none;
+  min-width: 72px;
+  padding: 14px 12px;
+  border-radius: var(--r-sm);
+  position: relative;
+  font-size: 14px;
+  font-weight: 800;
+  transition: background var(--fast), color var(--fast);
+}
+
+.modalButtonPrimary:hover {
+  background: var(--trtry2);
+  border:0px solid var(--accent);
+}
+
+.modalButtonPrimaryactive {
+  background: var(--tertiaryGrad);
+  color: var(--white);
+  border:0px solid var(--accent);
+}
+
+.modalButtonTertiary {
+  background: var(--trtry4);
+  color: var(--trtry3);
+  border: 0px solid var(--accent);
+  box-shadow: none;
+  min-width: 72px;
+  padding: 14px 12px;
+  border-radius: var(--r-sm);
+  position: relative;
+  font-size: 14px;
+  font-weight: 800;
+  transition: background var(--fast), color var(--fast);
+}
+
+.modalButtonTertiary:hover {
+  background: var(--trtry2);
+  border:0px solid var(--accent);
+}
+
+.modalButtonTertiaryactive {
+  background: var(--tertiaryGrad);
+  color: var(--white);
+  border:0px solid var(--accent);
+}
+
+
+.close-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 14px 8px;
+  background: var(--btnGradtertiaryON);
+  border: 1px solid var(--trtry1);
+  border-radius: var(--r-sm);
+  font-size: 11px;
+  text-align: center;
+}
+.close-tile:hover {
+  background: var(--btnGradtertiaryOFF);
+  border: 1px solid var(--trtry3);
+}
+.close-tile i {
+  font-size: 22px;
+  color: var(--white);
+}
+

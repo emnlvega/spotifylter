@@ -105,6 +105,7 @@ function restoreDefaultTertiary() {
   root.style.setProperty("--trtry2", "rgb(135, 120, 150)");
   root.style.setProperty("--trtry3", "rgb(90, 78, 102)");
   root.style.setProperty("--trtry4", "rgb(32, 26, 40)");
+  root.style.setProperty("--trtry5", "rgb(16, 13, 20)");
   refreshArtAuraColors();
 }
 
@@ -481,6 +482,7 @@ function applyHue(h, s = 0.73, l = 0.42) {
     root.style.setProperty("--blackG", hslToRgb(0, 0, 0.08));
     root.style.setProperty("--line", hslToRgb(0, 0, 0.22));
     root.style.setProperty("--muted", hslToRgb(0, 0, 0.50));
+    root.style.setProperty("--primary5", hslToRgb(0, 0, 0.03));
     refreshArtAuraColors({ accent: accentRgb, action: actionRgb });
     return;
   }
@@ -493,6 +495,7 @@ function applyHue(h, s = 0.73, l = 0.42) {
   root.style.setProperty("--blackG", hslToRgb(h, sat * 0.65, 0.10));
   root.style.setProperty("--line", hslToRgb(h, sat * 0.4, 0.13));
   root.style.setProperty("--muted", hslToRgb(h, sat * 0.55, 0.48));
+  root.style.setProperty("--primary5", hslToRgb(h, sat * 0.50, 0.04));
   refreshArtAuraColors({ accent: accentRgb, action: actionRgb });
 }
 
@@ -507,6 +510,7 @@ function applySecondaryHue(h, s = 0.73, l = 0.52) {
     root.style.setProperty("--scndry2", hslToRgb(0, 0, leadL * 0.72));
     root.style.setProperty("--scndry3", hslToRgb(0, 0, leadL * 0.48));
     root.style.setProperty("--scndry4", hslToRgb(0, 0, leadL * 0.24));
+    root.style.setProperty("--scndry5", hslToRgb(0, 0, leadL * 0.12));
     refreshArtAuraColors({ scndry1: scndry1Rgb });
     return;
   }
@@ -516,6 +520,7 @@ function applySecondaryHue(h, s = 0.73, l = 0.52) {
   root.style.setProperty("--scndry2", hslToRgb(h, sat * 0.90, leadL * 0.72));
   root.style.setProperty("--scndry3", hslToRgb(h, sat * 0.80, leadL * 0.48));
   root.style.setProperty("--scndry4", hslToRgb(h, sat * 0.70, leadL * 0.24));
+  root.style.setProperty("--scndry5", hslToRgb(h, sat * 0.60, leadL * 0.12));
   refreshArtAuraColors({ scndry1: scndry1Rgb });
 }
 
@@ -530,6 +535,7 @@ function applyTertiaryHue(h, s = 0.73, l = 0.54) {
     root.style.setProperty("--trtry2", hslToRgb(0, 0, leadL * 0.74));
     root.style.setProperty("--trtry3", hslToRgb(0, 0, leadL * 0.50));
     root.style.setProperty("--trtry4", hslToRgb(0, 0, leadL * 0.26));
+    root.style.setProperty("--trtry5", hslToRgb(0, 0, leadL * 0.13));
     refreshArtAuraColors({ trtry1: trtry1Rgb });
     return;
   }
@@ -539,7 +545,73 @@ function applyTertiaryHue(h, s = 0.73, l = 0.54) {
   root.style.setProperty("--trtry2", hslToRgb(h, sat * 0.90, leadL * 0.74));
   root.style.setProperty("--trtry3", hslToRgb(h, sat * 0.80, leadL * 0.50));
   root.style.setProperty("--trtry4", hslToRgb(h, sat * 0.70, leadL * 0.26));
+  root.style.setProperty("--trtry5", hslToRgb(h, sat * 0.60, leadL * 0.13));
   refreshArtAuraColors({ trtry1: trtry1Rgb });
+}
+
+function createToolModalSurface({ id, title, hint, badgeText, accentVar = "var(--accent)", buttonVariant = "tertiary", maxWidth = "540px", onClose }) {
+  const buttonClasses = {
+    primary: "modalButtonPrimary",
+    secondary: "modalButtonSecondary",
+    tertiary: "modalButtonTertiary"
+  };
+  const closeClass = buttonClasses[buttonVariant] || buttonClasses.tertiary;
+
+  const panel = document.createElement("div");
+  panel.id = id;
+  panel.className = "tool-panel";
+  panel.style.cssText = `max-width:${maxWidth};background-color:var(--bg);background-image:radial-gradient(circle at var(--x-0) var(--y-0),var(--bg) var(--s-start-0),transparent var(--s-end-0)),radial-gradient(circle at var(--x-1) var(--y-1),var(--bg) var(--s-start-1),transparent var(--s-end-1)),radial-gradient(circle at var(--x-2) var(--y-2),var(--darkG) var(--s-start-2),transparent var(--s-end-2)),radial-gradient(circle at var(--x-3) var(--y-3),var(--darkG) var(--s-start-3),transparent var(--s-end-3)),radial-gradient(circle at var(--x-4) var(--y-4),var(--scndry2) var(--s-start-4),transparent var(--s-end-4)),radial-gradient(circle at var(--x-5) var(--y-5),var(--darkG) var(--s-start-5),transparent var(--s-end-5)),radial-gradient(circle at var(--x-6) var(--y-6),var(--trtry2) var(--s-start-6),transparent var(--s-end-6)),radial-gradient(circle at var(--x-7) var(--y-7),var(--scndry2) var(--s-start-7),transparent var(--s-end-7)),radial-gradient(circle at var(--x-8) var(--y-8),var(--darkG) var(--s-start-8),transparent var(--s-end-8)),radial-gradient(circle at var(--x-9) var(--y-9),var(--blackG) var(--s-start-9),transparent var(--s-end-9));background-blend-mode:normal;background-attachment:fixed;border:1px solid color-mix(in srgb,${accentVar} 55%,var(--line));box-shadow:0 16px 40px rgba(0,0,0,0.65);position:relative;overflow:hidden;contain:none;`;
+
+  const head = document.createElement("div");
+  head.className = "tool-head";
+  head.style.cssText = `padding-bottom:10px;border-bottom:1px solid color-mix(in srgb,${accentVar} 35%,var(--line));gap:10px;`;
+
+  const titleWrap = document.createElement("div");
+  titleWrap.style.cssText = "display:flex;align-items:center;gap:8px;min-width:0;";
+
+  const h3 = document.createElement("h3");
+  h3.textContent = title;
+  h3.style.cssText = "margin:0;font-size:15px;font-weight:800;letter-spacing:0.03em;color:var(--text);";
+  titleWrap.appendChild(h3);
+
+  if (badgeText) {
+    const badge = document.createElement("span");
+    badge.textContent = badgeText;
+    badge.style.cssText = `font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;padding:2px 7px;border-radius:var(--r-sm);background:var(--darkGrad);color:${accentVar};border:1px solid color-mix(in srgb,${accentVar} 45%,transparent);`;
+    titleWrap.appendChild(badge);
+  }
+
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = `tool-close ${closeClass}`;
+  close.style.cssText = "width:30px;height:30px;padding:0;display:inline-flex;align-items:center;justify-content:center;";
+  close.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+  if (typeof onClose === "function") close.addEventListener("click", onClose);
+
+  head.append(titleWrap, close);
+  panel.appendChild(head);
+
+  if (hint) {
+    const hintEl = document.createElement("p");
+    hintEl.className = "tool-hint";
+    hintEl.textContent = hint;
+    hintEl.style.cssText = "margin:0;font-size:12px;color:var(--scndry1);line-height:1.45;";
+    panel.appendChild(hintEl);
+  }
+
+  return { panel, close };
+}
+
+function createToolOverlayShell(maxWidth = "540px", gradVar = "var(--backgroundGrad4)", accentVar = "var(--accent)") {
+  const overlay = document.createElement("div");
+  overlay.style.cssText = "position:fixed;inset:0;background:rgba(6,8,12,0.82);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;z-index:1000;padding:16px;";
+
+  const box = document.createElement("div");
+  box.className = "tool-panel";
+  box.style.cssText = `margin:0;width:min(${maxWidth},92vw);max-height:88vh;overflow-y:auto;background:${gradVar},var(--surface);border:1px solid color-mix(in srgb,${accentVar} 55%,var(--line));box-shadow:0 20px 48px rgba(0,0,0,0.72);`;
+
+  overlay.appendChild(box);
+  return { overlay, box };
 }
 
 function openColorTool() {
@@ -564,6 +636,7 @@ function openColorTool() {
     root.style.setProperty("--scndry2", "rgb(110, 120, 130)");
     root.style.setProperty("--scndry3", "rgb(70, 78, 86)");
     root.style.setProperty("--scndry4", "rgb(22, 26, 30)");
+    root.style.setProperty("--scndry5", "rgb(11, 13, 15)");
   };
 
   const getCoverUrl = () => {
@@ -572,18 +645,14 @@ function openColorTool() {
     return (recents.length && recents[0].image) || null;
   };
 
-  const panel = document.createElement("div");
-  panel.id = "tool-panel";
-  panel.className = "tool-panel";
-
-  const head = document.createElement("div");
-  head.className = "tool-head";
-  const h3 = document.createElement("h3");
-  h3.textContent = "Color Theme";
-  const close = document.createElement("button");
-  close.type = "button";
-  close.className = "tool-close";
-  close.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+  const { panel, close } = createToolModalSurface({
+    id: "tool-panel",
+    title: "Color Theme",
+    badgeText: "Palette",
+    accentVar: "var(--accent)",
+    buttonVariant: "tertiary",
+    maxWidth: "560px"
+  });
 
   const trackWatchTimer = setInterval(() => {
     if (!panel.isConnected) {
@@ -602,9 +671,9 @@ function openColorTool() {
     closeToolPanel();
   };
 
-  close.addEventListener("click", () => {
+  const revertPreview = () => {
     localStorage.setItem("sp_cover_color_params", JSON.stringify(prevCoverParams));
-    if (adaptiveActive) {
+    if (prevAdaptive) {
       localStorage.setItem("sp_adaptive_color", "1");
       const imgUrl = getCoverUrl();
       if (imgUrl) {
@@ -621,9 +690,9 @@ function openColorTool() {
       restoreDefaultTertiary();
     }
     cleanupAndClose();
-  });
-  head.append(h3, close);
-  panel.appendChild(head);
+  };
+
+  close.addEventListener("click", revertPreview);
 
   const hint = document.createElement("p");
   hint.className = "tool-hint";
@@ -631,17 +700,17 @@ function openColorTool() {
   panel.appendChild(hint);
 
   const adaptiveRow = document.createElement("div");
-  adaptiveRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);";
+  adaptiveRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:9px 12px;background:var(--btnGradprimaryON);border:1px solid color-mix(in srgb,var(--accent) 40%,var(--line));border-radius:var(--r-sm);";
   const adaptiveLabel = document.createElement("span");
   adaptiveLabel.textContent = "Adaptive Color";
-  adaptiveLabel.style.cssText = "font-size:13px;font-weight:600;";
+  adaptiveLabel.style.cssText = "font-size:13px;font-weight:700;color:var(--text);";
   const adaptiveToggle = document.createElement("button");
   adaptiveToggle.type = "button";
-  adaptiveToggle.className = "skip-toggle" + (adaptiveActive ? " on" : "");
+  adaptiveToggle.className = "modalButtonPrimary" + (adaptiveActive ? " modalButtonPrimaryactive" : "");
   adaptiveToggle.innerHTML = adaptiveActive ? '<i class="fa-solid fa-toggle-on"></i><span>ON</span>' : '<i class="fa-solid fa-toggle-off"></i><span>OFF</span>';
 
   const selectorBox = document.createElement("div");
-  selectorBox.style.cssText = "display:flex;flex-direction:column;gap:8px;padding:10px 12px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);";
+  selectorBox.style.cssText = "display:flex;flex-direction:column;gap:8px;padding:11px 12px;background:var(--darkGrad);border:1px solid color-mix(in srgb,var(--scndry1) 35%,var(--line));border-radius:var(--r-sm);";
 
   const slotTabs = document.createElement("div");
   slotTabs.style.cssText = "display:grid;grid-template-columns:repeat(3,1fr);gap:6px;";
@@ -658,23 +727,23 @@ function openColorTool() {
   const previewStrip = document.createElement("div");
   previewStrip.style.cssText = "display:grid;grid-template-columns:repeat(3,1fr);gap:6px;align-items:stretch;";
 
-  const makeSwatch = titleText => {
+  const makeSwatch = (titleText, borderVar) => {
     const card = document.createElement("div");
-    card.style.cssText = "display:flex;flex-direction:column;gap:4px;padding:6px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);font-family:monospace;font-size:10px;";
+    card.style.cssText = `display:flex;flex-direction:column;gap:4px;padding:6px;background:var(--surface-2);border:1px solid color-mix(in srgb,${borderVar} 45%,var(--line));border-radius:var(--r-sm);font-family:monospace;font-size:10px;`;
     const chip = document.createElement("div");
     chip.style.cssText = "height:22px;border-radius:4px;border:1px solid var(--line);";
     const title = document.createElement("span");
     title.textContent = titleText;
-    title.style.cssText = "color:var(--muted);font-weight:700;";
+    title.style.cssText = `color:${borderVar};font-weight:700;`;
     const val = document.createElement("span");
     val.style.cssText = "color:var(--text);word-break:break-all;";
     card.append(chip, title, val);
     return { card, chip, val };
   };
 
-  const priSwatch = makeSwatch("PRIMARY");
-  const secSwatch = makeSwatch("SECONDARY");
-  const terSwatch = makeSwatch("TERTIARY");
+  const priSwatch = makeSwatch("PRIMARY", "var(--accent)");
+  const secSwatch = makeSwatch("SECONDARY", "var(--scndry1)");
+  const terSwatch = makeSwatch("TERTIARY", "var(--trtry1)");
   previewStrip.append(priSwatch.card, secSwatch.card, terSwatch.card);
 
   const palettePickerWrap = document.createElement("div");
@@ -689,7 +758,7 @@ function openColorTool() {
   controlsHost.style.cssText = "display:flex;flex-direction:column;gap:8px;";
 
   const beigeToggleRow = document.createElement("div");
-  beigeToggleRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:6px 8px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);font-family:monospace;font-size:11px;";
+  beigeToggleRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:7px 9px;background:var(--backgroundGrad5);border:1px solid color-mix(in srgb,var(--trtry1) 35%,var(--line));border-radius:var(--r-sm);font-family:monospace;font-size:11px;";
   const beigeToggleLabel = document.createElement("span");
   beigeToggleLabel.textContent = "Include Light / Beige Border";
   const beigeToggleBtn = document.createElement("button");
@@ -697,7 +766,8 @@ function openColorTool() {
   const paintBeigeBtn = () => {
     const on = Boolean(coverParams.includeLightBeige);
     beigeToggleBtn.textContent = on ? "ON" : "OFF";
-    beigeToggleBtn.style.cssText = `padding:3px 8px;border-radius:var(--r-sm);font-size:10px;font-family:monospace;font-weight:700;cursor:pointer;border:1px solid ${on ? "var(--accent)" : "var(--line)"};background:${on ? "var(--surface-2)" : "var(--bg)"};color:${on ? "var(--accent)" : "var(--muted)"};`;
+    beigeToggleBtn.className = on ? "modalButtonTertiary modalButtonTertiaryactive" : "modalButtonTertiary";
+    beigeToggleBtn.style.cssText = "padding:3px 9px;font-size:10px;font-family:monospace;font-weight:700;";
   };
   paintBeigeBtn();
   beigeToggleBtn.addEventListener("click", () => {
@@ -763,6 +833,7 @@ function openColorTool() {
       const nameSpan = document.createElement("span");
       nameSpan.textContent = def.label;
       const valSpan = document.createElement("span");
+      valSpan.style.color = "var(--accent)";
       valSpan.textContent = coverParams[def.key] === null ? "AUTO" : String(coverParams[def.key]);
       const input = document.createElement("input");
       input.type = "range";
@@ -784,15 +855,17 @@ function openColorTool() {
   }
 
   const copyRow = document.createElement("div");
-  copyRow.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;justify-content:space-between;align-items:center;padding-top:4px;border-top:1px solid var(--line);";
+  copyRow.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;justify-content:space-between;align-items:center;padding-top:6px;border-top:1px solid var(--line);";
   const copyParamsBtn = document.createElement("button");
   copyParamsBtn.type = "button";
+  copyParamsBtn.className = "modalButtonSecondary";
   copyParamsBtn.textContent = "Copy Params";
-  copyParamsBtn.style.cssText = "background:var(--surface-2);color:var(--text);border:1px solid var(--line);padding:6px 10px;border-radius:var(--r-sm);font-size:11px;font-weight:600;cursor:pointer;";
+  copyParamsBtn.style.cssText = "padding:6px 10px;font-size:11px;";
   const setDefaultBtn = document.createElement("button");
   setDefaultBtn.type = "button";
+  setDefaultBtn.className = "modalButtonTertiary";
   setDefaultBtn.textContent = "Default Slot";
-  setDefaultBtn.style.cssText = "background:var(--surface-2);color:var(--accent);border:1px solid var(--line);padding:6px 10px;border-radius:var(--r-sm);font-size:11px;font-weight:600;cursor:pointer;";
+  setDefaultBtn.style.cssText = "padding:6px 10px;font-size:11px;";
 
   const copyText = text => {
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -831,12 +904,15 @@ function openColorTool() {
   selectorBox.append(slotTabs, previewStrip, palettePickerWrap, controlsHost, copyRow);
 
   const paintSlotTabs = () => {
-    const styleTab = (btn, isActive) => {
-      btn.style.cssText = `padding:6px 8px;border-radius:var(--r-sm);font-size:12px;font-weight:700;cursor:pointer;border:1px solid ${isActive ? "var(--accent)" : "var(--line)"};background:${isActive ? "var(--surface-2)" : "var(--surface)"};color:${isActive ? "var(--text)" : "var(--muted)"};`;
-    };
-    styleTab(priTab, activeSlot === "primary");
-    styleTab(secTab, activeSlot === "secondary");
-    styleTab(terTab, activeSlot === "tertiary");
+    const tabMap = [
+      [priTab, activeSlot === "primary", "modalButtonPrimary"],
+      [secTab, activeSlot === "secondary", "modalButtonSecondary"],
+      [terTab, activeSlot === "tertiary", "modalButtonTertiary"]
+    ];
+    for (const [btn, isActive, baseCls] of tabMap) {
+      btn.className = baseCls + (isActive ? ` ${baseCls}active` : "");
+      btn.style.cssText = "padding:6px 8px;font-size:12px;font-weight:700;";
+    }
     paletteLabel.textContent = slotConfig[activeSlot].label;
     beigeToggleRow.style.display = activeSlot === "tertiary" ? "flex" : "none";
     for (const k of Object.keys(paramInputs)) {
@@ -855,9 +931,10 @@ function openColorTool() {
       const chipBtn = document.createElement("button");
       chipBtn.type = "button";
       const isSelected = Number(currentRank) === rank;
-      chipBtn.style.cssText = `display:flex;align-items:center;gap:5px;padding:4px 7px;border-radius:var(--r-sm);cursor:pointer;font-family:monospace;font-size:10px;font-weight:700;border:1px solid ${isSelected ? "var(--accent)" : "var(--line)"};background:${isSelected ? "var(--surface-2)" : "var(--surface)"};color:var(--text);`;
+      chipBtn.className = isSelected ? "modalButtonPrimary modalButtonPrimaryactive" : "modalButtonSecondary";
+      chipBtn.style.cssText = "display:flex;align-items:center;gap:5px;padding:4px 7px;font-family:monospace;font-size:10px;font-weight:700;";
       const dot = document.createElement("span");
-      dot.style.cssText = `width:12px;height:12px;border-radius:2px;background:${item.rgb};border:1px solid rgba(255,255,255,0.25);flex-shrink:0;`;
+      dot.style.cssText = `width:12px;height:12px;border-radius:2px;background:${item.rgb};border:1px solid rgba(255,255,255,0.35);flex-shrink:0;`;
       const txt = document.createElement("span");
       txt.textContent = `#${rank} H${Math.round(item.hue)}`;
       chipBtn.append(dot, txt);
@@ -896,28 +973,16 @@ function openColorTool() {
     }
   };
 
-  priTab.addEventListener("click", () => {
-    activeSlot = "primary";
-    paintSlotTabs();
-    syncCoverLivePreview();
-  });
-  secTab.addEventListener("click", () => {
-    activeSlot = "secondary";
-    paintSlotTabs();
-    syncCoverLivePreview();
-  });
-  terTab.addEventListener("click", () => {
-    activeSlot = "tertiary";
-    paintSlotTabs();
-    syncCoverLivePreview();
-  });
+  priTab.addEventListener("click", () => { activeSlot = "primary"; paintSlotTabs(); syncCoverLivePreview(); });
+  secTab.addEventListener("click", () => { activeSlot = "secondary"; paintSlotTabs(); syncCoverLivePreview(); });
+  terTab.addEventListener("click", () => { activeSlot = "tertiary"; paintSlotTabs(); syncCoverLivePreview(); });
   slotTabs.append(priTab, secTab, terTab);
   paintSlotTabs();
   syncCoverLivePreview();
 
   adaptiveToggle.addEventListener("click", async () => {
     adaptiveActive = !adaptiveActive;
-    adaptiveToggle.classList.toggle("on", adaptiveActive);
+    adaptiveToggle.classList.toggle("modalButtonPrimaryactive", adaptiveActive);
     adaptiveToggle.innerHTML = adaptiveActive ? '<i class="fa-solid fa-toggle-on"></i><span>ON</span>' : '<i class="fa-solid fa-toggle-off"></i><span>OFF</span>';
     slider.disabled = adaptiveActive;
     satSlider.disabled = adaptiveActive;
@@ -947,7 +1012,6 @@ function openColorTool() {
   slider.value = String(currentHue);
   slider.disabled = adaptiveActive;
   slider.style.cssText = "width:100%;cursor:pointer;";
-
   slider.addEventListener("input", () => {
     if (adaptiveActive) return;
     currentHue = Number(slider.value);
@@ -967,7 +1031,6 @@ function openColorTool() {
   satSlider.value = String(currentSat);
   satSlider.disabled = adaptiveActive;
   satSlider.style.cssText = "width:100%;cursor:pointer;";
-
   satSlider.addEventListener("input", () => {
     if (adaptiveActive) return;
     currentSat = Number(satSlider.value);
@@ -977,12 +1040,13 @@ function openColorTool() {
   panel.appendChild(satWrap);
 
   const actions = document.createElement("div");
-  actions.style.cssText = "display:flex;justify-content:space-between;align-items:center;margin-top:8px;";
+  actions.className = "tool-actions";
+  actions.style.justifyContent = "space-between";
 
   const resetBtn = document.createElement("button");
   resetBtn.type = "button";
+  resetBtn.className = "modalButtonTertiary";
   resetBtn.textContent = "Reset";
-  resetBtn.style.cssText = "background:var(--surface-2);color:var(--text);border:1px solid var(--line);padding:8px 14px;border-radius:var(--r-sm);cursor:pointer;";
   resetBtn.addEventListener("click", () => {
     currentHue = 141;
     currentSat = 0.73;
@@ -996,7 +1060,7 @@ function openColorTool() {
       obj.valSpan.textContent = defVal === null ? "AUTO" : String(defVal);
     }
     adaptiveActive = false;
-    adaptiveToggle.classList.remove("on");
+    adaptiveToggle.classList.remove("modalButtonPrimaryactive");
     adaptiveToggle.innerHTML = '<i class="fa-solid fa-toggle-off"></i><span>OFF</span>';
     slider.disabled = false;
     satSlider.disabled = false;
@@ -1011,33 +1075,14 @@ function openColorTool() {
 
   const cancelBtn = document.createElement("button");
   cancelBtn.type = "button";
+  cancelBtn.className = "modalButtonSecondary";
   cancelBtn.textContent = "Cancel";
-  cancelBtn.style.cssText = "background:var(--surface-2);color:var(--text);border:1px solid var(--line);padding:8px 14px;border-radius:var(--r-sm);cursor:pointer;";
-  cancelBtn.addEventListener("click", () => {
-    localStorage.setItem("sp_cover_color_params", JSON.stringify(prevCoverParams));
-    if (prevAdaptive) {
-      localStorage.setItem("sp_adaptive_color", "1");
-      const imgUrl = getCoverUrl();
-      if (imgUrl) {
-        extractHueFromImageUrl(imgUrl, prevCoverParams).then(res => {
-          applyHue(res.h, res.s, res.l);
-          applySecondaryHue(res.secondaryH, res.secondaryS, res.secondaryL);
-          applyTertiaryHue(res.tertiaryH, res.tertiaryS, res.tertiaryL);
-        });
-      }
-    } else {
-      localStorage.setItem("sp_adaptive_color", "0");
-      applyHue(prevHue, prevSat);
-      restoreDefaultSecondary();
-      restoreDefaultTertiary();
-    }
-    cleanupAndClose();
-  });
+  cancelBtn.addEventListener("click", revertPreview);
 
   const confirmBtn = document.createElement("button");
   confirmBtn.type = "button";
+  confirmBtn.className = "tool-create modalButtonPrimary";
   confirmBtn.textContent = "Confirm";
-  confirmBtn.style.cssText = "background:var(--accent);color:var(--bg);border:none;font-weight:700;padding:8px 14px;border-radius:var(--r-sm);cursor:pointer;";
   confirmBtn.addEventListener("click", () => {
     localStorage.setItem("sp_theme_hue", String(currentHue));
     localStorage.setItem("sp_theme_sat", String(currentSat));
@@ -1205,6 +1250,7 @@ function renderSourceGrid() {
 function closeToolPanel() {
   const old = document.getElementById("tool-panel");
   if (old) old.remove();
+  syncActiveToolTile(null);
   toolsCollapsed = true;
   localStorage.setItem("sp_tools_collapsed", "1");
   renderToolsGrid();
@@ -2290,28 +2336,40 @@ function applyRatingCovers() {
 }
 
 async function openManualPlaylist(token) {
-  const overlay = document.createElement("div");
-  overlay.style.cssText = "position:fixed;inset:0;background:rgba(10,13,18,0.8);display:flex;align-items:center;justify-content:center;z-index:1000;";
-  const box = document.createElement("div");
-  box.style.cssText = "background:var(--surface);padding:20px;border-radius:var(--r-md);width:min(520px,90vw);display:flex;flex-direction:column;gap:12px;border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,0.5);color:var(--text);";
-  const title = document.createElement("p");
+  const { overlay, box } = createToolOverlayShell("520px", "var(--backgroundGrad4)", "var(--accent)");
+  overlay.style.background = "transparent";
+  overlay.style.backdropFilter = "none";
+  box.style.cssText = "margin:0;width:min(520px,92vw);max-height:88vh;overflow-y:auto;background-color:var(--bg);background-image:radial-gradient(circle at var(--x-0) var(--y-0),var(--bg) var(--s-start-0),transparent var(--s-end-0)),radial-gradient(circle at var(--x-1) var(--y-1),var(--bg) var(--s-start-1),transparent var(--s-end-1)),radial-gradient(circle at var(--x-2) var(--y-2),var(--darkG) var(--s-start-2),transparent var(--s-end-2)),radial-gradient(circle at var(--x-3) var(--y-3),var(--darkG) var(--s-start-3),transparent var(--s-end-3)),radial-gradient(circle at var(--x-4) var(--y-4),var(--scndry2) var(--s-start-4),transparent var(--s-end-4)),radial-gradient(circle at var(--x-5) var(--y-5),var(--darkG) var(--s-start-5),transparent var(--s-end-5)),radial-gradient(circle at var(--x-6) var(--y-6),var(--trtry2) var(--s-start-6),transparent var(--s-end-6)),radial-gradient(circle at var(--x-7) var(--y-7),var(--scndry2) var(--s-start-7),transparent var(--s-end-7)),radial-gradient(circle at var(--x-8) var(--y-8),var(--darkG) var(--s-start-8),transparent var(--s-end-8)),radial-gradient(circle at var(--x-9) var(--y-9),var(--blackG) var(--s-start-9),transparent var(--s-end-9));background-blend-mode:normal;background-attachment:fixed;border:1px solid color-mix(in srgb,var(--accent) 55%,var(--line));box-shadow:0 20px 48px rgba(0,0,0,0.72);contain:none;";
+
+  const head = document.createElement("div");
+  head.className = "tool-head";
+  head.style.cssText = "padding-bottom:10px;border-bottom:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));";
+  const title = document.createElement("h3");
   title.textContent = "Paste Spotify track links";
-  title.style.cssText = "margin:0;font-weight:600;color:var(--text);font-size:16px;";
+  title.style.cssText = "margin:0;font-weight:800;color:var(--text);font-size:16px;";
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.className = "tool-close modalButtonTertiary";
+  closeBtn.style.cssText = "width:30px;height:30px;padding:0;display:inline-flex;align-items:center;justify-content:center;";
+  closeBtn.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+  head.append(title, closeBtn);
+
   const nameInput = document.createElement("input");
   nameInput.type = "text";
   nameInput.placeholder = "Playlist name";
   nameInput.value = "Manual " + new Date().toISOString().slice(0, 10);
-  nameInput.style.cssText = "width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:var(--r-sm);padding:8px;font-size:13px;outline:none;box-sizing:border-box;";
+  nameInput.style.cssText = "width:100%;background:var(--darkGrad);color:var(--text);border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));border-radius:var(--r-sm);padding:8px 10px;font-size:13px;outline:none;box-sizing:border-box;";
+
   const localRow = document.createElement("label");
-  localRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);font-size:13px;font-weight:600;cursor:pointer;";
+  localRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:var(--btnGradprimaryON);border:1px solid color-mix(in srgb,var(--accent) 40%,var(--line));border-radius:var(--r-sm);font-size:13px;font-weight:700;cursor:pointer;";
   const localText = document.createElement("span");
   localText.textContent = "Local playlist";
   let isLocal = false;
   const localToggle = document.createElement("button");
   localToggle.type = "button";
-  localToggle.className = "skip-toggle";
+  localToggle.className = "modalButtonSecondary";
   const paintLocalToggle = () => {
-    localToggle.classList.toggle("on", isLocal);
+    localToggle.classList.toggle("modalButtonSecondaryactive", isLocal);
     localToggle.innerHTML = isLocal
       ? '<i class="fa-solid fa-toggle-on"></i><span>ON</span>'
       : '<i class="fa-solid fa-toggle-off"></i><span>OFF</span>';
@@ -2323,25 +2381,32 @@ async function openManualPlaylist(token) {
     paintLocalToggle();
   });
   localRow.append(localText, localToggle);
+
   const area = document.createElement("textarea");
   area.rows = 10;
-  area.style.cssText = "width:100%;resize:vertical;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:var(--r-sm);padding:8px;font-family:monospace;font-size:12px;outline:none;box-sizing:border-box;";
+  area.placeholder = "https://open.spotify.com/track/...";
+  area.style.cssText = "width:100%;resize:vertical;background:var(--bg);color:var(--text);border:1px solid color-mix(in srgb,var(--scndry1) 35%,var(--line));border-radius:var(--r-sm);padding:8px;font-family:monospace;font-size:12px;outline:none;box-sizing:border-box;";
+
   const row = document.createElement("div");
-  row.style.cssText = "display:flex;gap:10px;justify-content:flex-end;";
+  row.className = "tool-actions";
   const cancel = document.createElement("button");
   cancel.type = "button";
+  cancel.className = "modalButtonSecondary";
   cancel.textContent = "Cancel";
-  cancel.style.cssText = "background:var(--surface-2);color:var(--text);border:1px solid var(--line);padding:8px 16px;border-radius:var(--r-sm);font-size:13px;font-weight:500;cursor:pointer;";
   const create = document.createElement("button");
   create.type = "button";
+  create.className = "tool-create modalButtonPrimary";
   create.textContent = "Create";
-  create.style.cssText = "background:var(--accent);color:var(--blackG);border:none;padding:8px 16px;border-radius:var(--r-sm);font-size:13px;font-weight:700;cursor:pointer;";
   row.append(cancel, create);
-  box.append(title, nameInput, localRow, area, row);
-  overlay.appendChild(box);
+
+  box.append(head, nameInput, localRow, area, row);
   document.body.appendChild(overlay);
-  cancel.addEventListener("click", () => overlay.remove());
-  overlay.addEventListener("click", e => { if (e.target === overlay) overlay.remove(); });
+
+  const dismiss = () => overlay.remove();
+  closeBtn.addEventListener("click", dismiss);
+  cancel.addEventListener("click", dismiss);
+  overlay.addEventListener("click", e => { if (e.target === overlay) dismiss(); });
+
   create.addEventListener("click", async () => {
     const ids = parseTrackIds(area.value);
     if (!ids.length) {
@@ -2349,7 +2414,7 @@ async function openManualPlaylist(token) {
       return;
     }
     create.disabled = true;
-    create.textContent = "…";
+    create.textContent = "...";
     try {
       const baseName = nameInput.value.trim() || ("Manual " + new Date().toISOString().slice(0, 10));
       if (isLocal) {
@@ -2601,12 +2666,16 @@ function buildTargetBar() {
   gridZoomIcon.title = "Grid size";
   const gDown = document.createElement("button");
   gDown.type = "button";
-  gDown.className= "outline-btn-trtry";
+  gDown.className = "outline-btn-trtry";
   gDown.textContent = "-";
   const gUp = document.createElement("button");
   gUp.type = "button";
-  gUp.className= "outline-btn-trtry";
+  gUp.className = "outline-btn-trtry";
   gUp.textContent = "+";
+  for (const btn of [gDown, gUp]) {
+    btn.style.fontWeight = "800";
+    btn.style.fontSize = "15px";
+  }
   const gKey = "sp_grid_scale";
   gDown.addEventListener("click", () => {
     const v = Math.max(0.6, Number(localStorage.getItem(gKey) || 1) - 0.1);
@@ -3230,17 +3299,36 @@ header.insertAdjacentElement("afterend", offlineBadge);
   });
 }
 
+function syncActiveToolTile(activeToolId = null) {
+  for (const tile of document.querySelectorAll("#tools-grid .tool-tile")) {
+    const isActive = Boolean(activeToolId && tile.dataset.tool === activeToolId);
+    tile.classList.toggle("is-open", isActive);
+    if (tile.dataset.tool !== "offline") {
+      tile.classList.toggle("active", isActive);
+    }
+  }
+}
+
+function setToolPanelOpen(panel, toolId) {
+  if (!panel) return;
+  panel.dataset.tool = toolId;
+  syncActiveToolTile(toolId);
+}
+
 async function renderToolsGrid() {
   const grid = document.getElementById("tools-grid");
   if (!grid) return;
   grid.innerHTML = "";
   grid.style.display = toolsCollapsed ? "none" : "grid";
   if (toolsCollapsed) return;
+  const openPanel = document.getElementById("tool-panel");
+  const activeTool = openPanel ? openPanel.dataset.tool : null;
   for (const t of TOOLS) {
     if (t.id === "localplaylist") continue;
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "tool-tile";
+    btn.dataset.tool = t.id;
     btn.innerHTML = '<i class="fa-solid ' + t.icon + '"></i><span>' + t.label + '</span>';
     btn.title = t.desc;
     if (t.id === "hierarchy") {
@@ -3260,7 +3348,7 @@ async function renderToolsGrid() {
         clickTimer = null;
         setHierarchyOn(!hierarchyOn());
         paintTile();
-        paintToolsBadge();
+        syncHierarchyUI();
         setFeedback(hierarchyOn() ? "cascade ON" : "cascade OFF", false);
       });
       grid.appendChild(btn);
@@ -3273,7 +3361,7 @@ async function renderToolsGrid() {
       grid.appendChild(btn);
       continue;
     }
-if (t.id === "offline") {
+    if (t.id === "offline") {
       const paintOfflineTile = () => {
         btn.classList.toggle("active", OFFLINE);
         btn.style.background = OFFLINE ? "var(--primaryGrad)" : "";
@@ -3290,6 +3378,14 @@ if (t.id === "offline") {
         location.reload();
       });
       grid.appendChild(btn);
+
+      const closeToolsBtn = document.createElement("button");
+      closeToolsBtn.type = "button";
+      closeToolsBtn.className = "close-tile";
+      closeToolsBtn.innerHTML = '<i class="fa-solid fa-xmark"></i><span>Close Tools</span>';
+      closeToolsBtn.title = "Close tools";
+      closeToolsBtn.addEventListener("click", () => closeToolPanel());
+      grid.appendChild(closeToolsBtn);
       continue;
     }
 
@@ -3311,27 +3407,22 @@ if (t.id === "offline") {
     });
     grid.appendChild(btn);
   }
+  syncActiveToolTile(activeTool);
 }
 
 function openHierarchyPanel() {
   const old = document.getElementById("tool-panel");
   if (old) old.remove();
 
-  const panel = document.createElement("div");
-  panel.id = "tool-panel";
-  panel.className = "tool-panel";
-
-  const head = document.createElement("div");
-  head.className = "tool-head";
-  const h3 = document.createElement("h3");
-  h3.textContent = "Hierarchy";
-  const close = document.createElement("button");
-  close.type = "button";
-  close.className = "tool-close";
-  close.innerHTML = '<i class="fa-solid fa-xmark"></i>';
-  close.addEventListener("click", () => closeToolPanel());
-  head.append(h3, close);
-  panel.appendChild(head);
+  const { panel, close } = createToolModalSurface({
+    id: "tool-panel",
+    title: "Hierarchy",
+    badgeText: "Cascade",
+    accentVar: "var(--trtry1)",
+    buttonVariant: "tertiary",
+    maxWidth: "560px",
+    onClose: () => closeToolPanel()
+  });
 
   const hint = document.createElement("p");
   hint.className = "tool-hint";
@@ -3340,13 +3431,14 @@ function openHierarchyPanel() {
 
   const toggleRow = document.createElement("div");
   toggleRow.className = "hierarchy-toggle-row";
+  toggleRow.style.cssText = "background:var(--btnGradprimaryON);border-color:color-mix(in srgb,var(--trtry1) 45%,var(--line));";
   const toggleLabel = document.createElement("span");
   toggleLabel.textContent = "Cascade";
   const toggleBtn = document.createElement("button");
   toggleBtn.type = "button";
-  toggleBtn.className = "skip-toggle";
+  toggleBtn.className = "modalButtonPrimary";
   const paintToggle = () => {
-    toggleBtn.classList.toggle("on", hierarchyOn());
+    toggleBtn.classList.toggle("modalButtonPrimaryactive", hierarchyOn());
     toggleBtn.innerHTML = hierarchyOn()
       ? '<i class="fa-solid fa-toggle-on"></i><span>ON</span>'
       : '<i class="fa-solid fa-toggle-off"></i><span>OFF</span>';
@@ -3355,13 +3447,14 @@ function openHierarchyPanel() {
   toggleBtn.addEventListener("click", () => {
     setHierarchyOn(!hierarchyOn());
     paintToggle();
-    paintToolsBadge();
+    syncHierarchyUI();
   });
   toggleRow.append(toggleLabel, toggleBtn);
   panel.appendChild(toggleRow);
 
   const list = document.createElement("div");
   list.className = "hierarchy-list";
+  list.style.cssText = "background:var(--darkGrad);border-color:color-mix(in srgb,var(--trtry1) 30%,var(--line));";
   panel.appendChild(list);
 
   const names = Object.keys(PLAYLISTS).filter(n => !PLAYLISTS[n].extra);
@@ -3369,6 +3462,7 @@ function openHierarchyPanel() {
   for (const name of names) {
     const row = document.createElement("div");
     row.className = "hierarchy-row";
+    row.style.cssText = "border:1px solid transparent;border-radius:var(--r-sm);margin-bottom:3px;background:var(--surface);";
 
     const header = document.createElement("button");
     header.type = "button";
@@ -3378,7 +3472,8 @@ function openHierarchyPanel() {
     const summary = document.createElement("span");
     summary.className = "hierarchy-summary";
     const dests = (hierarchyMap()[name] || []);
-    summary.textContent = dests.length ? "→ " + dests.join(", ") : "→ none";
+    summary.textContent = dests.length ? "-> " + dests.join(", ") : "-> none";
+    summary.style.color = dests.length ? "var(--trtry1)" : "var(--grey)";
     const chevron = document.createElement("i");
     chevron.className = "fa-solid fa-chevron-down hierarchy-chevron";
     header.append(title, summary, chevron);
@@ -3395,6 +3490,7 @@ function openHierarchyPanel() {
       const cb = document.createElement("input");
       cb.type = "checkbox";
       cb.checked = dests.includes(other);
+      cb.style.accentColor = "var(--trtry1)";
       cb.addEventListener("change", () => {
         const m = hierarchyMap();
         const cur = (m[name] || []).slice();
@@ -3403,7 +3499,8 @@ function openHierarchyPanel() {
         if (!cb.checked && idx !== -1) cur.splice(idx, 1);
         if (cur.length) m[name] = cur; else delete m[name];
         setHierarchyMap(m);
-        summary.textContent = cur.length ? "→ " + cur.join(", ") : "→ none";
+        summary.textContent = cur.length ? "-> " + cur.join(", ") : "-> none";
+        summary.style.color = cur.length ? "var(--trtry1)" : "var(--grey)";
       });
       const span = document.createElement("span");
       span.textContent = other;
@@ -3415,6 +3512,7 @@ function openHierarchyPanel() {
       const open = body.style.display !== "none";
       body.style.display = open ? "none" : "grid";
       chevron.style.transform = open ? "rotate(0deg)" : "rotate(180deg)";
+      row.style.borderColor = open ? "transparent" : "color-mix(in srgb,var(--trtry1) 45%,var(--line))";
     });
 
     row.appendChild(body);
@@ -3425,138 +3523,131 @@ function openHierarchyPanel() {
 }
 
 async function openLocalPlaylistTool(token) {
-    const old = document.getElementById("tool-panel");
-    if (old) old.remove();
+  const old = document.getElementById("tool-panel");
+  if (old) old.remove();
 
-    const panel = document.createElement("div");
-    panel.id = "tool-panel";
-    panel.className = "tool-panel";
+  const { panel, close } = createToolModalSurface({
+    id: "tool-panel",
+    title: "Create Local Playlist",
+    badgeText: "Wix Local",
+    accentVar: "var(--scndry1)",
+    buttonVariant: "secondary",
+    maxWidth: "540px",
+    onClose: () => closeToolPanel()
+  });
 
-    const head = document.createElement("div");
-    head.className = "tool-head";
-    const h3 = document.createElement("h3");
-    h3.textContent = "Create Local Playlist";
-    const close = document.createElement("button");
-    close.type = "button";
-    close.className = "tool-close outline-btn";
-    close.innerHTML = '<i class="fa-solid fa-xmark"></i>';
-    close.addEventListener("click", () => closeToolPanel());
-    head.append(h3, close);
+  const hint = document.createElement("p");
+  hint.className = "tool-hint";
+  hint.textContent = "Paste Spotify track links below. This playlist will be saved locally on Wix with a special label.";
+  panel.appendChild(hint);
 
-    const hint = document.createElement("p");
-    hint.className = "tool-hint";
-    hint.textContent = "Paste Spotify track links below. This playlist will be saved locally on Wix with a special label.";
-    panel.append(head, hint);
+  const nameWrap = document.createElement("label");
+  nameWrap.className = "tool-label";
+  nameWrap.textContent = "Playlist name";
+  const nameInput = document.createElement("input");
+  nameInput.type = "text";
+  nameInput.value = "Local " + new Date().toISOString().slice(0, 10);
+  nameInput.style.cssText = "background:var(--darkGrad);border-color:color-mix(in srgb,var(--scndry1) 40%,var(--line));";
+  nameWrap.appendChild(nameInput);
+  panel.appendChild(nameWrap);
 
-    const nameWrap = document.createElement("label");
-    nameWrap.className = "tool-label";
-    nameWrap.textContent = "Playlist name";
-    const nameInput = document.createElement("input");
-    nameInput.type = "text";
-    nameInput.value = "Local " + new Date().toISOString().slice(0, 10);
-    nameWrap.appendChild(nameInput);
-    panel.appendChild(nameWrap);
+  const area = document.createElement("textarea");
+  area.rows = 10;
+  area.style.cssText = "width:100%;resize:vertical;background:var(--bg);color:var(--text);border:1px solid color-mix(in srgb,var(--scndry1) 40%,var(--line));border-radius:var(--r-sm);padding:8px;font-family:monospace;font-size:12px;outline:none;";
+  area.placeholder = "https://open.spotify.com/track/...";
+  panel.appendChild(area);
 
-    const area = document.createElement("textarea");
-    area.rows = 10;
-    area.style.cssText = "width:100%;resize:vertical;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:var(--r-sm);padding:8px;font-family:monospace;font-size:12px;outline:none;";
-    area.placeholder = "https://open.spotify.com/track/...";
-    panel.appendChild(area);
+  const actions = document.createElement("div");
+  actions.className = "tool-actions";
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.className = "modalButtonSecondary";
+  cancel.textContent = "Cancel";
+  cancel.addEventListener("click", () => closeToolPanel());
+  const create = document.createElement("button");
+  create.type = "button";
+  create.className = "tool-create modalButtonPrimary";
+  create.textContent = "Save local playlist";
+  actions.append(cancel, create);
+  panel.appendChild(actions);
 
-    const actions = document.createElement("div");
-    actions.className = "tool-actions";
-    const cancel = document.createElement("button");
-    cancel.type = "button";
-    cancel.textContent = "Cancel";
-    cancel.addEventListener("click", () => closeToolPanel());
-    const create = document.createElement("button");
-    create.type = "button";
-    create.className = "tool-create";
-    create.textContent = "Save local playlist";
-    actions.append(cancel, create);
-    panel.appendChild(actions);
+  create.addEventListener("click", async () => {
+    const ids = parseTrackIds(area.value);
+    if (!ids.length) {
+      setFeedback("ERROR no tracks", true);
+      return;
+    }
+    create.disabled = true;
+    create.textContent = "Working...";
+    try {
+      const playlistName = "local: " + (nameInput.value.trim() || "Playlist");
+      const playlistId = "local_" + Date.now();
+      const tracks = await resolveTracksByIds(ids, token);
 
-    create.addEventListener("click", async () => {
-        const ids = parseTrackIds(area.value);
-        if (!ids.length) {
-            setFeedback("ERROR no tracks", true);
-            return;
-        }
-        create.disabled = true;
-        create.textContent = "Working...";
-        try {
-            const playlistName = "local: " + (nameInput.value.trim() || "Playlist");
-            const playlistId = "local_" + Date.now();
-            const tracks = await resolveTracksByIds(ids, token);
+      PLAYLISTS[playlistName] = { id: playlistId, label: playlistName, image: tracks[0] ? tracks[0].image : null, local: true };
+      if (!SOURCE_CANDIDATES.includes(playlistName)) SOURCE_CANDIDATES.push(playlistName);
+      cache[playlistName] = {
+        id: playlistId,
+        label: playlistName,
+        image: tracks[0] ? tracks[0].image : null,
+        loadedAt: Date.now(),
+        total: tracks.length,
+        tracks,
+        local: true
+      };
+      writeCache();
 
-            PLAYLISTS[playlistName] = { id: playlistId, label: playlistName, image: tracks[0] ? tracks[0].image : null, local: true };
-            if (!SOURCE_CANDIDATES.includes(playlistName)) SOURCE_CANDIDATES.push(playlistName);
-            cache[playlistName] = {
-                id: playlistId,
-                label: playlistName,
-                image: tracks[0] ? tracks[0].image : null,
-                loadedAt: Date.now(),
-                total: tracks.length,
-                tracks,
-                local: true
-            };
-            writeCache();
+      await fetch(LOCAL_PLAYLISTS_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          accessToken: token,
+          playlistId,
+          label: playlistName,
+          image: tracks[0] ? tracks[0].image : null,
+          tracks
+        })
+      });
 
-            await fetch(LOCAL_PLAYLISTS_URL, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    accessToken: token,
-                    playlistId,
-                    label: playlistName,
-                    image: tracks[0] ? tracks[0].image : null,
-                    tracks
-                })
-            });
+      localStorage.setItem(SOURCE_KEY, playlistName);
+      renderSourceGrid();
+      renderTracks();
+      closeToolPanel();
+      setFeedback("created local playlist " + playlistName, false);
+    } catch (err) {
+      create.disabled = false;
+      create.textContent = "Save local playlist";
+      setFeedback(err.message, true);
+    }
+  });
 
-            localStorage.setItem(SOURCE_KEY, playlistName);
-            renderSourceGrid();
-            renderTracks();
-            closeToolPanel();
-            setFeedback("created local playlist " + playlistName, false);
-        } catch (err) {
-            create.disabled = false;
-            create.textContent = "Save local playlist";
-            setFeedback(err.message, true);
-        }
-    });
-
-    document.getElementById("tool-panel-host").appendChild(panel);
+  document.getElementById("tool-panel-host").appendChild(panel);
 }
 
 async function openSliceTool(token) {
   const old = document.getElementById("tool-panel");
   if (old) old.remove();
 
-  const panel = document.createElement("div");
-  panel.id = "tool-panel";
-  panel.className = "tool-panel";
-
-  const head = document.createElement("div");
-  head.className = "tool-head";
-  const h3 = document.createElement("h3");
-  h3.textContent = "Slice Playlist";
-  const close = document.createElement("button");
-  close.type = "button";
-  close.className = "tool-close";
-  close.innerHTML = '<i class="fa-solid fa-xmark"></i>';
-  close.addEventListener("click", () => closeToolPanel());
-  head.append(h3, close);
+  const { panel, close } = createToolModalSurface({
+    id: "tool-panel",
+    title: "Slice Playlist",
+    badgeText: "Offline Split",
+    accentVar: "var(--trtry1)",
+    buttonVariant: "tertiary",
+    maxWidth: "540px",
+    onClose: () => closeToolPanel()
+  });
 
   const hint = document.createElement("p");
   hint.className = "tool-hint";
   hint.textContent = "Split a loaded playlist into smaller local parts by track count, entirely offline without calling the Spotify API.";
-  panel.append(head, hint);
+  panel.appendChild(hint);
 
   const originWrap = document.createElement("label");
   originWrap.className = "tool-label";
   originWrap.textContent = "Playlist to slice";
   const originSelect = document.createElement("select");
+  originSelect.style.cssText = "background:var(--darkGrad);border-color:color-mix(in srgb,var(--trtry1) 40%,var(--line));";
   for (const name of Object.keys(PLAYLISTS)) {
     if (PLAYLISTS[name].extra) continue;
     const opt = document.createElement("option");
@@ -3574,11 +3665,13 @@ async function openSliceTool(token) {
   sizeInput.type = "number";
   sizeInput.value = "500";
   sizeInput.min = "10";
+  sizeInput.style.cssText = "background:var(--darkGrad);color:var(--text);border:1px solid color-mix(in srgb,var(--trtry1) 40%,var(--line));border-radius:var(--r-sm);padding:8px 12px;outline:none;";
   sizeWrap.appendChild(sizeInput);
   panel.appendChild(sizeWrap);
 
   const preview = document.createElement("p");
   preview.className = "tool-preview";
+  preview.style.cssText = "padding:8px 10px;border-radius:var(--r-sm);background:var(--darkGrad);border:1px solid color-mix(in srgb,var(--trtry1) 40%,var(--line));color:var(--trtry1);";
   panel.appendChild(preview);
 
   const updatePreview = () => {
@@ -3586,7 +3679,7 @@ async function openSliceTool(token) {
     const tracks = (cache[name] && cache[name].tracks) || [];
     const chunkSize = Math.max(1, parseInt(sizeInput.value, 10) || 500);
     const parts = Math.ceil(tracks.length / chunkSize);
-    preview.textContent = `${tracks.length} total tracks → ${parts} local parts of ~${chunkSize} tracks`;
+    preview.textContent = `${tracks.length} total tracks -> ${parts} local parts of ~${chunkSize} tracks`;
   };
 
   originSelect.addEventListener("change", updatePreview);
@@ -3597,12 +3690,13 @@ async function openSliceTool(token) {
   actions.className = "tool-actions";
   const cancel = document.createElement("button");
   cancel.type = "button";
+  cancel.className = "modalButtonSecondary";
   cancel.textContent = "Cancel";
   cancel.addEventListener("click", () => closeToolPanel());
 
   const create = document.createElement("button");
   create.type = "button";
-  create.className = "tool-create";
+  create.className = "tool-create modalButtonPrimary";
   create.textContent = "Create local parts";
   actions.append(cancel, create);
   panel.appendChild(actions);
@@ -3677,31 +3771,22 @@ async function openTool(toolId, token) {
   if (old) old.remove();
 
   const meta = {
-    combine:   { title: "Combine",   hint: "Union of the checked playlists. Duplicates are dropped." },
-    subtract:  { title: "Subtract",  hint: "Keep songs in the origin that are NOT in any checked playlist." },
-    intersect: { title: "Intersect", hint: "Keep only songs present in every checked playlist." },
-    dedupe:    { title: "Dedupe",    hint: "Copy the first checked playlist with duplicates removed." }
+    combine:   { title: "Combine",   hint: "Union of the checked playlists. Duplicates are dropped.", accent: "var(--accent)", variant: "primary" },
+    subtract:  { title: "Subtract",  hint: "Keep songs in the origin that are NOT in any checked playlist.", accent: "var(--scndry1)", variant: "secondary" },
+    intersect: { title: "Intersect", hint: "Keep only songs present in every checked playlist.", accent: "var(--trtry1)", variant: "tertiary" },
+    dedupe:    { title: "Dedupe",    hint: "Copy the first checked playlist with duplicates removed.", accent: "var(--accent)", variant: "primary" }
   }[toolId];
 
-  const panel = document.createElement("div");
-  panel.id = "tool-panel";
-  panel.className = "tool-panel";
-
-  const head = document.createElement("div");
-  head.className = "tool-head";
-  const h3 = document.createElement("h3");
-  h3.textContent = meta.title;
-  const close = document.createElement("button");
-  close.type = "button";
-  close.className = "tool-close";
-  close.innerHTML = '<i class="fa-solid fa-xmark"></i>';
-  close.addEventListener("click", () => closeToolPanel());
-  head.append(h3, close);
-
-  const hint = document.createElement("p");
-  hint.className = "tool-hint";
-  hint.textContent = meta.hint;
-  panel.append(head, hint);
+  const { panel, close } = createToolModalSurface({
+    id: "tool-panel",
+    title: meta.title,
+    hint: meta.hint,
+    badgeText: "Set Op",
+    accentVar: meta.accent,
+    buttonVariant: meta.variant,
+    maxWidth: "540px",
+    onClose: () => closeToolPanel()
+  });
 
   let originSelect = null;
   if (toolId === "subtract") {
@@ -3709,6 +3794,7 @@ async function openTool(toolId, token) {
     wrap.className = "tool-label";
     wrap.textContent = "Origin playlist";
     originSelect = document.createElement("select");
+    originSelect.style.cssText = `background:var(--darkGrad);border-color:color-mix(in srgb,${meta.accent} 40%,var(--line));`;
     for (const name of Object.keys(PLAYLISTS)) {
       if (PLAYLISTS[name].extra) continue;
       const opt = document.createElement("option");
@@ -3723,6 +3809,7 @@ async function openTool(toolId, token) {
 
   const list = document.createElement("div");
   list.className = "tool-list";
+  list.style.cssText = `background:var(--darkGrad);border-color:color-mix(in srgb,${meta.accent} 35%,var(--line));`;
   const checks = new Map();
   for (const name of Object.keys(PLAYLISTS)) {
     if (PLAYLISTS[name].extra) continue;
@@ -3731,7 +3818,12 @@ async function openTool(toolId, token) {
     const cb = document.createElement("input");
     cb.type = "checkbox";
     cb.value = name;
-    cb.addEventListener("change", updatePreview);
+    cb.style.accentColor = meta.accent;
+    cb.addEventListener("change", () => {
+      row.style.background = cb.checked ? "var(--surface-2)" : "";
+      row.style.borderLeft = cb.checked ? `2px solid ${meta.accent}` : "";
+      updatePreview();
+    });
     const span = document.createElement("span");
     span.textContent = name;
     row.append(cb, span);
@@ -3746,22 +3838,25 @@ async function openTool(toolId, token) {
   const nameInput = document.createElement("input");
   nameInput.type = "text";
   nameInput.value = meta.title + " " + new Date().toISOString().slice(0, 10);
+  nameInput.style.cssText = `background:var(--darkGrad);border-color:color-mix(in srgb,${meta.accent} 40%,var(--line));`;
   nameWrap.appendChild(nameInput);
   panel.appendChild(nameWrap);
 
   const preview = document.createElement("p");
   preview.className = "tool-preview";
+  preview.style.cssText = `padding:8px 10px;border-radius:var(--r-sm);background:var(--darkGrad);border:1px solid color-mix(in srgb,${meta.accent} 40%,var(--line));color:${meta.accent};`;
   panel.appendChild(preview);
 
   const actions = document.createElement("div");
   actions.className = "tool-actions";
   const cancel = document.createElement("button");
   cancel.type = "button";
+  cancel.className = "modalButtonSecondary";
   cancel.textContent = "Cancel";
   cancel.addEventListener("click", () => closeToolPanel());
   const create = document.createElement("button");
   create.type = "button";
-  create.className = "tool-create";
+  create.className = "tool-create modalButtonPrimary";
   create.textContent = "Create playlist";
   actions.append(cancel, create);
   panel.appendChild(actions);
@@ -3838,7 +3933,7 @@ async function openTool(toolId, token) {
       return;
     }
     create.disabled = true;
-    create.textContent = "Working…";
+    create.textContent = "Working...";
     try {
       await ensureLoaded(needed, token);
       const uris = compute();
@@ -3884,16 +3979,12 @@ async function openTool(toolId, token) {
 function paintToolsBadge() {
   const btn = document.querySelector('[data-tool="tools"]');
   if (!btn) return;
-
-  const existing = btn.querySelector(".hierarchy-dot");
-  if (hierarchyOn() && !existing) {
-    const dot = document.createElement("span");
-    dot.className = "hierarchy-dot";
-    dot.title = "Hierarchy cascade is ON";
-    btn.appendChild(dot);
-  } else if (!hierarchyOn() && existing) {
-    existing.remove();
-  }
+  const badge = btn.querySelector(".tools-hierarchy-badge");
+  if (!badge) return;
+  const on = hierarchyOn();
+  btn.classList.toggle("cascade-on", on);
+  badge.classList.toggle("is-on", on);
+  badge.title = on ? "Hierarchy cascade: ON" : "Hierarchy cascade: OFF";
 }
 
 function bindLongPressToggle(btn, states, onAction) {

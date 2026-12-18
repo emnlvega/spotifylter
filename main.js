@@ -114,6 +114,19 @@ async function onPlayerState(state) {
   refreshNpPanel();
 }
 
+function syncHierarchyUI() {
+  const on = hierarchyOn();
+  const statusText = document.getElementById("hierarchy-status-text");
+  if (statusText) statusText.textContent = on ? "Hierarchy: ON" : "";
+  const tile = document.querySelector('#tools-grid .tool-tile [data-hierarchy-tile], #tools-grid .tool-tile');
+  if (tile && tile.parentElement && tile.parentElement.querySelector('[title*="cascade"]')) {
+    tile.parentElement.querySelector('[title*="cascade"]').classList.toggle("cascade-on", on);
+  }
+  const hierarchyTile = [...document.querySelectorAll("#tools-grid .tool-tile")].find(el => el.querySelector(".fa-sitemap"));
+  if (hierarchyTile) hierarchyTile.classList.toggle("cascade-on", on);
+  paintToolsBadge();
+}
+
 async function boot() {
   installApiCounter();
   renderGrid();
@@ -192,6 +205,10 @@ async function boot() {
   pUp.type = "button";
   pUp.className = "outline-btn-trtry";
   pUp.textContent = "+";
+  for (const btn of [pDown, pUp]) {
+    btn.style.fontWeight = "800";
+    btn.style.fontSize = "15px";
+  }
   pDown.addEventListener("click", () => {
     if (isSongsOpen()) {
       localStorage.setItem(sKey, String(Math.max(0.25, Number((Number(localStorage.getItem(sKey) || 1) - 0.1).toFixed(2)))));
@@ -516,8 +533,30 @@ async function boot() {
   const toolsBtn = document.createElement("button");
   toolsBtn.type = "button";
   toolsBtn.className = "outline-btn-trtry";
+  toolsBtn.style.position = "relative";
+  toolsBtn.style.paddingRight = "24px";
   toolsBtn.innerHTML = '<i class="fa-solid fa-toolbox"></i><span> Tools</span>';
   toolsBtn.dataset.tool = "tools";
+
+  const hierarchyBadge = document.createElement("span");
+  hierarchyBadge.className = "tools-hierarchy-badge";
+  hierarchyBadge.setAttribute("role", "button");
+  hierarchyBadge.title = "Toggle hierarchy cascade";
+  hierarchyBadge.innerHTML = '<i class="fa-solid fa-sitemap"></i>';
+  hierarchyBadge.addEventListener("pointerdown", ev => {
+    ev.stopPropagation();
+  });
+  hierarchyBadge.addEventListener("pointerup", ev => {
+    ev.stopPropagation();
+  });
+  hierarchyBadge.addEventListener("click", ev => {
+    ev.stopPropagation();
+    setHierarchyOn(!hierarchyOn());
+    syncHierarchyUI();
+    setFeedback(hierarchyOn() ? "cascade ON" : "cascade OFF", false);
+  });
+  toolsBtn.appendChild(hierarchyBadge);
+
   const paintTools = () => toolsBtn.classList.toggle("active", !toolsCollapsed);
   paintTools();
   toolsBtn.addEventListener("click", () => {

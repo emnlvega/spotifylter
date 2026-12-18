@@ -742,6 +742,7 @@ function queueTabButtonClick() {
   } else if (typeof renderTracks === "function") {
     _lastDisplayKey = "";
     renderTracks();
+    if (typeof highlightTracks === "function") highlightTracks();
   }
 }
 
@@ -971,41 +972,43 @@ function openAddToQueuePanel(targetDoc = document) {
     return;
   }
 
+  const toolBg = "background-color:var(--bg);background-image:radial-gradient(circle at var(--x-0) var(--y-0),var(--bg) var(--s-start-0),transparent var(--s-end-0)),radial-gradient(circle at var(--x-1) var(--y-1),var(--bg) var(--s-start-1),transparent var(--s-end-1)),radial-gradient(circle at var(--x-2) var(--y-2),var(--darkG) var(--s-start-2),transparent var(--s-end-2)),radial-gradient(circle at var(--x-3) var(--y-3),var(--darkG) var(--s-start-3),transparent var(--s-end-3)),radial-gradient(circle at var(--x-4) var(--y-4),var(--scndry2) var(--s-start-4),transparent var(--s-end-4)),radial-gradient(circle at var(--x-5) var(--y-5),var(--darkG) var(--s-start-5),transparent var(--s-end-5)),radial-gradient(circle at var(--x-6) var(--y-6),var(--trtry2) var(--s-start-6),transparent var(--s-end-6)),radial-gradient(circle at var(--x-7) var(--y-7),var(--scndry2) var(--s-start-7),transparent var(--s-end-7)),radial-gradient(circle at var(--x-8) var(--y-8),var(--darkG) var(--s-start-8),transparent var(--s-end-8)),radial-gradient(circle at var(--x-9) var(--y-9),var(--blackG) var(--s-start-9),transparent var(--s-end-9));background-blend-mode:normal;background-attachment:fixed;contain:none;";
+
   const backdrop = doc.createElement("div");
   backdrop.id = "queue-links-modal";
   backdrop.style.cssText = isPip
-    ? "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.72);display:flex;align-items:stretch;justify-content:stretch;padding:4px;box-sizing:border-box;"
+    ? "position:fixed;inset:0;z-index:9999;background:transparent;display:flex;align-items:stretch;justify-content:stretch;padding:4px;box-sizing:border-box;"
     : isMobile
-      ? "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.68);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:8px;box-sizing:border-box;"
-      : "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.68);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;";
+      ? "position:fixed;inset:0;z-index:9999;background:transparent;display:flex;align-items:center;justify-content:center;padding:8px;box-sizing:border-box;"
+      : "position:fixed;inset:0;z-index:9999;background:transparent;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;";
   backdrop.addEventListener("click", () => backdrop.remove());
 
   const panel = doc.createElement("div");
   panel.id = "queue-links-panel";
   panel.className = "tool-panel";
   panel.style.cssText = isPip
-    ? "position:relative;z-index:10000;width:100%;height:100%;max-width:100%;max-height:100%;margin:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);padding:6px;display:flex;flex-direction:column;gap:4px;box-sizing:border-box;color:var(--text);overflow:hidden;"
+    ? `position:relative;z-index:10000;width:100%;height:100%;max-width:100%;max-height:100%;margin:0;${toolBg}border:1px solid color-mix(in srgb,var(--accent) 55%,var(--line));box-shadow:0 16px 40px rgba(0,0,0,0.65);border-radius:var(--r-sm);padding:6px;display:flex;flex-direction:column;gap:4px;box-sizing:border-box;color:var(--text);overflow:hidden;`
     : isMobile
-      ? "position:relative;z-index:10000;max-width:100%;width:100%;max-height:92vh;margin:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:10px;display:flex;flex-direction:column;gap:8px;box-sizing:border-box;color:var(--text);overflow:hidden;"
-      : "position:relative;z-index:10000;max-width:720px;width:94%;max-height:90vh;margin:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:16px;display:flex;flex-direction:column;gap:12px;box-sizing:border-box;color:var(--text);overflow:hidden;";
+      ? `position:relative;z-index:10000;max-width:100%;width:100%;max-height:92vh;margin:0;${toolBg}border:1px solid color-mix(in srgb,var(--accent) 55%,var(--line));box-shadow:0 16px 40px rgba(0,0,0,0.65);border-radius:var(--r-md);padding:10px;display:flex;flex-direction:column;gap:8px;box-sizing:border-box;color:var(--text);overflow:hidden;`
+      : `position:relative;z-index:10000;max-width:720px;width:94%;max-height:90vh;margin:0;${toolBg}border:1px solid color-mix(in srgb,var(--accent) 55%,var(--line));box-shadow:0 16px 40px rgba(0,0,0,0.65);border-radius:var(--r-md);padding:16px;display:flex;flex-direction:column;gap:12px;box-sizing:border-box;color:var(--text);overflow:hidden;`;
   panel.addEventListener("click", ev => ev.stopPropagation());
 
   const head = doc.createElement("div");
   head.className = "tool-head";
   head.style.cssText = isPip
-    ? "display:flex;align-items:center;justify-content:space-between;gap:4px;padding-bottom:4px;border-bottom:1px solid var(--line);flex-shrink:0;"
-    : "display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:8px;border-bottom:1px solid var(--line);flex-shrink:0;";
+    ? "display:flex;align-items:center;justify-content:space-between;gap:4px;padding-bottom:4px;border-bottom:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));flex-shrink:0;"
+    : "display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:8px;border-bottom:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));flex-shrink:0;";
   const h3 = doc.createElement("h3");
   h3.textContent = "Queue Links";
   h3.style.cssText = isPip
-    ? "margin:0;font-size:11px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"
-    : "margin:0;font-size:15px;font-weight:600;color:var(--text);";
+    ? "margin:0;font-size:11px;font-weight:800;letter-spacing:0.03em;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"
+    : "margin:0;font-size:15px;font-weight:800;letter-spacing:0.03em;color:var(--text);";
   const close = doc.createElement("button");
   close.type = "button";
-  close.className = "tool-close";
+  close.className = "tool-close modalButtonTertiary";
   close.style.cssText = isPip
-    ? "display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--surface-2);color:var(--text);cursor:pointer;flex-shrink:0;font-size:10px;"
-    : "display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--surface-2);color:var(--text);cursor:pointer;flex-shrink:0;";
+    ? "display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;min-width:20px;padding:0;flex-shrink:0;font-size:10px;"
+    : "display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;min-width:28px;padding:0;flex-shrink:0;";
   close.innerHTML = '<i class="fa-solid fa-xmark"></i>';
   close.addEventListener("click", () => backdrop.remove());
   head.append(h3, close);
@@ -1013,29 +1016,29 @@ function openAddToQueuePanel(targetDoc = document) {
   const hint = doc.createElement("p");
   hint.className = "tool-hint";
   hint.style.cssText = isPip
-    ? "margin:0;font-size:9px;line-height:1.25;color:var(--muted);flex-shrink:0;"
+    ? "margin:0;font-size:9px;line-height:1.25;color:var(--scndry1);flex-shrink:0;"
     : isMobile
-      ? "margin:0;font-size:11px;line-height:1.3;color:var(--muted);flex-shrink:0;"
-      : "margin:0;font-size:12px;line-height:1.4;color:var(--muted);flex-shrink:0;";
+      ? "margin:0;font-size:11px;line-height:1.3;color:var(--scndry1);flex-shrink:0;"
+      : "margin:0;font-size:12px;line-height:1.4;color:var(--scndry1);flex-shrink:0;";
   hint.textContent = "Paste Spotify track links or URIs to pin them to your queue across songs and playlists.";
 
   const area = doc.createElement("textarea");
   area.rows = isPip ? 2 : isMobile ? 3 : 4;
   area.style.cssText = isPip
-    ? "width:100%;min-height:36px;max-height:58px;resize:vertical;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:var(--r-sm);padding:4px 6px;font-family:monospace;font-size:10px;line-height:1.3;outline:none;box-sizing:border-box;flex-shrink:0;"
+    ? "width:100%;min-height:36px;max-height:58px;resize:vertical;background:var(--darkGrad);color:var(--text);border:1px solid color-mix(in srgb,var(--scndry1) 35%,var(--line));border-radius:var(--r-sm);padding:4px 6px;font-family:monospace;font-size:10px;line-height:1.3;outline:none;box-sizing:border-box;flex-shrink:0;"
     : isMobile
-      ? "width:100%;min-height:56px;max-height:110px;resize:vertical;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:var(--r-sm);padding:8px;font-family:monospace;font-size:11px;line-height:1.35;outline:none;box-sizing:border-box;flex-shrink:0;"
-      : "width:100%;min-height:72px;resize:vertical;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:var(--r-sm);padding:10px;font-family:monospace;font-size:12px;line-height:1.45;outline:none;box-sizing:border-box;flex-shrink:0;";
+      ? "width:100%;min-height:56px;max-height:110px;resize:vertical;background:var(--darkGrad);color:var(--text);border:1px solid color-mix(in srgb,var(--scndry1) 35%,var(--line));border-radius:var(--r-sm);padding:8px;font-family:monospace;font-size:11px;line-height:1.35;outline:none;box-sizing:border-box;flex-shrink:0;"
+      : "width:100%;min-height:72px;resize:vertical;background:var(--darkGrad);color:var(--text);border:1px solid color-mix(in srgb,var(--scndry1) 35%,var(--line));border-radius:var(--r-sm);padding:10px;font-family:monospace;font-size:12px;line-height:1.45;outline:none;box-sizing:border-box;flex-shrink:0;";
   area.placeholder = "https://open.spotify.com/track/...";
 
   const previewGrid = doc.createElement("div");
   previewGrid.id = "queue-links-preview-grid";
   previewGrid.className = "np-grid-list";
   previewGrid.style.cssText = isPip
-    ? "display:none;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));grid-auto-rows:max-content;align-content:start;gap:4px;flex:1 1 auto;min-height:0;overflow:auto;padding:3px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);box-sizing:border-box;"
+    ? "display:none;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));grid-auto-rows:max-content;align-content:start;gap:4px;flex:1 1 auto;min-height:0;overflow:auto;padding:3px;background:var(--darkGrad);border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));border-radius:var(--r-sm);box-sizing:border-box;"
     : isMobile
-      ? "display:none;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));grid-auto-rows:max-content;align-content:start;gap:6px;flex:1 1 auto;min-height:88px;max-height:200px;overflow:auto;padding:6px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);box-sizing:border-box;"
-      : "display:none;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));grid-auto-rows:max-content;align-content:start;gap:8px;flex:1 1 auto;min-height:120px;max-height:260px;overflow:auto;padding:8px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);box-sizing:border-box;";
+      ? "display:none;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));grid-auto-rows:max-content;align-content:start;gap:6px;flex:1 1 auto;min-height:88px;max-height:200px;overflow:auto;padding:6px;background:var(--darkGrad);border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));border-radius:var(--r-sm);box-sizing:border-box;"
+      : "display:none;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));grid-auto-rows:max-content;align-content:start;gap:8px;flex:1 1 auto;min-height:120px;max-height:260px;overflow:auto;padding:8px;background:var(--darkGrad);border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));border-radius:var(--r-sm);box-sizing:border-box;";
 
   let previewToken = 0;
   let resolvedPreviewTracks = [];
@@ -1126,14 +1129,14 @@ function openAddToQueuePanel(targetDoc = document) {
       card.className = "track";
       card.dataset.uri = uri;
       card.style.cssText = isPip
-        ? "position:relative;display:block;width:100%;min-width:0;max-width:none;height:auto;min-height:0;align-self:start;margin:0;padding:1px;box-sizing:border-box;overflow:hidden;"
-        : "position:relative;display:flex;flex-direction:column;width:100%;min-width:0;max-width:none;height:auto;min-height:0;align-self:start;margin:0;padding:4px;box-sizing:border-box;overflow:hidden;";
+        ? "position:relative;display:block;width:100%;min-width:0;max-width:none;height:auto;min-height:0;align-self:start;margin:0;padding:1px;box-sizing:border-box;overflow:hidden;background:var(--surface);"
+        : "position:relative;display:flex;flex-direction:column;width:100%;min-width:0;max-width:none;height:auto;min-height:0;align-self:start;margin:0;padding:4px;box-sizing:border-box;overflow:hidden;background:var(--surface);";
 
       const delBadge = doc.createElement("button");
       delBadge.type = "button";
-      delBadge.className = "np-badge queue-remove-badge";
+      delBadge.className = "np-badge queue-remove-badge modalButtonTertiary";
       delBadge.title = "Remove link";
-      delBadge.style.cssText = "position:absolute;top:0;right:0;left:auto;z-index:3;border-radius:0 0 0 5px;cursor:pointer;";
+      delBadge.style.cssText = "position:absolute;top:0;right:0;left:auto;z-index:3;min-width:0;padding:2px 5px;border-radius:0 0 0 5px;cursor:pointer;";
       delBadge.innerHTML = '<i class="fa-solid fa-xmark"></i>';
       delBadge.addEventListener("pointerdown", ev => {
         ev.preventDefault();
@@ -1211,23 +1214,23 @@ function openAddToQueuePanel(targetDoc = document) {
 
   const clearBtn = doc.createElement("button");
   clearBtn.type = "button";
-  clearBtn.className = "outline-btn";
+  clearBtn.className = "modalButtonTertiary";
   clearBtn.style.cssText = isPip
-    ? "display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:5px 7px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--surface-2);color:var(--text);font-size:9px;font-weight:500;cursor:pointer;flex-shrink:0;"
+    ? "display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:0;padding:5px 7px;font-size:9px;cursor:pointer;flex-shrink:0;"
     : isMobile
-      ? "display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:0;width:100%;height:34px;padding:6px 8px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--surface-2);color:var(--text);font-size:11px;font-weight:500;cursor:pointer;box-sizing:border-box;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"
-      : "display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 12px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--surface-2);color:var(--text);font-size:12px;font-weight:500;cursor:pointer;flex-shrink:0;";
+      ? "display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:0;width:100%;height:34px;padding:6px 8px;font-size:11px;cursor:pointer;box-sizing:border-box;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"
+      : "display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;padding:8px 12px;font-size:12px;cursor:pointer;flex-shrink:0;";
   clearBtn.innerHTML = '<i class="fa-solid fa-trash-can"></i><span>Clear queue</span>';
   clearBtn.addEventListener("click", () => clearManualQueue());
 
   const playQueueBtn = doc.createElement("button");
   playQueueBtn.type = "button";
-  playQueueBtn.className = "outline-btn";
+  playQueueBtn.className = "modalButtonSecondary";
   playQueueBtn.style.cssText = isPip
-    ? "display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:5px 7px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--surface-2);color:var(--text);font-size:9px;font-weight:500;cursor:pointer;flex-shrink:0;"
+    ? "display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:0;padding:5px 7px;font-size:9px;cursor:pointer;flex-shrink:0;"
     : isMobile
-      ? "display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:0;width:100%;height:34px;padding:6px 8px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--surface-2);color:var(--text);font-size:11px;font-weight:500;cursor:pointer;box-sizing:border-box;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"
-      : "display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 12px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--surface-2);color:var(--text);font-size:12px;font-weight:500;cursor:pointer;flex-shrink:0;";
+      ? "display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:0;width:100%;height:34px;padding:6px 8px;font-size:11px;cursor:pointer;box-sizing:border-box;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"
+      : "display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;padding:8px 12px;font-size:12px;cursor:pointer;flex-shrink:0;";
   playQueueBtn.innerHTML = '<i class="fa-solid fa-play"></i><span>Play queue</span>';
   playQueueBtn.addEventListener("click", async () => {
     const ids = typeof parseTrackIds === "function" ? parseTrackIds(area.value) : [];
@@ -1265,6 +1268,7 @@ function openAddToQueuePanel(targetDoc = document) {
 
   const toggleWrap = doc.createElement("label");
   toggleWrap.className = isPip ? "toggle toggle-pip" : isMobile ? "toggle toggle-mobile" : "toggle";
+  toggleWrap.style.cssText = "background:var(--backgroundGrad3);border:1px solid color-mix(in srgb,var(--accent) 40%,var(--line));border-radius:var(--r-sm);padding:4px 8px;";
 
   const togglePrefix = doc.createElement("span");
   togglePrefix.textContent = "Add at the:";
@@ -1291,12 +1295,12 @@ function openAddToQueuePanel(targetDoc = document) {
 
   const addBtn = doc.createElement("button");
   addBtn.type = "button";
-  addBtn.className = "tool-create";
+  addBtn.className = "tool-create modalButtonPrimary modalButtonPrimaryactive";
   addBtn.style.cssText = isPip
-    ? "flex:1;display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:6px 10px;border-radius:var(--r-sm);border:1px solid var(--accent);background:var(--accent);color:var(--bg);font-size:10px;font-weight:600;cursor:pointer;"
+    ? "flex:1;display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:0;padding:6px 10px;font-size:10px;cursor:pointer;"
     : isMobile
-      ? "display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:0;width:100%;height:36px;padding:6px 10px;border-radius:var(--r-sm);border:1px solid var(--accent);background:var(--accent);color:var(--bg);font-size:12px;font-weight:600;cursor:pointer;box-sizing:border-box;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"
-      : "flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 18px;border-radius:var(--r-sm);border:1px solid var(--accent);background:var(--accent);color:var(--bg);font-size:13px;font-weight:600;cursor:pointer;";
+      ? "display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:0;width:100%;height:36px;padding:6px 10px;font-size:12px;cursor:pointer;box-sizing:border-box;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"
+      : "flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;padding:10px 18px;font-size:13px;cursor:pointer;";
   addBtn.innerHTML = '<i class="fa-solid fa-plus"></i><span>Add to queue</span>';
   addBtn.addEventListener("click", async () => {
     const ids = typeof parseTrackIds === "function" ? parseTrackIds(area.value) : [];
@@ -4158,9 +4162,11 @@ async function playFirstInSource() {
   setPlaybackSource(name);
   changedPlayingNow();
   const tracks = queueTracks(name);
-  const candidate = playAll
-    ? tracks[0]
-    : (tracks.find(t => !isHidden(name, t.uri)) || tracks[0]);
+  const pool = playAll ? tracks : tracks.filter(t => !isHidden(name, t.uri));
+  const candidates = pool.length ? pool : tracks;
+  const candidate = shuffleOn && candidates.length
+    ? candidates[Math.floor(Math.random() * candidates.length)]
+    : candidates[0];
   if (!candidate) {
     setFeedback("ERROR no tracks", true);
     return;
@@ -4168,6 +4174,9 @@ async function playFirstInSource() {
   try {
     const token = !OFFLINE ? await getToken() : "";
     currentTrack = candidate;
+    if (shuffleOn && typeof resetShuffleQueue === "function") {
+      resetShuffleQueue(name, candidate.uri);
+    }
     await playFromGesture(candidate, token);
     updatePlayerBar(candidate);
     renderTracks();
