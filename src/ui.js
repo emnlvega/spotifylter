@@ -1304,6 +1304,7 @@ function evictInactiveCacheTracks(extraKeep = [], overrideSelected = null) {
   for (const [name, entry] of Object.entries(cache)) {
     if (keep.has(name) || !entry || typeof entry !== "object") continue;
     if (Array.isArray(entry.tracks) && entry.tracks.length) {
+      entry._evictedUris = entry.tracks.map(t => t && t.uri).filter(Boolean);
       entry.total = entry.tracks.length;
       entry.tracks = [];
       entry.partial = true;
@@ -1925,21 +1926,27 @@ function highlightTracks() {
 
 function markGridHasTrack() {
   const cur = currentTrack && currentTrack.uri;
-  if (!cur) return;
+  if (!cur || !el || !el.grid) return;
+
+  const diskCache = typeof readCache === "function" ? readCache() : null;
 
   for (const btn of el.grid.children) {
-    const entry = cache[btn.dataset.name];
-    if (!entry || !Array.isArray(entry.tracks) || !entry.tracks.length) {
-      btn.classList.remove("has-track");
-      continue;
+    const name = btn.dataset.name;
+    const entry = cache[name];
+    let has = false;
+
+    if (entry && Array.isArray(entry.tracks) && entry.tracks.length) {
+      if (!(entry._uriSet instanceof Set) || entry._uriSetTimestamp !== entry.tracks.length) {
+        entry._uriSet = new Set(entry.tracks.map(t => t.uri));
+        entry._uriSetTimestamp = entry.tracks.length;
+      }
+      has = entry._uriSet.has(cur);
+    } else if (entry && Array.isArray(entry._evictedUris)) {
+      has = entry._evictedUris.includes(cur);
+    } else if (diskCache && diskCache[name] && Array.isArray(diskCache[name].tracks)) {
+      has = diskCache[name].tracks.some(t => t && t.uri === cur);
     }
 
-    if (!(entry._uriSet instanceof Set) || entry._uriSetTimestamp !== entry.tracks.length) {
-      entry._uriSet = new Set(entry.tracks.map(t => t.uri));
-      entry._uriSetTimestamp = entry.tracks.length;
-    }
-
-    const has = entry._uriSet.has(cur);
     btn.classList.toggle("has-track", Boolean(has));
   }
 }
