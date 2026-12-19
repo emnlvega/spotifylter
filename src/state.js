@@ -1,4 +1,4 @@
-const VERSION_NUMBER = "v1.34a"
+const VERSION_NUMBER = "v1.35"
 let OFFLINE = localStorage.getItem("sp_offline") === "1";
 const CLIENT_ID = "ERROR";
 const ACCESS_TOKEN = "ERROR";
@@ -120,6 +120,10 @@ let previewHoldTimer = null;
 let previewLongPressed = false;
 let paintTargetBar = () => {};
 let paintApiCounter = () => {};
+let previewSegmentCount = Math.max(1, Math.min(20, Number(localStorage.getItem("sp_preview_segs") || "5")));
+let previewSegmentGap = Math.max(0, Math.min(0.12, Number(localStorage.getItem("sp_preview_gap") || "0")));
+let previewEdgeSegments = localStorage.getItem("sp_preview_edges") === "1";
+let previewEdgeSeconds = Math.max(1, Number(localStorage.getItem("sp_preview_edge_secs") || localStorage.getItem("sp_preview_secs") || "5"));
 
 let manualQueue = [];
 

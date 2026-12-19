@@ -184,11 +184,22 @@ function buildPipProgressRow() {
       delete progressWrap.dataset.presetHit;
       return;
     }
-    if (!player || !currentTrack) return;
+    if (e.target.closest("#pip-volume-overlay")) return;
+    if (!currentTrack) return;
     const rect = progressWrap.getBoundingClientRect();
+    if (!rect.width) return;
     const fraction = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
     const duration = currentTrack.durationMs || (lastState && lastState.duration) || 1;
-    await player.seek(Math.floor(fraction * duration));
+    const seekMs = Math.floor(fraction * duration);
+    if (lastState) {
+      lastState.position = seekMs;
+      lastState.timestamp = Date.now();
+    }
+    if (typeof OFFLINE !== "undefined" && OFFLINE && typeof applyOfflineSimulatedState === "function") {
+      applyOfflineSimulatedState(lastState ? lastState.paused : false, seekMs);
+    } else if (player) {
+      await player.seek(seekMs);
+    }
     syncPipState();
   });
 
@@ -237,7 +248,7 @@ function syncPipProgress(doc, cfg) {
   progressWrap.style.overflow = "hidden";
   splitsEl.style.position = "absolute";
   splitsEl.style.inset = "0";
-  splitsEl.style.zIndex = "1";
+  splitsEl.style.zIndex = "10";
   splitsEl.style.pointerEvents = "none";
 
   let activeRangeLayer = progressWrap.querySelector(".preset-time-range-highlight");
@@ -252,24 +263,29 @@ function syncPipProgress(doc, cfg) {
   activeRangeLayer.style.zIndex = "0";
   activeRangeLayer.style.pointerEvents = "none";
 
-  const presetRanges = [
-    { key: "A", preset: "A", start: 0.0, end: 0.20, seekMs: typeof previewPosition === "function" ? previewPosition(dur, "A") : Math.floor(dur * 0.20) },
-    { key: "A", preset: "B", start: 0.20, end: 0.35, seekMs: typeof previewPosition === "function" ? previewPosition(dur, "B") : Math.floor(dur * 0.20) },
-    { key: "B", preset: "C", start: 0.35, end: 0.50, seekMs: typeof previewPosition === "function" ? previewPosition(dur, "C") : Math.floor(dur * 0.35) },
-    { key: "C", preset: "D", start: 0.50, end: 0.65, seekMs: typeof previewPosition === "function" ? previewPosition(dur, "D") : Math.floor(dur * 0.50) },
-    { key: "D", preset: "E", start: 0.65, end: 0.80, seekMs: typeof previewPosition === "function" ? previewPosition(dur, "E") : Math.floor(dur * 0.65) },
-    { key: "E", preset: "E", start: 0.80, end: 1, seekMs: typeof previewPosition === "function" ? previewPosition(dur, "E") : Math.floor(dur * 0.80) }
-  ];
+  const getPresetRanges = activeDur => {
+    const slices = typeof getPreviewVisualSlices === "function"
+      ? getPreviewVisualSlices(activeDur)
+      : getPreviewRanges(activeDur);
+    return slices.map(r => ({ ...r, preset: r.key }));
+  };
+
+  const presetRanges = getPresetRanges(dur);
   const count = presetRanges.length;
 
-  const findSplitIdxAt = clientX => {
+  const findSplitIdxAt = (clientX, ranges) => {
     const rect = splitsEl.getBoundingClientRect();
     if (!rect.width) return -1;
+    const activeDur = Math.max(1, (currentTrack && currentTrack.durationMs) || (lastState && lastState.duration) || 1);
     let bestIdx = -1;
     let bestDist = 11;
-    for (let i = 0; i < count - 1; i++) {
-      const boundaryX = rect.left + rect.width * presetRanges[i].end;
-      const dist = Math.abs(clientX - boundaryX);
+    for (let i = 0; i < ranges.length; i++) {
+      const r = ranges[i];
+      const seekRatio = typeof r.seekMs === "number"
+        ? Math.max(0, Math.min(1, r.seekMs / activeDur))
+        : Math.max(0, Math.min(1, r.start));
+      const anchorX = rect.left + rect.width * seekRatio;
+      const dist = Math.abs(clientX - anchorX);
       if (dist <= 10 && dist < bestDist) {
         bestDist = dist;
         bestIdx = i;
@@ -278,20 +294,11 @@ function syncPipProgress(doc, cfg) {
     return bestIdx;
   };
 
-  if (splitsEl.children.length !== count) {
-    splitsEl.innerHTML = "";
-    splitsEl.style.pointerEvents = "none";
-    splitsEl.style.cursor = "";
-    for (let idx = 0; idx < count; idx++) {
-      const seg = doc.createElement("span");
-      seg.className = "pip-preset-seg";
-      seg.dataset.idx = String(idx);
-      seg.style.position = "relative";
-      seg.style.width = ((presetRanges[idx].end - presetRanges[idx].start) * 100) + "%";
-      splitsEl.appendChild(seg);
-    }
+  if (!progressWrap.dataset.pipSplitsBound) {
+    progressWrap.dataset.pipSplitsBound = "1";
     progressWrap.addEventListener("pointermove", ev => {
-      const hitIdx = findSplitIdxAt(ev.clientX);
+      const ranges = getPresetRanges(Math.max(1, (currentTrack && currentTrack.durationMs) || (lastState && lastState.duration) || 0));
+      const hitIdx = findSplitIdxAt(ev.clientX, ranges);
       progressWrap.style.cursor = hitIdx >= 0 ? "pointer" : "";
       for (let i = 0; i < splitsEl.children.length; i++) {
         splitsEl.children[i].classList.toggle("is-hover", i === hitIdx);
@@ -304,13 +311,16 @@ function syncPipProgress(doc, cfg) {
       }
     });
     progressWrap.addEventListener("click", async ev => {
-      const hitIdx = findSplitIdxAt(ev.clientX);
+      if (ev.target.closest("#pip-volume-overlay")) return;
+      const activeDur = Math.max(1, (currentTrack && currentTrack.durationMs) || (lastState && lastState.duration) || 0);
+      const ranges = getPresetRanges(activeDur);
+      const hitIdx = findSplitIdxAt(ev.clientX, ranges);
       if (hitIdx < 0) return;
       progressWrap.dataset.presetHit = "1";
-      const item = presetRanges[hitIdx];
+      ev.stopImmediatePropagation();
+      const item = ranges[hitIdx];
       if (!item) return;
-      const activeDur = Math.max(1, (currentTrack && currentTrack.durationMs) || (lastState && lastState.duration) || dur);
-      const targetMs = typeof previewPosition === "function" ? previewPosition(activeDur, item.preset) : Math.floor(item.start * activeDur);
+      const targetMs = item.seekMs;
       if (typeof presetTracking !== "undefined") presetTracking = true;
       if (typeof lastPaintedPreset !== "undefined") lastPaintedPreset = null;
       if (lastState) {
@@ -318,12 +328,26 @@ function syncPipProgress(doc, cfg) {
         lastState.timestamp = Date.now();
       }
       if (OFFLINE && typeof applyOfflineSimulatedState === "function") {
+        if (typeof paintPresets === "function") paintPresets(item.key);
         applyOfflineSimulatedState(lastState ? lastState.paused : false, targetMs);
-      } else if (player) {
+      } else if (player && currentTrack) {
         await player.seek(targetMs);
       }
       syncPipState();
     }, { capture: true });
+  }
+
+  if (splitsEl.children.length !== count) {
+    splitsEl.innerHTML = "";
+    splitsEl.style.pointerEvents = "none";
+    splitsEl.style.cursor = "";
+    for (let idx = 0; idx < count; idx++) {
+      const seg = doc.createElement("span");
+      seg.className = "pip-preset-seg";
+      seg.dataset.idx = String(idx);
+      seg.style.position = "relative";
+      splitsEl.appendChild(seg);
+    }
   }
 
   const presetOrder = ["A", "B", "C", "D", "E"];
@@ -358,12 +382,15 @@ function syncPipProgress(doc, cfg) {
     activeRangeLayer.style.width = "0%";
   }
 
+  const ratio = dur > 0 ? pos / dur : 0;
   for (let idx = 0; idx < count; idx++) {
     const seg = splitsEl.children[idx];
     if (!seg) continue;
-    seg.style.width = ((presetRanges[idx].end - presetRanges[idx].start) * 100) + "%";
-    seg.classList.remove("is-active");
-    seg.style.zIndex = "2";
+    const r = presetRanges[idx];
+    seg.style.width = ((r.end - r.start) * 100) + "%";
+    const isSegActive = hasTrack && ratio >= r.start && ratio <= r.end;
+    seg.classList.toggle("is-active", isSegActive);
+    seg.style.zIndex = isSegActive ? "1" : "2";
   }
 }
 
@@ -1715,15 +1742,6 @@ function bindTrackListCoverTriggers(doc) {
     pipArtWrap.dataset.trackListBound = "1";
     pipArtWrap.style.cursor = "pointer";
     pipArtWrap.addEventListener("click", () => {
-      openPlayingSourcePlaylist();
-    });
-  }
-
-  const mainArtWrap = document.querySelector("#player-view .np-art-wrap");
-  if (mainArtWrap && !mainArtWrap.dataset.trackListBound) {
-    mainArtWrap.dataset.trackListBound = "1";
-    mainArtWrap.style.cursor = "pointer";
-    mainArtWrap.addEventListener("click", () => {
       openPlayingSourcePlaylist();
     });
   }

@@ -50,6 +50,7 @@
   --btnGradsecondaryOFF: linear-gradient(135deg, var(--scndry5), var(--scndry2));
   --btnGradtertiaryON: linear-gradient(90deg, var(--trtry1), var(--trtry2));
   --btnGradtertiaryOFF: linear-gradient(135deg, var(--trtry5), var(--trtry2));
+  color-scheme: dark;
 }
 
 @keyframes ani-your_css_selector_here {
@@ -1058,34 +1059,6 @@ input[type="range"]::-moz-range-thumb {
   #source-grid { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); }
 }
 
-#player-view .np-preset-pill {
-  display: inline-flex;
-  border-radius: 8px;
-  overflow: hidden;
-  border: transparent;
-}
-#player-view .np-preset-pill button.np-preset {
-  min-width: 56px;
-  height: 30px;
-  padding: 0;
-  color: transparent;
-  border: none;
-  background: var(--blackG);
-  border-right: 1px solid var(--trtry1);
-  border-radius: 0;
-  box-shadow: none;
-  cursor: pointer;
-  transition: background var(--fast), color var(--fast);
-}
-#player-view .np-preset-pill button.np-preset:last-child {
-  border-right: none;
-}
-#player-view .np-preset-pill button.np-preset:hover {
-  background: var(--scndry2);
-}
-#player-view .np-preset-pill button.np-preset.active {
-  background: color-mix(in srgb, var(--scndry1) 70%, var(--white));
-}
 
 .skip-toggle {
   display: inline-flex;
@@ -1292,7 +1265,7 @@ input[type="range"]::-moz-range-thumb {
   margin: 12px 0;
   padding: 16px;
   background: var(--surface);
-  border: 1px solid var(--scndry2);
+  border: 0px solid var(--scndry2);
   border-radius: var(--r-md);
   display: flex;
   flex-direction: column;
@@ -2419,7 +2392,7 @@ body.auth-mode #auth-box {
   flex-direction: column;
   gap: 12px;
   padding: 14px 16px;
-  background: var(--surface);
+  background: var(--darkGrad2);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   width: 100%;
@@ -2473,27 +2446,27 @@ body.auth-mode #auth-box {
   display: inline-flex;
   border-radius: var(--r-sm);
   overflow: hidden;
-  border: 1px solid var(--line);
+  gap: 3px;
 }
 .preview-preset-pill button {
   min-width: 36px;
   height: 30px;
   padding: 0;
-  background: var(--scndry2);
+  background: var(--scndry4);
   color: var(--scndry3);
   border: none;
-  border-right: 1px solid var(--line);
   font-weight: 700;
   font-size: 12px;
   cursor: pointer;
   transition: background var(--fast), color var(--fast);
 }
 .preview-preset-pill button:last-child {
-  border-right: none;
+  border: none;
 }
 .preview-preset-pill button.on {
-  background: var(--text);
+  background: var(--scndry1);
   color: var(--bg);
+  border: none;
 }
 
 
@@ -4088,8 +4061,8 @@ body.pip-body {
 }
 
 .modalButtonSecondary {
-  background: var(--scndry4);
-  color: var(--scndry3);
+  background: var(--scndry3);
+  color: var(--scndry1);
   border:0px solid var(--accent);
   box-shadow: none;
   min-width: 72px;
@@ -4106,16 +4079,15 @@ body.pip-body {
   border:0px solid var(--accent);
 }
 
-
-.modalButtonSecondaryactive {
-  background: var(--secondaryGrad);
+.modalButtonSecondary:active {
+  background: var(--scndry2);
   color: var(--white);
   border:0px solid var(--accent);
 }
 
 .modalButtonPrimary {
-  background: var(--trtry4);
-  color: var(--trtry3);
+  background: var(--darkG);
+  color: var(--action);
   border: 0px solid var(--accent);
   box-shadow: none;
   min-width: 72px;
@@ -4128,19 +4100,20 @@ body.pip-body {
 }
 
 .modalButtonPrimary:hover {
-  background: var(--trtry2);
+  background: var(--accent);
   border:0px solid var(--accent);
 }
 
-.modalButtonPrimaryactive {
-  background: var(--tertiaryGrad);
+.modalButtonPrimary:active {
+  background: var(--accent);
   color: var(--white);
   border:0px solid var(--accent);
 }
 
+
 .modalButtonTertiary {
-  background: var(--trtry4);
-  color: var(--trtry3);
+  background: var(--trtry3);
+  color: var(--trtry1);
   border: 0px solid var(--accent);
   box-shadow: none;
   min-width: 72px;
@@ -4157,8 +4130,8 @@ body.pip-body {
   border:0px solid var(--accent);
 }
 
-.modalButtonTertiaryactive {
-  background: var(--tertiaryGrad);
+.modalButtonTertiary:active {
+  background: var(--trtry2);
   color: var(--white);
   border:0px solid var(--accent);
 }
@@ -4184,5 +4157,44 @@ body.pip-body {
 .close-tile i {
   font-size: 22px;
   color: var(--white);
+}
+
+
+#player-view .np-preset-pill {
+  position: relative;
+  display: inline-flex;
+  width: 280px;
+  max-width: 280px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: transparent;
+  background: var(--backgroundGrad2);
+}
+
+#player-view .np-preset-pill button.np-preset {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 30px;
+  padding: 0;
+  color: transparent;
+  border: none;
+  background: transparent;
+  border-right: 1px solid var(--trtry1);
+  border-radius: 0;
+  box-shadow: none;
+  cursor: pointer;
+  transition: background var(--fast), color var(--fast);
+}
+
+#player-view .np-preset-pill button.np-preset:last-child {
+  border-right: none;
+}
+
+#player-view .np-preset-pill button.np-preset:hover {
+  background: var(--scndry2);
+}
+
+#player-view .np-preset-pill button.np-preset.active {
+  background: var(--white);
 }
 

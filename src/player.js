@@ -498,6 +498,7 @@ function attachQueueCardHandlers(card, track, listEl, doc = document, win = wind
         renderTracks();
         highlightTracks();
         syncQueueViews();
+        if (typeof schedulePreviewAfterPlay === "function") schedulePreviewAfterPlay(track);
       }).catch(err => setFeedback(err.message, true));
     }, true);
   }
@@ -510,7 +511,7 @@ function attachQueueCardHandlers(card, track, listEl, doc = document, win = wind
       doc.querySelectorAll(".queue-context-menu, #track-context-menu, .pip-ctx-menu").forEach(m => m.remove());
       const menu = doc.createElement("div");
       menu.className = "queue-context-menu track-context-menu";
-      menu.style.cssText = `position:fixed;left:${ev.clientX}px;top:${ev.clientY}px;z-index:9999;display:flex;flex-direction:column;gap:4px;padding:6px;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-sm);color:var(--text);font-size:11px;`;
+      menu.style.cssText = `position:fixed;left:${ev.clientX}px;top:${ev.clientY}px;z-index:9999;display:flex;flex-direction:column;gap:4px;padding:6px;background:var(--surface-2);border:0px solid var(--line);border-radius:var(--r-sm);color:var(--text);font-size:11px;`;
 
       if (isManualSlot()) {
         const topBtn = doc.createElement("button");
@@ -653,6 +654,16 @@ function attachQueueCardHandlers(card, track, listEl, doc = document, win = wind
             if (src && typeof removeUriFromUpcoming === "function") {
               removeUriFromUpcoming(src, pUri);
             }
+            if (typeof cache !== "undefined" && cache && src && cache[src] && Array.isArray(cache[src].tracks)) {
+              const cIdx = cache[src].tracks.findIndex(t => t && t.uri === pUri && (!currentTrack || t.uri !== currentTrack.uri));
+              if (cIdx !== -1) cache[src].tracks.splice(cIdx, 1);
+            }
+          }
+          if (Array.isArray(window._upcomingAutoOrder)) {
+            window._upcomingAutoOrder = window._upcomingAutoOrder.filter(u => !promotedUris.includes(u));
+          }
+          if (Array.isArray(shuffleQueue)) {
+            shuffleQueue = shuffleQueue.filter(u => !promotedUris.includes(u));
           }
           if (typeof renderTracks === "function") renderTracks();
           if (typeof renderGrid === "function") renderGrid();
@@ -987,10 +998,10 @@ function openAddToQueuePanel(targetDoc = document) {
   panel.id = "queue-links-panel";
   panel.className = "tool-panel";
   panel.style.cssText = isPip
-    ? `position:relative;z-index:10000;width:100%;height:100%;max-width:100%;max-height:100%;margin:0;${toolBg}border:1px solid color-mix(in srgb,var(--accent) 55%,var(--line));box-shadow:0 16px 40px rgba(0,0,0,0.65);border-radius:var(--r-sm);padding:6px;display:flex;flex-direction:column;gap:4px;box-sizing:border-box;color:var(--text);overflow:hidden;`
+    ? `position:relative;z-index:10000;width:100%;height:100%;max-width:100%;max-height:100%;margin:0;${toolBg}border:0px solid color-mix(in srgb,var(--accent) 55%,var(--line));box-shadow:0 16px 40px rgba(0,0,0,0.65);border-radius:var(--r-sm);padding:6px;display:flex;flex-direction:column;gap:4px;box-sizing:border-box;color:var(--text);overflow:hidden;`
     : isMobile
-      ? `position:relative;z-index:10000;max-width:100%;width:100%;max-height:92vh;margin:0;${toolBg}border:1px solid color-mix(in srgb,var(--accent) 55%,var(--line));box-shadow:0 16px 40px rgba(0,0,0,0.65);border-radius:var(--r-md);padding:10px;display:flex;flex-direction:column;gap:8px;box-sizing:border-box;color:var(--text);overflow:hidden;`
-      : `position:relative;z-index:10000;max-width:720px;width:94%;max-height:90vh;margin:0;${toolBg}border:1px solid color-mix(in srgb,var(--accent) 55%,var(--line));box-shadow:0 16px 40px rgba(0,0,0,0.65);border-radius:var(--r-md);padding:16px;display:flex;flex-direction:column;gap:12px;box-sizing:border-box;color:var(--text);overflow:hidden;`;
+      ? `position:relative;z-index:10000;max-width:100%;width:100%;max-height:92vh;margin:0;${toolBg}border:0px solid color-mix(in srgb,var(--accent) 55%,var(--line));box-shadow:0 16px 40px rgba(0,0,0,0.65);border-radius:var(--r-md);padding:10px;display:flex;flex-direction:column;gap:8px;box-sizing:border-box;color:var(--text);overflow:hidden;`
+      : `position:relative;z-index:10000;max-width:720px;width:94%;max-height:90vh;margin:0;${toolBg}border:0px solid color-mix(in srgb,var(--accent) 55%,var(--line));box-shadow:0 16px 40px rgba(0,0,0,0.65);border-radius:var(--r-md);padding:16px;display:flex;flex-direction:column;gap:12px;box-sizing:border-box;color:var(--text);overflow:hidden;`;
   panel.addEventListener("click", ev => ev.stopPropagation());
 
   const head = doc.createElement("div");
@@ -1025,10 +1036,10 @@ function openAddToQueuePanel(targetDoc = document) {
   const area = doc.createElement("textarea");
   area.rows = isPip ? 2 : isMobile ? 3 : 4;
   area.style.cssText = isPip
-    ? "width:100%;min-height:36px;max-height:58px;resize:vertical;background:var(--darkGrad);color:var(--text);border:1px solid color-mix(in srgb,var(--scndry1) 35%,var(--line));border-radius:var(--r-sm);padding:4px 6px;font-family:monospace;font-size:10px;line-height:1.3;outline:none;box-sizing:border-box;flex-shrink:0;"
+    ? "width:100%;min-height:36px;max-height:58px;resize:vertical;background:var(--darkGrad);color:var(--text);border:0px solid color-mix(in srgb,var(--scndry1) 35%,var(--line));border-radius:var(--r-sm);padding:4px 6px;font-family:monospace;font-size:10px;line-height:1.3;outline:none;box-sizing:border-box;flex-shrink:0;"
     : isMobile
-      ? "width:100%;min-height:56px;max-height:110px;resize:vertical;background:var(--darkGrad);color:var(--text);border:1px solid color-mix(in srgb,var(--scndry1) 35%,var(--line));border-radius:var(--r-sm);padding:8px;font-family:monospace;font-size:11px;line-height:1.35;outline:none;box-sizing:border-box;flex-shrink:0;"
-      : "width:100%;min-height:72px;resize:vertical;background:var(--darkGrad);color:var(--text);border:1px solid color-mix(in srgb,var(--scndry1) 35%,var(--line));border-radius:var(--r-sm);padding:10px;font-family:monospace;font-size:12px;line-height:1.45;outline:none;box-sizing:border-box;flex-shrink:0;";
+      ? "width:100%;min-height:56px;max-height:110px;resize:vertical;background:var(--darkGrad);color:var(--text);border:0px solid color-mix(in srgb,var(--scndry1) 35%,var(--line));border-radius:var(--r-sm);padding:8px;font-family:monospace;font-size:11px;line-height:1.35;outline:none;box-sizing:border-box;flex-shrink:0;"
+      : "width:100%;min-height:72px;resize:vertical;background:var(--darkGrad);color:var(--text);border:0px solid color-mix(in srgb,var(--scndry1) 35%,var(--line));border-radius:var(--r-sm);padding:10px;font-family:monospace;font-size:12px;line-height:1.45;outline:none;box-sizing:border-box;flex-shrink:0;";
   area.placeholder = "https://open.spotify.com/track/...";
 
   const previewGrid = doc.createElement("div");
@@ -1268,7 +1279,7 @@ function openAddToQueuePanel(targetDoc = document) {
 
   const toggleWrap = doc.createElement("label");
   toggleWrap.className = isPip ? "toggle toggle-pip" : isMobile ? "toggle toggle-mobile" : "toggle";
-  toggleWrap.style.cssText = "background:var(--backgroundGrad3);border:1px solid color-mix(in srgb,var(--accent) 40%,var(--line));border-radius:var(--r-sm);padding:4px 8px;";
+  toggleWrap.style.cssText = "background:var(--backgroundGrad3);border:0px solid color-mix(in srgb,var(--accent) 40%,var(--line));border-radius:var(--r-sm);padding:4px 8px;";
 
   const togglePrefix = doc.createElement("span");
   togglePrefix.textContent = "Add at the:";
@@ -1454,16 +1465,7 @@ async function playTrack(trackUri, token, positionMs, attempt = 1) {
   }
 }
 
-function previewPosition(durationMs, part) {
-  const positions = {
-    A: durationMs * 0.20,
-    B: durationMs * 0.35,
-    C: durationMs * 0.50,
-    D: durationMs * 0.65,
-    E: durationMs * 0.80
-  };
-  return Math.floor(positions[part] || 0);
-}
+
 
 function seekPreview(durationMs, part) {
   if (!player) return Promise.reject(new Error("ERROR no player"));
@@ -1844,12 +1846,14 @@ function paintRecentGrid() {
       try {
         const token = !OFFLINE ? await getToken() : "";
         currentTrack = t;
+        changedPlayingNow();
         await playFromGesture(t, token);
         updatePlayerBar(t);
         highlightTracks();
         markGridHasTrack();
         paintVersionsButton();
         paintRecentGrid();
+        if (typeof schedulePreviewAfterPlay === "function") schedulePreviewAfterPlay(t);
       } catch (err) {
         setFeedback(err.message, true);
       }
@@ -2175,31 +2179,7 @@ async function playAdjacent(dir, hide) {
   }
 }
 
-function activePresetAt(ms, durationMs) {
-  if (!durationMs || durationMs <= 0) return "A";
-  const p = ms / durationMs;
-  if (p >= 0.80) return "E";
-  if (p >= 0.65) return "D";
-  if (p >= 0.50) return "C";
-  if (p >= 0.35) return "B";
-  return "A";
-}
 
-function paintPresetsFromPosition(ms, durationMs) {
-  if (!presetTracking) return;
-  const active = activePresetAt(ms, durationMs);
-  if (active === lastPaintedPreset) return;
-  lastPaintedPreset = active;
-  document.querySelectorAll("#player-view .np-preset").forEach(b => {
-    b.classList.toggle("active", b.dataset.preset === active);
-  });
-}
-
-function resetPresets() {
-  presetTracking = false;
-  lastPaintedPreset = null;
-  document.querySelectorAll("#player-view .np-preset").forEach(b => b.classList.remove("active"));
-}
 
 function paintRepeatButton() {
   const btn = document.getElementById("np-repeat-btn");
@@ -2216,313 +2196,15 @@ function cycleRepeat() {
   setFeedback("repeat " + repeatMode, false);
 }
 
-function runOfflinePreview() {
-  clearTimeout(offlinePreviewTimer);
-  offlinePreviewTimer = null;
-  if (!previewMode || !OFFLINE || !currentTrack) return;
-  previewRunning = true;
-  previewAbort = false;
-  presetTracking = true;
-  lastPaintedPreset = null;
 
-  const startedUri = currentTrack.uri;
-  const durationMs = Math.max(1000, currentTrack.durationMs || 180000);
-  const parts = previewPresets.split("").filter(p => "ABCDE".includes(p));
-  if (!parts.length) parts.push("A", "B", "C", "D", "E");
-  const stepMs = Math.max(250, (Number(previewSeconds) || 5) * 1000);
 
-  const stepAt = idx => {
-    if (!previewMode || previewAbort || !OFFLINE || !currentTrack || currentTrack.uri !== startedUri) {
-      previewRunning = false;
-      presetTracking = false;
-      resetPresets();
-      return;
-    }
-    if (idx >= parts.length) {
-      previewRunning = false;
-      presetTracking = false;
-      resetPresets();
-      previewAdvance();
-      return;
-    }
-    const part = parts[idx];
-    const seekTo = Math.min(previewPosition(durationMs, part), Math.max(0, durationMs - 2000));
-    lastPaintedPreset = null;
-    applyOfflineSimulatedState(false, seekTo);
-    paintPresetsFromPosition(seekTo, durationMs);
-    offlinePreviewTimer = setTimeout(() => stepAt(idx + 1), stepMs);
-  };
 
-  stepAt(0);
-}
-
-function stopPreviewMode() {
-  clearTimeout(offlinePreviewTimer);
-  offlinePreviewTimer = null;
-  previewRunning = false;
-  previewMode = false;
-  previewAbort = true;
-  unmutePreview();
-
-  const btn = document.getElementById("np-preview-btn");
-  if (btn) btn.classList.remove("active");
-
-  const settings = document.getElementById("preview-settings");
-  if (settings) settings.remove();
-
-  resetPresets();
-}
 
 function changedPlayingNow() {
   _playingChangeSeq++;
   previewAbort = true;
 }
 
-function togglePreviewMode() {
-  if (previewMode) {
-    stopPreviewMode();
-    setFeedback("preview off", false);
-    return;
-  }
-
-  previewMode = true;
-  const btn = document.getElementById("np-preview-btn");
-  if (btn) btn.classList.add("active");
-
-  const settings = document.getElementById("preview-settings");
-  if (settings) settings.remove();
-
-  setFeedback("preview on · " + previewSeconds + "s · " + previewPresets, false);
-  if (OFFLINE) {
-    runOfflinePreview();
-  } else {
-    runPreviewForCurrent();
-  }
-}
-
-async function previewAdvance() {
-  const name = getPlaybackSource();
-  const tracks = queueTracks(name);
-  if (!tracks.length && !manualQueue.length) return false;
-  if (!currentTrack) return false;
-  if (!manualQueue.length && shuffleOn) {
-    changedPlayingNow();
-    previewRunning = false;
-    previewAbort = false;
-    await playNextShuffled(hideOnSkip);
-    return true;
-  }
-  if (hideOnSkip && !playAll && !isSpotifyLocalTrack(currentTrack.uri)) {
-    setHidden(name, currentTrack.uri, true);
-    lastAutoHidden = { playlistName: name, track: currentTrack };
-  }
-  let candidate = null;
-  if (manualQueue.length) {
-    while (manualQueue.length) {
-      const next = manualQueue.shift();
-      saveManualQueue();
-      syncQueueViews();
-      if (isPlayableTrack(name, next)) {
-        candidate = next;
-        break;
-      }
-    }
-  }
-  if (!candidate) {
-    const playable = tracks.filter(t => isPlayableTrack(name, t));
-    if (!playable.length) return false;
-    let idx = playable.findIndex(t => sameRecording(t, currentTrack));
-    if (idx === -1) idx = 0;
-    candidate = playable[(idx + 1) % playable.length];
-  }
-  if (!candidate) return false;
-  try {
-    const token = !OFFLINE ? await getToken() : "";
-    changedPlayingNow();
-    previewRunning = false;
-    previewAbort = false;
-    currentTrack = candidate;
-    updatePlayerBar(candidate);
-    await playFromGesture(candidate, token);
-    renderTracks();
-    highlightTracks();
-    if (queueTabActive) renderQueueInTrackList();
-    const expectedSeq = _playingChangeSeq;
-    setTimeout(() => {
-      if (!previewMode || previewRunning || _playingChangeSeq !== expectedSeq) return;
-      if (OFFLINE) runOfflinePreview();
-      else runPreviewForCurrent();
-    }, 600);
-    return true;
-  } catch (err) {
-    setFeedback(err.message, true);
-    return false;
-  }
-}
-
-async function previewWait(ms) {
-  const start = await player.getCurrentState();
-  if (!start) return false;
-  const targetPos = start.position + ms;
-  const dur = start.duration || Infinity;
-  while (true) {
-    if (previewAbort || !previewMode) return false;
-    try {
-      const s = await player.getCurrentState();
-      if (!s) return false;
-      if (s.track_window.current_track && currentTrack && s.track_window.current_track.uri !== currentTrack.uri) return false;
-      if (!s.paused && s.position >= targetPos) return true;
-      if (!s.paused && s.position >= dur - 200) return false;
-    } catch (_) {
-      return false;
-    }
-    await new Promise(r => setTimeout(r, 250));
-  }
-}
-
-async function previewWaitUntil(targetMs, durationMs) {
-  let lastLog = 0;
-  while (true) {
-    if (previewAbort || !previewMode) {
-      return false;
-    }
-    try {
-      const s = await player.getCurrentState();
-      if (!s) {
-        await new Promise(r => setTimeout(r, 250));
-        continue;
-      }
-      if (!s.paused) {
-        if (s.position >= targetMs) {
-          return true;
-        }
-        if (durationMs > 10000 && s.position >= durationMs - 500) {
-          return false;
-        }
-      }
-      const now = Date.now();
-      if (now - lastLog > 2000) {
-        lastLog = now;
-      }
-    } catch (err) {
-      console.log("[preview] wait error", err.message);
-    }
-    await new Promise(r => setTimeout(r, 250));
-  }
-}
-
-function previewLog(eventName, detail) {
-  const ts = new Date().toISOString().slice(11, 23);
-  console.log(`[preview ${ts}] ${eventName}`, detail || {});
-}
-
-async function mutePreview() {
-  if (_isPreviewMuted || !player) return;
-  try {
-    const v = await player.getVolume();
-    _savedPreviewVol = typeof v === "number" && !Number.isNaN(v) ? v : Number(localStorage.getItem("sp_volume") || 0.8);
-    _isPreviewMuted = true;
-    await player.setVolume(0);
-    //previewLog("muted", { savedVol: _savedPreviewVol });
-    clearTimeout(_previewMuteTimer);
-    _previewMuteTimer = setTimeout(() => {
-      previewLog("mute-safety-timeout");
-      unmutePreview();
-    }, 3000);
-  } catch (err) {
-    _isPreviewMuted = false;
-    _savedPreviewVol = null;
-    previewLog("mute-error", { err: err && err.message ? err.message : String(err) });
-  }
-}
-
-async function unmutePreview() {
-  clearTimeout(_previewMuteTimer);
-  _previewMuteTimer = null;
-  if (!_isPreviewMuted) return;
-  const vol = _savedPreviewVol;
-  _isPreviewMuted = false;
-  _savedPreviewVol = null;
-  if (player && typeof vol === "number" && !Number.isNaN(vol)) {
-    try {
-      await player.setVolume(vol);
-      //previewLog("unmuted", { restoredVol: vol });
-    } catch (err) {
-      previewLog("unmute-error", { err: err && err.message ? err.message : String(err) });
-    }
-  }
-}
-
-async function runPreviewForCurrent() {
-  if (!player || !currentTrack || previewRunning || !previewMode) return;
-  previewRunning = true;
-  previewAbort = false;
-  presetTracking = true;
-  lastPaintedPreset = null;
-
-  const startSeq = _playingChangeSeq;
-  let durationMs = currentTrack.durationMs || 0;
-  const parts = previewPresets.split("").filter(p => "ABCDE".includes(p));
-  if (!parts.length) parts.push("A", "B", "C", "D", "E");
-
-  const active = () =>
-    previewMode && !previewAbort && Boolean(currentTrack) && _playingChangeSeq === startSeq;
-
-  try {
-    for (const part of parts) {
-      if (!active()) break;
-      let seeked = false;
-
-      if (durationMs > 2000) {
-        await mutePreview();
-        for (let i = 0; i < 15; i++) {
-          if (!active()) break;
-          try {
-            const s = await player.getCurrentState();
-            const rawSeek = previewPosition(durationMs, part);
-            const seekTo = Math.min(rawSeek, durationMs - 2000);
-            if (!s || s.paused || !(s.duration > 0)) {
-              await new Promise(r => setTimeout(r, 300));
-              continue;
-            }
-            if (Math.abs(s.position - seekTo) < 1200) {
-              seeked = true;
-              break;
-            }
-            await player.seek(seekTo);
-            await new Promise(r => setTimeout(r, 200));
-            const after = await player.getCurrentState();
-            if (after && !after.paused && Math.abs(after.position - seekTo) < 2500) {
-              seeked = true;
-              break;
-            }
-          } catch (_) {}
-          await new Promise(r => setTimeout(r, 300));
-        }
-        await unmutePreview();
-      }
-
-      if (!active()) break;
-      const rawSeek = previewPosition(durationMs, part);
-      const seekTo = durationMs > 2000 ? Math.min(rawSeek, durationMs - 2000) : 0;
-      const targetPos = seeked ? seekTo + previewSeconds * 1000 : previewSeconds * 1000;
-      const ok = await previewWaitUntil(targetPos, durationMs);
-      if (!ok) return;
-    }
-  } finally {
-    await unmutePreview();
-    presetTracking = false;
-    resetPresets();
-    const shouldAdvance = previewMode && !previewAbort && Boolean(currentTrack) && _playingChangeSeq === startSeq;
-    previewAbort = false;
-    previewRunning = false;
-    if (shouldAdvance) {
-      try {
-        await previewAdvance();
-      } catch (_) {}
-    }
-  }
-}
 
 async function restoreLastSessionPlayback(savedPlaylistName, savedTrackUri) {
   if (!savedPlaylistName) return;
@@ -2940,31 +2622,17 @@ function paintNpGrid() {
 
     card.append(img, meta, actionBtn);
     card.addEventListener("click", async () => {
-      if (justSelected) return;
       try {
         const token = !OFFLINE ? await getToken() : "";
         currentTrack = t;
         updatePlayerBar(t);
         changedPlayingNow();
-        previewRunning = false;
-        previewAbort = false;
         await playFromGesture(t, token);
         renderTracks();
         highlightTracks();
         markGridHasTrack();
         paintVersionsButton();
-        if (previewMode) {
-          const scheduledUri = t.uri;
-          const expectedSeq = _playingChangeSeq;
-          setTimeout(() => {
-            if (!previewMode || _playingChangeSeq !== expectedSeq) return;
-            if (!currentTrack || currentTrack.uri !== scheduledUri) return;
-            previewRunning = false;
-            previewAbort = false;
-            if (OFFLINE) runOfflinePreview();
-            else runPreviewForCurrent();
-          }, 700);
-        }
+        if (typeof schedulePreviewAfterPlay === "function") schedulePreviewAfterPlay(t);
       } catch (err) {
         setFeedback(err.message, true);
       }
@@ -2990,116 +2658,78 @@ function toggleNpPanel() {
   if (btn) btn.classList.add("active");
 }
 
-function showPreviewSettings() {
-  const existing = document.getElementById("preview-settings");
-  if (existing) { existing.remove(); return; }
-  const center = document.querySelector("#player-view .np-center");
-  if (!center) return;
+function openCurrentTracklistPip() {
+  if (typeof openTrackListPip === "function") {
+    openTrackListPip();
+  } else if (typeof toggleTrackListPip === "function") {
+    toggleTrackListPip(true);
+  } else if (typeof syncTrackListPip === "function") {
+    syncTrackListPip(true);
+  }
+}
 
-  const panel = document.createElement("div");
-  panel.id = "preview-settings";
-  panel.className = "preview-settings";
-  panel.addEventListener("click", e => e.stopPropagation());
+function bindArtWrapGesture(artWrap) {
+  let clickTimer = null;
+  let longPressTimer = null;
+  let longPressTriggered = false;
+  let skipNextClick = false;
 
-  const timeRow = document.createElement("div");
-  timeRow.className = "preview-setting-row";
-  const timeLabel = document.createElement("span");
-  timeLabel.textContent = "Time per preset";
-  const timeSlider = document.createElement("input");
-  timeSlider.type = "range";
-  timeSlider.min = "1";
-  timeSlider.max = "10";
-  timeSlider.step = "1";
-  timeSlider.value = String(Math.min(10, Math.max(1, previewSeconds)));
-
-  const timeVal = document.createElement("span");
-  timeVal.className = "preview-setting-val";
-  timeVal.textContent = previewSeconds + "s";
-  timeVal.title = "Double-click to type custom seconds";
-
-  const applySeconds = val => {
-    const num = parseInt(val, 10);
-    if (Number.isFinite(num) && num > 0) {
-      previewSeconds = num;
-      localStorage.setItem("sp_preview_secs", String(previewSeconds));
-      timeVal.textContent = previewSeconds + "s";
-      if (num <= 10) {
-        timeSlider.value = String(num);
-      }
-    }
+  const clearTimers = () => {
+    clearTimeout(clickTimer);
+    clearTimeout(longPressTimer);
+    clickTimer = null;
+    longPressTimer = null;
   };
 
-  timeSlider.addEventListener("input", () => {
-    applySeconds(timeSlider.value);
+  artWrap.addEventListener("pointerdown", ev => {
+    if (ev.button !== 0 || ev.target.closest("#np-rating-pill")) return;
+    longPressTriggered = false;
+    clearTimers();
+    longPressTimer = setTimeout(async () => {
+      longPressTriggered = true;
+      skipNextClick = true;
+      if (typeof openPlayingSourcePlaylist === "function") {
+        await openPlayingSourcePlaylist();
+      } else if (typeof openTrackListPipToCurrent === "function") {
+        await openTrackListPipToCurrent();
+      }
+    }, 450);
   });
 
-  timeVal.addEventListener("dblclick", () => {
-    const input = document.createElement("input");
-    input.type = "number";
-    input.min = "1";
-    input.className = "preview-setting-input";
-    input.value = String(previewSeconds);
-
-    const commit = () => {
-      applySeconds(input.value);
-      input.replaceWith(timeVal);
-    };
-
-    input.addEventListener("blur", commit);
-    input.addEventListener("keydown", e => {
-      if (e.key === "Enter") {
-        input.blur();
-      } else if (e.key === "Escape") {
-        input.replaceWith(timeVal);
-      }
-    });
-
-    timeVal.replaceWith(input);
-    input.focus();
-    input.select();
+  artWrap.addEventListener("pointerup", () => {
+    clearTimeout(longPressTimer);
+    longPressTimer = null;
   });
 
-  const bar = el.progress.parentElement || el.progress;
-  if (bar) {
-    bar.addEventListener("click", () => {
-      if (previewSeconds > 10) {
-        previewSeconds = 5;
-        localStorage.setItem("sp_preview_secs", String(previewSeconds));
-        timeVal.textContent = previewSeconds + "s";
-        timeSlider.value = String(previewSeconds);
+  artWrap.addEventListener("pointercancel", () => {
+    clearTimers();
+    longPressTriggered = false;
+  });
+
+  artWrap.addEventListener("pointerleave", () => {
+    clearTimeout(longPressTimer);
+    longPressTimer = null;
+  });
+
+  artWrap.addEventListener("click", ev => {
+    if (ev.target.closest("#np-rating-pill")) return;
+    if (skipNextClick || longPressTriggered) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      ev.stopImmediatePropagation();
+      skipNextClick = false;
+      longPressTriggered = false;
+      return;
+    }
+    clearTimeout(clickTimer);
+    clickTimer = setTimeout(async () => {
+      const playSrc = getPlaybackSource();
+      if (playSrc && sourceName() !== playSrc) {
+        await selectSource(playSrc, false);
       }
-    }, { capture: true });
-  }
-
-  timeRow.append(timeLabel, timeSlider, timeVal);
-
-  const presetRow = document.createElement("div");
-  presetRow.className = "preview-setting-row";
-  const presetLabel = document.createElement("span");
-  presetLabel.textContent = "Presets";
-  const presetPill = document.createElement("div");
-  presetPill.className = "preview-preset-pill";
-  for (const part of ["A", "B", "C", "D", "E"]) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.textContent = part;
-    if (previewPresets.includes(part)) b.classList.add("on");
-    b.addEventListener("click", () => {
-      if (previewPresets.includes(part)) {
-        if (previewPresets.length <= 1) return;
-        previewPresets = previewPresets.replace(part, "");
-      } else {
-        previewPresets = (previewPresets + part).split("").sort().join("");
-      }
-      localStorage.setItem("sp_preview_presets", previewPresets);
-      b.classList.toggle("on");
-    });
-    presetPill.appendChild(b);
-  }
-  presetRow.append(presetLabel, presetPill);
-
-  panel.append(timeRow, presetRow);
-  center.appendChild(panel);
+      scrollMainTrackListToCurrent();
+    }, 200);
+  }, true);
 }
 
 function buildPlayer() {
@@ -3150,25 +2780,28 @@ function buildPlayer() {
   activeRangeLayer.style.zIndex = "0";
   activeRangeLayer.style.pointerEvents = "none";
   activeRangeLayer.style.display = "none";
+
   const getPresetRanges = () => {
     const dur = Math.max(1, (currentTrack && currentTrack.durationMs) || (lastState && lastState.duration) || 0);
-    return [
-      { key: "A", preset: "A", start: 0.0, end: 0.20, seekMs: typeof previewPosition === "function" ? previewPosition(dur, "A") : Math.floor(dur * 0.20) },
-      { key: "A", preset: "B", start: 0.20, end: 0.35, seekMs: typeof previewPosition === "function" ? previewPosition(dur, "B") : Math.floor(dur * 0.20) },
-      { key: "B", preset: "C", start: 0.35, end: 0.50, seekMs: typeof previewPosition === "function" ? previewPosition(dur, "C") : Math.floor(dur * 0.35) },
-      { key: "C", preset: "D", start: 0.50, end: 0.65, seekMs: typeof previewPosition === "function" ? previewPosition(dur, "D") : Math.floor(dur * 0.50) },
-      { key: "D", preset: "E", start: 0.65, end: 0.80, seekMs: typeof previewPosition === "function" ? previewPosition(dur, "E") : Math.floor(dur * 0.65) },
-      { key: "E", preset: "E", start: 0.80, end: 1, seekMs: typeof previewPosition === "function" ? previewPosition(dur, "E") : Math.floor(dur * 0.80) }
-    ];
+    const slices = typeof getPreviewVisualSlices === "function"
+      ? getPreviewVisualSlices(dur)
+      : getPreviewRanges(dur);
+    return slices.map(r => ({ ...r, preset: r.key }));
   };
+
   const findSplitIdxAt = (clientX, ranges) => {
     const rect = splitsLayer.getBoundingClientRect();
     if (!rect.width) return -1;
+    const dur = Math.max(1, (currentTrack && currentTrack.durationMs) || (lastState && lastState.duration) || 1);
     let bestIdx = -1;
     let bestDist = 11;
-    for (let i = 0; i < ranges.length - 1; i++) {
-      const boundaryX = rect.left + rect.width * ranges[i].end;
-      const dist = Math.abs(clientX - boundaryX);
+    for (let i = 0; i < ranges.length; i++) {
+      const r = ranges[i];
+      const seekRatio = typeof r.seekMs === "number"
+        ? Math.max(0, Math.min(1, r.seekMs / dur))
+        : Math.max(0, Math.min(1, r.start));
+      const anchorX = rect.left + rect.width * seekRatio;
+      const dist = Math.abs(clientX - anchorX);
       if (dist <= 10 && dist < bestDist) {
         bestDist = dist;
         bestIdx = i;
@@ -3176,9 +2809,10 @@ function buildPlayer() {
     }
     return bestIdx;
   };
+
   const syncMainProgressSplits = () => {
+    syncPreviewSegmentUI();
     const ranges = getPresetRanges();
-    const count = ranges.length;
     const hasTrack = Boolean(currentTrack);
     const dur = Math.max(1, (currentTrack && currentTrack.durationMs) || (lastState && lastState.duration) || 0);
     let pos = 0;
@@ -3189,58 +2823,16 @@ function buildPlayer() {
       pos = Math.min(dur, Math.max(0, pos));
     }
     const ratio = dur > 0 ? pos / dur : 0;
-    if (splitsLayer.children.length !== count) {
-      splitsLayer.innerHTML = "";
-      for (let idx = 0; idx < count; idx++) {
-        const seg = document.createElement("span");
-        seg.className = "pip-preset-seg";
-        seg.dataset.idx = String(idx);
-        seg.style.position = "relative";
-        seg.style.width = ((ranges[idx].end - ranges[idx].start) * 100) + "%";
-        splitsLayer.appendChild(seg);
-      }
-    }
-    const presetOrder = ["A", "B", "C", "D", "E"];
-    const presetPoints = presetOrder
-      .map(p => ({ p, ms: typeof previewPosition === "function" ? previewPosition(dur, p) : null }))
-      .filter(x => typeof x.ms === "number" && Number.isFinite(x.ms))
-      .sort((a, b) => a.ms - b.ms);
-    let matchedStartMs = null;
-    let matchedEndMs = null;
-    if (hasTrack && presetPoints.length) {
-      if (pos < presetPoints[0].ms) {
-        matchedStartMs = 0;
-        matchedEndMs = presetPoints[0].ms;
-      } else {
-        for (let i = 0; i < presetPoints.length; i++) {
-          if (pos >= presetPoints[i].ms) {
-            matchedStartMs = presetPoints[i].ms;
-            matchedEndMs = i + 1 < presetPoints.length ? presetPoints[i + 1].ms : dur;
-          }
-        }
-      }
-    }
-    if (matchedStartMs !== null && matchedEndMs !== null && matchedEndMs > matchedStartMs && dur > 0) {
-      const leftPct = Math.max(0, Math.min(100, (matchedStartMs / dur) * 100));
-      const widthPct = Math.max(0, Math.min(100 - leftPct, ((matchedEndMs - matchedStartMs) / dur) * 100));
-      activeRangeLayer.style.display = "block";
-      activeRangeLayer.style.left = leftPct + "%";
-      activeRangeLayer.style.width = widthPct + "%";
-    } else {
-      activeRangeLayer.style.display = "none";
-      activeRangeLayer.style.left = "0%";
-      activeRangeLayer.style.width = "0%";
-    }
-    for (let idx = 0; idx < count; idx++) {
+    for (let idx = 0; idx < ranges.length; idx++) {
       const seg = splitsLayer.children[idx];
       if (!seg) continue;
       const r = ranges[idx];
-      seg.style.width = ((r.end - r.start) * 100) + "%";
-      const isSegActive = hasTrack && ratio >= r.start + 1 / Math.max(1, progressWrap.clientWidth) && ratio <= r.end;
+      const isSegActive = hasTrack && ratio >= r.start && ratio <= r.end;
       seg.classList.toggle("is-active", isSegActive);
       seg.style.zIndex = isSegActive ? "1" : "2";
     }
   };
+
   if (window._npSplitWatchInterval) {
     clearInterval(window._npSplitWatchInterval);
   }
@@ -3252,6 +2844,7 @@ function buildPlayer() {
     }
     syncMainProgressSplits();
   }, 150);
+
   if (!progressWrap.dataset.pipBound) {
     progressWrap.dataset.pipBound = "1";
     let hoverActive = false;
@@ -3307,8 +2900,7 @@ function buildPlayer() {
         ev.stopImmediatePropagation();
         const item = ranges[hitIdx];
         if (!item) return;
-        const activeDur = Math.max(1, (currentTrack && currentTrack.durationMs) || (lastState && lastState.duration) || 1);
-        const targetMs = typeof previewPosition === "function" ? previewPosition(activeDur, item.preset) : item.seekMs;
+        const targetMs = item.seekMs;
         presetTracking = true;
         lastPaintedPreset = null;
         if (lastState) {
@@ -3316,7 +2908,7 @@ function buildPlayer() {
           lastState.timestamp = Date.now();
         }
         if (OFFLINE && typeof applyOfflineSimulatedState === "function") {
-          paintPresets(item.key);
+          if (typeof paintPresets === "function") paintPresets(item.key);
           applyOfflineSimulatedState(lastState ? lastState.paused : false, targetMs);
         } else if (player && currentTrack) {
           await player.seek(targetMs);
@@ -3340,7 +2932,7 @@ function buildPlayer() {
       if (typeof syncPipState === "function") syncPipState();
     }, true);
   }
-  syncMainProgressSplits();
+
   const versionsBtn = document.createElement("button");
   versionsBtn.type = "button";
   versionsBtn.id = "np-versions-btn";
@@ -3363,18 +2955,7 @@ function buildPlayer() {
   el.art.className = "np-art";
   bindImg(el.art, null);
   artWrap.style.cursor = "pointer";
-  let artClickTimer = null;
-  artWrap.addEventListener("click", ev => {
-    if (ev.target.closest("#np-rating-pill")) return;
-    clearTimeout(artClickTimer);
-    artClickTimer = setTimeout(async () => {
-      const playSrc = getPlaybackSource();
-      if (playSrc && sourceName() !== playSrc) {
-        await selectSource(playSrc, false);
-      }
-      scrollMainTrackListToCurrent();
-    }, 200);
-  });
+  bindArtWrapGesture(artWrap);
   artWrap.appendChild(el.art);
 
   const ratingPill = document.createElement("div");
@@ -3404,11 +2985,12 @@ function buildPlayer() {
   artWrap.appendChild(ratingPill);
 
   center.append(artWrap, titleRow, el.artists, progressWrap, el.time);
-const playingFrom = document.createElement("div");
+  const playingFrom = document.createElement("div");
   playingFrom.id = "np-playing-from";
   playingFrom.style.cssText = "display:block;flex:0 0 14px;flex-shrink:0;width:100%;height:14px;min-height:14px;line-height:14px;font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--trtry1);text-align:center;margin:0 0 6px;";
   paintPlayingFromLabel();
   center.append(playingFrom, artWrap, titleRow, el.artists, progressWrap, el.time);
+
   const controls = document.createElement("div");
   controls.className = "np-controls";
   const prev = document.createElement("button");
@@ -3533,13 +3115,8 @@ const playingFrom = document.createElement("div");
   previewBadge.setAttribute("role", "button");
   previewBadge.title = "Preview settings";
   previewBadge.innerHTML = '<i class="fa-solid fa-gear"></i>';
-
-  previewBadge.addEventListener("pointerdown", ev => {
-    ev.stopPropagation();
-  });
-  previewBadge.addEventListener("pointerup", ev => {
-    ev.stopPropagation();
-  });
+  previewBadge.addEventListener("pointerdown", ev => ev.stopPropagation());
+  previewBadge.addEventListener("pointerup", ev => ev.stopPropagation());
   previewBadge.addEventListener("click", ev => {
     ev.stopPropagation();
     showPreviewSettings();
@@ -3547,52 +3124,31 @@ const playingFrom = document.createElement("div");
   previewBtn.appendChild(previewBadge);
 
   let previewClickTimer = null;
-
-  const triggerPreviewWithSettings = () => {
-    clearTimeout(previewClickTimer);
-    if (previewHoldTimer) {
-      clearTimeout(previewHoldTimer);
-      previewHoldTimer = null;
-    }
-    previewLongPressed = false;
-    showPreviewSettings();
-    if (!previewMode) {
-      togglePreviewMode();
-    }
-  };
-
   previewBtn.addEventListener("pointerdown", ev => {
     if (ev.target.closest(".np-preview-badge")) return;
     ev.stopPropagation();
   });
-
   previewBtn.addEventListener("pointerup", ev => {
     if (ev.target.closest(".np-preview-badge")) return;
     ev.stopPropagation();
     clearTimeout(previewClickTimer);
-    previewClickTimer = setTimeout(() => {
-      togglePreviewMode();
-    }, 200);
+    previewClickTimer = setTimeout(() => togglePreviewMode(), 200);
   });
-
   previewBtn.addEventListener("click", ev => {
     if (ev.target.closest(".np-preview-badge")) return;
     ev.stopPropagation();
   });
-
   previewBtn.addEventListener("contextmenu", ev => ev.preventDefault());
 
   const filterBtn = document.createElement("button");
   filterBtn.type = "button";
   filterBtn.className = "np-shuffle";
-
   window.paintPlayerFilter = () => {
     filterBtn.classList.toggle("active", hideOnSkip);
     filterBtn.classList.toggle("on", hideOnSkip);
     filterBtn.innerHTML = '<i class="fa-solid fa-filter"></i>';
     filterBtn.title = hideOnSkip ? "Filter mode: ON" : "Filter mode: OFF";
   };
-
   filterBtn.addEventListener("click", () => {
     hideOnSkip = !hideOnSkip;
     localStorage.setItem("sp_hide_on_skip", hideOnSkip ? "1" : "0");
@@ -3600,7 +3156,6 @@ const playingFrom = document.createElement("div");
     else window.paintPlayerFilter();
     setFeedback(hideOnSkip ? "filter mode on" : "filter mode off", false);
   });
-
   window.paintPlayerFilter();
 
   const volumeBtn = document.createElement("button");
@@ -3632,34 +3187,6 @@ const playingFrom = document.createElement("div");
 
   const presetPill = document.createElement("div");
   presetPill.className = "np-preset-pill";
-  const presets = [["A", "1"], ["B", "2"], ["C", "3"], ["D", "4"], ["E", "5"]];
-  const presetBtns = {};
-  const paintPresets = mode => {
-    for (const [p, btn] of Object.entries(presetBtns)) {
-      btn.classList.toggle("active", mode ? p === mode : false);
-    }
-  };
-  for (const [part] of presets) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "np-preset";
-    b.dataset.preset = part;
-    b.textContent = "";
-    presetBtns[part] = b;
-    b.addEventListener("click", () => {
-      if (OFFLINE) {
-        presetTracking = false;
-        lastPaintedPreset = null;
-        paintPresets(part);
-        return;
-      }
-      presetTracking = true;
-      lastPaintedPreset = null;
-      seekCurrent(part);
-    });
-    presetPill.appendChild(b);
-  }
-  paintPresets(null);
 
   const fwd10 = document.createElement("button");
   fwd10.type = "button";
@@ -3668,7 +3195,6 @@ const playingFrom = document.createElement("div");
   fwd10.addEventListener("click", () => seekRelative(10000));
 
   seeks.append(back10, presetPill, fwd10);
-  paintPresets(null);
 
   const rnd = document.createElement("button");
   rnd.type = "button";
@@ -3685,8 +3211,9 @@ const playingFrom = document.createElement("div");
     paintRnd();
     refreshNpPanel();
   });
-  controls.append(prev, toggle, rnd, filterBtn, previewBtn,queueBtn, volumeBtn, next);
+  controls.append(prev, toggle, rnd, filterBtn, previewBtn, queueBtn, volumeBtn, next);
   center.append(seeks);
+
   const volume = document.createElement("div");
   volume.className = "np-volume";
   const vIcon = document.createElement("i");
@@ -3714,84 +3241,7 @@ const playingFrom = document.createElement("div");
   paintRepeatButton();
   refreshArtAuraColors();
   syncArtAuraPlaying(false);
-  if (!document.body.dataset.presetHotkeysBound) {
-    document.body.dataset.presetHotkeysBound = "1";
-    const hotkeyMap = { "1": "A", "2": "B", "3": "C", "4": "D", "5": "E" };
-    document.addEventListener("keydown", async ev => {
-      if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
-      const tag = ev.target && ev.target.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (ev.target && ev.target.isContentEditable)) return;
-      const key = ev.key.toLowerCase();
-      if (ev.code === "Space" || ev.key === " ") {
-        ev.preventDefault();
-        toggle.click();
-        return;
-      }
-      if (key === "f") {
-        filterBtn.click();
-        return;
-      }
-      if (key === "s") {
-        rnd.click();
-        return;
-      }
-      if (key === "q") {
-        queueBtn.click();
-        return;
-      }
-      if (key === "p") {
-        if (typeof togglePreviewMode === "function") togglePreviewMode();
-        return;
-      }
-      if (ev.key === "ArrowUp" || ev.key === "ArrowDown") {
-        ev.preventDefault();
-        const delta = ev.key === "ArrowUp" ? 0.05 : -0.05;
-        const currentVol = Number(localStorage.getItem("sp_volume") ?? vRange.value ?? 0.8);
-        const nextVol = Math.min(1, Math.max(0, Number((currentVol + delta).toFixed(2))));
-        localStorage.setItem("sp_volume", String(nextVol));
-        vRange.value = String(nextVol);
-        if (player) player.setVolume(nextVol);
-        return;
-      }
-      if (ev.key === "0" || ev.key === "`" || ev.code === "Backquote") {
-        presetTracking = true;
-        lastPaintedPreset = null;
-        if (lastState) {
-          lastState.position = 0;
-          lastState.timestamp = Date.now();
-        }
-        if (OFFLINE && typeof applyOfflineSimulatedState === "function") {
-          paintPresets(null);
-          applyOfflineSimulatedState(lastState ? lastState.paused : false, 0);
-        } else if (player && currentTrack) {
-          await player.seek(0);
-        }
-        syncMainProgressSplits();
-        if (typeof syncPipState === "function") syncPipState();
-        return;
-      }
-      const part = hotkeyMap[ev.key];
-      if (!part) return;
-      presetTracking = true;
-      lastPaintedPreset = null;
-      if (OFFLINE) {
-        paintPresets(part);
-        const dur = Math.max(1, (currentTrack && currentTrack.durationMs) || (lastState && lastState.duration) || 0);
-        const targetMs = typeof previewPosition === "function" ? previewPosition(dur, part) : 0;
-        if (lastState) {
-          lastState.position = targetMs;
-          lastState.timestamp = Date.now();
-        }
-        if (typeof applyOfflineSimulatedState === "function") {
-          applyOfflineSimulatedState(lastState ? lastState.paused : false, targetMs);
-        }
-      } else if (typeof seekCurrent === "function") {
-        seekCurrent(part);
-      }
-      syncMainProgressSplits();
-      if (typeof syncPipState === "function") syncPipState();
-    });
-  }
+  syncMainProgressSplits();
 }
 
 function applyPlayerScale(v) {
