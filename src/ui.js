@@ -615,8 +615,12 @@ function createToolOverlayShell(maxWidth = "540px", gradVar = "var(--backgroundG
 }
 
 function openColorTool() {
-  const old = document.getElementById("tool-panel");
-  if (old) old.remove();
+  const existing = document.getElementById("tool-panel");
+  if (existing && existing.dataset.tool === "color") {
+    closeToolPanel(false);
+    return;
+  }
+  if (existing) existing.remove();
 
   const prevHue = localStorage.getItem("sp_theme_hue") !== null ? Number(localStorage.getItem("sp_theme_hue")) : 141;
   const prevSat = localStorage.getItem("sp_theme_sat") !== null ? Number(localStorage.getItem("sp_theme_sat")) : 0.73;
@@ -668,7 +672,7 @@ function openColorTool() {
 
   const cleanupAndClose = () => {
     clearInterval(trackWatchTimer);
-    closeToolPanel();
+    closeToolPanel(false);
   };
 
   const revertPreview = () => {
@@ -1094,6 +1098,7 @@ function openColorTool() {
     }
     clearInterval(trackWatchTimer);
     panel.remove();
+    syncActiveToolTile(null);
     setFeedback("Theme color saved", false);
   });
 
@@ -1102,6 +1107,7 @@ function openColorTool() {
   panel.appendChild(actions);
 
   document.getElementById("tool-panel-host").appendChild(panel);
+  setToolPanelOpen(panel, "color");
 }
 
 function closeTrackContextMenu() {
@@ -1247,15 +1253,17 @@ function renderSourceGrid() {
   grid.style.display = sourcesCollapsed ? "none" : "grid";
 }
 
-function closeToolPanel() {
+function closeToolPanel(closeTools = true) {
   const old = document.getElementById("tool-panel");
   if (old) old.remove();
   syncActiveToolTile(null);
-  toolsCollapsed = true;
-  localStorage.setItem("sp_tools_collapsed", "1");
-  renderToolsGrid();
-  const toolsBtn = document.querySelector('[data-tool="tools"]');
-  if (toolsBtn) toolsBtn.classList.remove("active");
+  if (closeTools) {
+    toolsCollapsed = true;
+    localStorage.setItem("sp_tools_collapsed", "1");
+    renderToolsGrid();
+    const toolsBtn = document.querySelector('[data-tool="tools"]');
+    if (toolsBtn) toolsBtn.classList.remove("active");
+  }
 }
 
 function setTracksOpen(open) {
@@ -1274,12 +1282,76 @@ function setTracksOpen(open) {
   if (songsToggle) songsToggle.classList.toggle("active", Boolean(open));
 }
 
+function protectedCacheSources(overrideSelected = null) {
+  const keep = new Set();
+  const selected = overrideSelected !== null
+    ? overrideSelected
+    : (typeof sourceName === "function" ? sourceName() : localStorage.getItem(SOURCE_KEY));
+  const playing = typeof getPlaybackSource === "function" ? getPlaybackSource() : playbackSourceName;
+  if (selected) keep.add(selected);
+  if (playing) keep.add(playing);
+  if (typeof RATING_LIST_2_NAME !== "undefined") keep.add(RATING_LIST_2_NAME);
+  if (typeof RATING_LIST_3_NAME !== "undefined") keep.add(RATING_LIST_3_NAME);
+  return keep;
+}
+
+function evictInactiveCacheTracks(extraKeep = [], overrideSelected = null) {
+  if (typeof cache !== "object" || !cache) return;
+  const keep = protectedCacheSources(overrideSelected);
+  for (const name of extraKeep) {
+    if (name) keep.add(name);
+  }
+  for (const [name, entry] of Object.entries(cache)) {
+    if (keep.has(name) || !entry || typeof entry !== "object") continue;
+    if (Array.isArray(entry.tracks) && entry.tracks.length) {
+      entry.total = entry.tracks.length;
+      entry.tracks = [];
+      entry.partial = true;
+    }
+    delete entry._uriSet;
+    delete entry._uriSetTimestamp;
+  }
+  if (typeof _trackIndexCache !== "undefined" && _trackIndexCache.name && !keep.has(_trackIndexCache.name)) {
+    _trackIndexCache = { name: "", uri: "", index: -1 };
+  }
+}
+
+async function ensureSourceTracksInMemory(name, token = "") {
+  if (!name) return null;
+  const ratingEntry = typeof getRatingListEntry === "function" ? getRatingListEntry(name) : null;
+  if (ratingEntry) return ratingEntry;
+
+  const entry = cache[name];
+  if (entry && Array.isArray(entry.tracks) && entry.tracks.length > 0 && !entry.partial) {
+    return entry;
+  }
+
+  if (typeof readCache === "function") {
+    const diskCache = readCache();
+    const diskEntry = diskCache && diskCache[name];
+    if (diskEntry && Array.isArray(diskEntry.tracks) && diskEntry.tracks.length > 0) {
+      cache[name] = { ...entry, ...diskEntry, partial: false };
+      return cache[name];
+    }
+  }
+
+  if (!OFFLINE && token && typeof resolvePlaylistData === "function") {
+    await resolvePlaylistData(name, token);
+    return cache[name] || null;
+  }
+  return entry || null;
+}
+
 async function selectSource(name, play, autoLoad = true) {
+  const prevSelected = typeof sourceName === "function" ? sourceName() : localStorage.getItem(SOURCE_KEY);
   if (play) {
     setPlaybackSource(name);
     changedPlayingNow();
   }
   localStorage.setItem(SOURCE_KEY, name);
+  if (prevSelected && prevSelected !== name) {
+    evictInactiveCacheTracks([name], name);
+  }
   if (autoLoad) {
     setTracksOpen(true);
   }
@@ -1330,39 +1402,27 @@ async function selectSource(name, play, autoLoad = true) {
         setFeedback(err.message, true);
       }
     }
+    evictInactiveCacheTracks([], name);
   };
 
-  if (OFFLINE || ratingEntry) {
+  if (ratingEntry) {
     await finish();
+    evictInactiveCacheTracks([], name);
+    return;
+  }
+
+  await ensureSourceTracksInMemory(name, "");
+
+  if (OFFLINE) {
+    await finish();
+    evictInactiveCacheTracks([], name);
     return;
   }
 
   const entry = PLAYLISTS[name] || cache[name];
   if (entry && entry.local) {
-    renderTracks();
-    if (play) {
-      const first = pickFirst();
-      if (first) {
-        currentTrack = first;
-        updatePlayerBar(first);
-      }
-    } else if (!currentTrack) {
-      const first = pickFirst();
-      if (first) {
-        currentTrack = first;
-        updatePlayerBar(first);
-      }
-    }
-    highlightTracks();
-    markGridHasTrack();
-    if (play && currentTrack) {
-      try {
-        const token = await getToken();
-        await playFromGesture(currentTrack, token);
-      } catch (err) {
-        setFeedback(err.message, true);
-      }
-    }
+    await finish();
+    evictInactiveCacheTracks([], name);
     return;
   }
 
@@ -1373,12 +1433,6 @@ async function selectSource(name, play, autoLoad = true) {
     if (source === "none") {
       const changed = await syncPlaylist(name, token);
       if (changed) await commitPlaylist(name, token);
-    } else {
-      const changed = await syncPlaylist(name, token);
-      if (changed) {
-        try { await commitPlaylist(name, token); } catch (_) {}
-        renderSourceGrid();
-      }
     }
     setStatus("");
     await finish();
@@ -1875,7 +1929,10 @@ function markGridHasTrack() {
 
   for (const btn of el.grid.children) {
     const entry = cache[btn.dataset.name];
-    if (!entry || !entry.tracks) continue;
+    if (!entry || !Array.isArray(entry.tracks) || !entry.tracks.length) {
+      btn.classList.remove("has-track");
+      continue;
+    }
 
     if (!(entry._uriSet instanceof Set) || entry._uriSetTimestamp !== entry.tracks.length) {
       entry._uriSet = new Set(entry.tracks.map(t => t.uri));
@@ -3385,7 +3442,7 @@ async function renderToolsGrid() {
       closeToolsBtn.className = "close-tile";
       closeToolsBtn.innerHTML = '<i class="fa-solid fa-xmark"></i><span>Close Tools</span>';
       closeToolsBtn.title = "Close tools";
-      closeToolsBtn.addEventListener("click", () => closeToolPanel());
+      closeToolsBtn.addEventListener("click", () => closeToolPanel(true));
       grid.appendChild(closeToolsBtn);
       continue;
     }
@@ -3412,8 +3469,12 @@ async function renderToolsGrid() {
 }
 
 function openHierarchyPanel() {
-  const old = document.getElementById("tool-panel");
-  if (old) old.remove();
+  const existing = document.getElementById("tool-panel");
+  if (existing && existing.dataset.tool === "hierarchy") {
+    closeToolPanel(false);
+    return;
+  }
+  if (existing) existing.remove();
 
   const { panel, close } = createToolModalSurface({
     id: "tool-panel",
@@ -3422,7 +3483,7 @@ function openHierarchyPanel() {
     accentVar: "var(--trtry1)",
     buttonVariant: "tertiary",
     maxWidth: "560px",
-    onClose: () => closeToolPanel()
+    onClose: () => closeToolPanel(false)
   });
 
   const hint = document.createElement("p");
@@ -3521,11 +3582,16 @@ function openHierarchyPanel() {
   }
 
   document.getElementById("tool-panel-host").appendChild(panel);
+  setToolPanelOpen(panel, "hierarchy");
 }
 
 async function openLocalPlaylistTool(token) {
-  const old = document.getElementById("tool-panel");
-  if (old) old.remove();
+  const existing = document.getElementById("tool-panel");
+  if (existing && existing.dataset.tool === "localplaylist") {
+    closeToolPanel(false);
+    return;
+  }
+  if (existing) existing.remove();
 
   const { panel, close } = createToolModalSurface({
     id: "tool-panel",
@@ -3534,7 +3600,7 @@ async function openLocalPlaylistTool(token) {
     accentVar: "var(--scndry1)",
     buttonVariant: "secondary",
     maxWidth: "540px",
-    onClose: () => closeToolPanel()
+    onClose: () => closeToolPanel(false)
   });
 
   const hint = document.createElement("p");
@@ -3564,7 +3630,7 @@ async function openLocalPlaylistTool(token) {
   cancel.type = "button";
   cancel.className = "modalButtonSecondary";
   cancel.textContent = "Cancel";
-  cancel.addEventListener("click", () => closeToolPanel());
+  cancel.addEventListener("click", () => closeToolPanel(false));
   const create = document.createElement("button");
   create.type = "button";
   create.className = "tool-create modalButtonPrimary";
@@ -3613,7 +3679,7 @@ async function openLocalPlaylistTool(token) {
       localStorage.setItem(SOURCE_KEY, playlistName);
       renderSourceGrid();
       renderTracks();
-      closeToolPanel();
+      closeToolPanel(false);
       setFeedback("created local playlist " + playlistName, false);
     } catch (err) {
       create.disabled = false;
@@ -3623,11 +3689,16 @@ async function openLocalPlaylistTool(token) {
   });
 
   document.getElementById("tool-panel-host").appendChild(panel);
+  setToolPanelOpen(panel, "localplaylist");
 }
 
 async function openSliceTool(token) {
-  const old = document.getElementById("tool-panel");
-  if (old) old.remove();
+  const existing = document.getElementById("tool-panel");
+  if (existing && existing.dataset.tool === "slice") {
+    closeToolPanel(false);
+    return;
+  }
+  if (existing) existing.remove();
 
   const { panel, close } = createToolModalSurface({
     id: "tool-panel",
@@ -3636,7 +3707,7 @@ async function openSliceTool(token) {
     accentVar: "var(--trtry1)",
     buttonVariant: "tertiary",
     maxWidth: "540px",
-    onClose: () => closeToolPanel()
+    onClose: () => closeToolPanel(false)
   });
 
   const hint = document.createElement("p");
@@ -3693,7 +3764,7 @@ async function openSliceTool(token) {
   cancel.type = "button";
   cancel.className = "modalButtonSecondary";
   cancel.textContent = "Cancel";
-  cancel.addEventListener("click", () => closeToolPanel());
+  cancel.addEventListener("click", () => closeToolPanel(false));
 
   const create = document.createElement("button");
   create.type = "button";
@@ -3755,7 +3826,7 @@ async function openSliceTool(token) {
       writeCache();
       renderSourceGrid();
       renderGrid();
-      closeToolPanel();
+      closeToolPanel(false);
       setFeedback(`Successfully created ${createdCount} local parts from ${name}`, false);
     } catch (err) {
       create.disabled = false;
@@ -3765,11 +3836,16 @@ async function openSliceTool(token) {
   });
 
   document.getElementById("tool-panel-host").appendChild(panel);
+  setToolPanelOpen(panel, "slice");
 }
 
 async function openTool(toolId, token) {
-  const old = document.getElementById("tool-panel");
-  if (old) old.remove();
+  const existing = document.getElementById("tool-panel");
+  if (existing && existing.dataset.tool === toolId) {
+    closeToolPanel(false);
+    return;
+  }
+  if (existing) existing.remove();
 
   const meta = {
     combine:   { title: "Combine",   hint: "Union of the checked playlists. Duplicates are dropped.", accent: "var(--accent)", variant: "primary" },
@@ -3786,7 +3862,7 @@ async function openTool(toolId, token) {
     accentVar: meta.accent,
     buttonVariant: meta.variant,
     maxWidth: "540px",
-    onClose: () => closeToolPanel()
+    onClose: () => closeToolPanel(false)
   });
 
   let originSelect = null;
@@ -3854,7 +3930,7 @@ async function openTool(toolId, token) {
   cancel.type = "button";
   cancel.className = "modalButtonSecondary";
   cancel.textContent = "Cancel";
-  cancel.addEventListener("click", () => closeToolPanel());
+  cancel.addEventListener("click", () => closeToolPanel(false));
   const create = document.createElement("button");
   create.type = "button";
   create.className = "tool-create modalButtonPrimary";
@@ -3937,6 +4013,7 @@ async function openTool(toolId, token) {
     create.textContent = "Working...";
     try {
       await ensureLoaded(needed, token);
+      evictInactiveCacheTracks(needed);
       const uris = compute();
       if (!uris.length) throw new Error("ERROR empty result");
       const name = nameInput.value.trim() || meta.title;
@@ -3964,17 +4041,20 @@ async function openTool(toolId, token) {
       clearPlaylistsCache();
       renderSourceGrid();
       renderGrid();
-      closeToolPanel();
+      closeToolPanel(false);
       setFeedback("created " + name + " · " + built.length + " songs", false);
       setStatus("");
     } catch (err) {
       create.disabled = false;
       create.textContent = "Create playlist";
       setFeedback(err.message, true);
+    } finally {
+      evictInactiveCacheTracks();
     }
   });
   updatePreview();
   document.getElementById("tool-panel-host").appendChild(panel);
+  setToolPanelOpen(panel, toolId);
 }
 
 function paintToolsBadge() {

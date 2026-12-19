@@ -533,40 +533,6 @@ function sourceName() {
   return SOURCE_CANDIDATES[0];
 }
 
-async function syncPlaylist(name, token) {
-  const entry = cache[name] || PLAYLISTS[name];
-  if (entry && entry.local) return false;
-  const currentEntry = cache[name];
-  if (!currentEntry || !currentEntry.id || !Array.isArray(currentEntry.tracks) || !currentEntry.tracks.length || currentEntry.partial) {
-    await loadPlaylist(name, token);
-    return true;
-  }
-  if (hasPending(currentEntry.id)) {
-    return false;
-  }
-  const weekMs = 7 * 24 * 60 * 60 * 1000;
-  const checkKey = "sp_snap_check_" + currentEntry.id;
-  const lastCheck = Number(localStorage.getItem(checkKey) || 0);
-  if (currentEntry.snapshot_id && (Date.now() - lastCheck < weekMs)) {
-    return false;
-  }
-  const metaRes = await fetch(`https://api.spotify.com/v1/playlists/${currentEntry.id}`, {
-    cache: "no-store",
-    headers: { Authorization: `Bearer ${token}` }
-  });
-  if (!metaRes.ok) throw new Error("ERROR meta " + name + " " + metaRes.status);
-  const meta = await metaRes.json();
-  localStorage.setItem(checkKey, String(Date.now()));
-
-  if (currentEntry.snapshot_id && meta.snapshot_id === currentEntry.snapshot_id) {
-    currentEntry.loadedAt = Date.now();
-    writeCache();
-    return false;
-  }
-
-  await loadPlaylist(name, token, meta);
-  return true;
-}
 
 async function syncPlaylistToWix(name, token) {
   const entry = cache[name];
@@ -679,10 +645,23 @@ async function resolvePlaylistData(name, token) {
   const localComplete = Boolean(local && local.tracks && local.tracks.length && !local.partial);
   if (local && local.id && hasPending(local.id)) return "local";
 
+  if (typeof OFFLINE !== "undefined" && OFFLINE) {
+    if (localComplete) return "local";
+    if (typeof readCache === "function") {
+      const disk = readCache();
+      const diskEntry = disk && disk[name];
+      if (diskEntry && Array.isArray(diskEntry.tracks) && diskEntry.tracks.length) {
+        cache[name] = { ...local, ...diskEntry, partial: false };
+        return "local";
+      }
+    }
+    return "none";
+  }
+
   const weekMs = 7 * 24 * 60 * 60 * 1000;
   const checkKey = "sp_snap_check_" + entry.id;
   const lastCheck = Number(localStorage.getItem(checkKey) || 0);
-  const shouldCheckSnap = !localComplete || !local.snapshot_id || (Date.now() - lastCheck >= weekMs);
+  const shouldCheckSnap = Boolean(local && local.snapshot_id) && (Date.now() - lastCheck >= weekMs);
 
   let liveSnapshot = null;
   if (shouldCheckSnap && token) {
@@ -724,24 +703,6 @@ async function resolvePlaylistData(name, token) {
     }
   } catch (_) {}
 
-  if (wix && (!liveSnapshot || wix.snapshot_id === liveSnapshot)) {
-    cache[name] = {
-      id: entry.id,
-      label: wix.label || entry.label,
-      image: wix.image || null,
-      loadedAt: wixAt,
-      total: wix.total || wix.tracks.length,
-      tracks: wix.tracks,
-      snapshot_id: wix.snapshot_id || null,
-    };
-    writeCache();
-    return "wix";
-  }
-
-  if (localComplete && Number(local.loadedAt || 0) >= wixAt) {
-    return "local";
-  }
-
   if (wix) {
     cache[name] = {
       id: entry.id,
@@ -751,12 +712,54 @@ async function resolvePlaylistData(name, token) {
       total: wix.total || wix.tracks.length,
       tracks: wix.tracks,
       snapshot_id: wix.snapshot_id || null,
+      partial: false
     };
+    localStorage.setItem(checkKey, String(Date.now()));
     writeCache();
     return "wix";
   }
 
+  if (localComplete) {
+    return "local";
+  }
+
   return "none";
+}
+
+async function syncPlaylist(name, token) {
+  const entry = cache[name] || PLAYLISTS[name];
+  if (entry && entry.local) return false;
+  if (typeof OFFLINE !== "undefined" && OFFLINE) return false;
+  const currentEntry = cache[name];
+  if (!currentEntry || !currentEntry.id || !Array.isArray(currentEntry.tracks) || !currentEntry.tracks.length || currentEntry.partial) {
+    await loadPlaylist(name, token);
+    return true;
+  }
+  if (hasPending(currentEntry.id)) {
+    return false;
+  }
+  const weekMs = 7 * 24 * 60 * 60 * 1000;
+  const checkKey = "sp_snap_check_" + currentEntry.id;
+  const lastCheck = Number(localStorage.getItem(checkKey) || 0);
+  if (currentEntry.snapshot_id && (Date.now() - lastCheck < weekMs)) {
+    return false;
+  }
+  const metaRes = await fetch(`https://api.spotify.com/v1/playlists/${currentEntry.id}`, {
+    cache: "no-store",
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  if (!metaRes.ok) throw new Error("ERROR meta " + name + " " + metaRes.status);
+  const meta = await metaRes.json();
+  localStorage.setItem(checkKey, String(Date.now()));
+
+  if (currentEntry.snapshot_id && meta.snapshot_id === currentEntry.snapshot_id) {
+    currentEntry.loadedAt = Date.now();
+    writeCache();
+    return false;
+  }
+
+  await loadPlaylist(name, token, meta);
+  return true;
 }
 
 function getPlaybackSource() {

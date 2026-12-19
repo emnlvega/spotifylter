@@ -1895,8 +1895,7 @@ function startProgress(state) {
     const dur = duration || lastState.duration || 1;
     const clamped = Math.min(dur, Math.max(0, pos));
     el.progress.style.width = (clamped / dur * 100) + "%";
-    const hoverText = el.progress && el.progress.parentElement && el.progress.parentElement._hoverTimeText;
-    el.time.textContent = hoverText || (formatMs(clamped) + " / " + formatMs(dur));
+    el.time.textContent = formatMs(clamped) + " / " + formatMs(dur);
     paintPresetsFromPosition(clamped, dur);
 
     if (!lastState.paused && dur > 1000 && clamped >= dur - 300) {
@@ -2781,6 +2780,15 @@ function buildPlayer() {
   activeRangeLayer.style.pointerEvents = "none";
   activeRangeLayer.style.display = "none";
 
+  let hoverEl = document.getElementById("np-progress-hover");
+  if (!hoverEl) {
+    hoverEl = document.createElement("div");
+    hoverEl.id = "np-progress-hover";
+    hoverEl.className = "pip-progress-hover";
+    hoverEl.style.cssText = "position:fixed;display:none;pointer-events:none;z-index:10000;padding:2px 6px;border-radius:4px;font-size:10px;line-height:1.2;white-space:nowrap;background:var(--surface-2,#0f1013);color:var(--text,#e8ecf2);border:1px solid var(--line,#182c1e);transform:translate(-50%,-100%);";
+    document.body.appendChild(hoverEl);
+  }
+
   const getPresetRanges = () => {
     const dur = Math.max(1, (currentTrack && currentTrack.durationMs) || (lastState && lastState.duration) || 0);
     const slices = typeof getPreviewVisualSlices === "function"
@@ -2847,18 +2855,6 @@ function buildPlayer() {
 
   if (!progressWrap.dataset.pipBound) {
     progressWrap.dataset.pipBound = "1";
-    let hoverActive = false;
-    progressWrap._hoverTimeText = null;
-    const restoreTimeDisplay = () => {
-      hoverActive = false;
-      progressWrap._hoverTimeText = null;
-      const dur = Math.max(1, (currentTrack && currentTrack.durationMs) || (lastState && lastState.duration) || 1);
-      const pos = lastState
-        ? (lastState.paused ? lastState.position : lastState.position + (Date.now() - lastState.timestamp))
-        : 0;
-      const clamped = Math.min(dur, Math.max(0, pos));
-      el.time.textContent = formatMs(clamped) + " / " + formatMs(dur);
-    };
     progressWrap.addEventListener("pointermove", ev => {
       const ranges = getPresetRanges();
       const hitIdx = findSplitIdxAt(ev.clientX, ranges);
@@ -2867,29 +2863,32 @@ function buildPlayer() {
         splitsLayer.children[i].classList.toggle("is-hover", i === hitIdx);
       }
       const dur = Math.max(1, (currentTrack && currentTrack.durationMs) || (lastState && lastState.duration) || 1);
-      if (hitIdx >= 0 && ranges[hitIdx]) {
-        hoverActive = true;
-        const hoverMs = Math.min(dur, Math.max(0, ranges[hitIdx].seekMs));
-        const txt = formatMs(hoverMs) + " / " + formatMs(dur);
-        progressWrap._hoverTimeText = txt;
-        el.time.textContent = txt;
-      } else {
-        const rect = progressWrap.getBoundingClientRect();
-        if (rect.width > 0) {
-          hoverActive = true;
-          const fraction = Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width));
-          const txt = formatMs(Math.floor(fraction * dur)) + " / " + formatMs(dur);
-          progressWrap._hoverTimeText = txt;
-          el.time.textContent = txt;
-        }
+      const rect = progressWrap.getBoundingClientRect();
+      if (!rect.width || !currentTrack) {
+        hoverEl.style.display = "none";
+        return;
       }
+      const snappedRange = hitIdx >= 0 ? ranges[hitIdx] : null;
+      const targetMs = snappedRange && typeof snappedRange.seekMs === "number"
+        ? snappedRange.seekMs
+        : Math.floor(Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width)) * dur);
+      const label = typeof formatMs === "function" ? formatMs(targetMs) : String(Math.floor(targetMs / 1000));
+      hoverEl.textContent = snappedRange ? `${snappedRange.key || snappedRange.preset || ""} ${label}`.trim() : label;
+      const anchorX = snappedRange && typeof snappedRange.seekMs === "number"
+        ? rect.left + rect.width * Math.max(0, Math.min(1, snappedRange.seekMs / dur))
+        : ev.clientX;
+      const clampedX = Math.max(28, Math.min((window.innerWidth || 584) - 28, anchorX));
+      const clampedY = Math.max(18, rect.top - 4);
+      hoverEl.style.left = clampedX + "px";
+      hoverEl.style.top = clampedY + "px";
+      hoverEl.style.display = "block";
     });
     progressWrap.addEventListener("pointerleave", () => {
       progressWrap.style.cursor = "";
+      hoverEl.style.display = "none";
       for (let i = 0; i < splitsLayer.children.length; i++) {
         splitsLayer.children[i].classList.remove("is-hover");
       }
-      if (hoverActive) restoreTimeDisplay();
     });
     progressWrap.addEventListener("click", async ev => {
       const ranges = getPresetRanges();
@@ -2903,6 +2902,8 @@ function buildPlayer() {
         const targetMs = item.seekMs;
         presetTracking = true;
         lastPaintedPreset = null;
+        window._previewActiveKey = item.key;
+        window._previewManualKey = item.key;
         if (lastState) {
           lastState.position = targetMs;
           lastState.timestamp = Date.now();
@@ -2913,6 +2914,9 @@ function buildPlayer() {
         } else if (player && currentTrack) {
           await player.seek(targetMs);
         }
+        if (previewMode && typeof restartPreviewIfActive === "function") {
+          restartPreviewIfActive(false);
+        }
         syncMainProgressSplits();
         if (typeof syncPipState === "function") syncPipState();
         return;
@@ -2922,11 +2926,15 @@ function buildPlayer() {
       const fraction = Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width));
       const duration = currentTrack.durationMs || (lastState && lastState.duration) || 1;
       const seekMs = Math.floor(fraction * duration);
+      window._previewManualKey = null;
       if (lastState) {
         lastState.position = seekMs;
         lastState.timestamp = Date.now();
       }
       await player.seek(seekMs);
+      if (previewMode && typeof restartPreviewIfActive === "function") {
+        restartPreviewIfActive(false);
+      }
       syncMainProgressSplits();
       requestAnimationFrame(syncMainProgressSplits);
       if (typeof syncPipState === "function") syncPipState();
@@ -3449,8 +3457,7 @@ function tickOfflineSimulation() {
   if (el && el.time) {
     const curStr = typeof formatMs === "function" ? formatMs(pos) : "0:00";
     const totStr = typeof formatMs === "function" ? formatMs(dur) : "0:00";
-    const hoverText = el && el.progress && el.progress.parentElement && el.progress.parentElement._hoverTimeText;
-    el.time.textContent = hoverText || (curStr + " / " + totStr);
+    el.time.textContent = curStr + " / " + totStr;
   }
   if (typeof updateToggleButton === "function") {
     updateToggleButton(!lastState.paused);

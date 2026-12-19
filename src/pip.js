@@ -179,6 +179,11 @@ function buildPipProgressRow() {
   progressBar.id = "pip-progress-bar";
   progressWrap.append(presetsLayer, progressBar);
 
+  const hoverTime = document.createElement("div");
+  hoverTime.id = "pip-progress-hover";
+  hoverTime.className = "pip-progress-hover";
+  hoverTime.style.cssText = "position:fixed;display:none;pointer-events:none;z-index:10000;padding:2px 6px;border-radius:4px;font-size:10px;line-height:1.2;white-space:nowrap;background:var(--surface-2,#0f1013);color:var(--text,#e8ecf2);border:1px solid var(--line,#182c1e);transform:translate(-50%,-100%);";
+
   progressWrap.addEventListener("click", async e => {
     if (progressWrap.dataset.presetHit === "1") {
       delete progressWrap.dataset.presetHit;
@@ -208,7 +213,7 @@ function buildPipProgressRow() {
   total.className = "pip-time-label";
   total.textContent = "0:00";
 
-  row.append(elapsed, progressWrap, total);
+  row.append(elapsed, progressWrap, total, hoverTime);
   return row;
 }
 
@@ -250,6 +255,15 @@ function syncPipProgress(doc, cfg) {
   splitsEl.style.inset = "0";
   splitsEl.style.zIndex = "10";
   splitsEl.style.pointerEvents = "none";
+
+  let hoverEl = doc.getElementById("pip-progress-hover");
+  if (!hoverEl) {
+    hoverEl = doc.createElement("div");
+    hoverEl.id = "pip-progress-hover";
+    hoverEl.className = "pip-progress-hover";
+    hoverEl.style.cssText = "position:fixed;display:none;pointer-events:none;z-index:10000;padding:2px 6px;border-radius:4px;font-size:10px;line-height:1.2;white-space:nowrap;background:var(--surface-2,#0f1013);color:var(--text,#e8ecf2);border:1px solid var(--line,#182c1e);transform:translate(-50%,-100%);";
+    row.appendChild(hoverEl);
+  }
 
   let activeRangeLayer = progressWrap.querySelector(".preset-time-range-highlight");
   if (!activeRangeLayer) {
@@ -297,15 +311,46 @@ function syncPipProgress(doc, cfg) {
   if (!progressWrap.dataset.pipSplitsBound) {
     progressWrap.dataset.pipSplitsBound = "1";
     progressWrap.addEventListener("pointermove", ev => {
-      const ranges = getPresetRanges(Math.max(1, (currentTrack && currentTrack.durationMs) || (lastState && lastState.duration) || 0));
+      if (ev.target.closest("#pip-volume-overlay")) {
+        hoverEl.style.display = "none";
+        return;
+      }
+      const activeDur = Math.max(1, (currentTrack && currentTrack.durationMs) || (lastState && lastState.duration) || 0);
+      const ranges = getPresetRanges(activeDur);
       const hitIdx = findSplitIdxAt(ev.clientX, ranges);
       progressWrap.style.cursor = hitIdx >= 0 ? "pointer" : "";
       for (let i = 0; i < splitsEl.children.length; i++) {
         splitsEl.children[i].classList.toggle("is-hover", i === hitIdx);
       }
+
+      const rect = progressWrap.getBoundingClientRect();
+      if (!rect.width || !currentTrack) {
+        hoverEl.style.display = "none";
+        return;
+      }
+
+      const snappedRange = hitIdx >= 0 ? ranges[hitIdx] : null;
+      const targetMs = snappedRange && typeof snappedRange.seekMs === "number"
+        ? snappedRange.seekMs
+        : Math.floor(Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width)) * activeDur);
+      const label = typeof formatMs === "function" ? formatMs(targetMs) : String(Math.floor(targetMs / 1000));
+      const tag = snappedRange
+        ? (ranges.length === 5 ? String(hitIdx + 1) : String.fromCharCode(65 + hitIdx))
+        : "";
+      hoverEl.textContent = tag ? `${tag} ${label}` : label;
+
+      const anchorX = snappedRange && typeof snappedRange.seekMs === "number"
+        ? rect.left + rect.width * Math.max(0, Math.min(1, snappedRange.seekMs / activeDur))
+        : ev.clientX;
+      const clampedX = Math.max(28, Math.min((doc.defaultView?.innerWidth || 584) - 28, anchorX));
+      const clampedY = Math.max(18, rect.top - 4);
+      hoverEl.style.left = clampedX + "px";
+      hoverEl.style.top = clampedY + "px";
+      hoverEl.style.display = "block";
     });
     progressWrap.addEventListener("pointerleave", () => {
       progressWrap.style.cursor = "";
+      hoverEl.style.display = "none";
       for (let i = 0; i < splitsEl.children.length; i++) {
         splitsEl.children[i].classList.remove("is-hover");
       }
@@ -1925,7 +1970,7 @@ function buildPipLayout(doc) {
   const ratingBtn = doc.createElement("button");
   ratingBtn.type = "button";
   ratingBtn.id = "pip-rating-btn";
-  ratingBtn.className = "np-shuffle pip-ctrl-btn";
+  ratingBtn.className = "np-shuffle pip-ctrl-btn pip-trtry-btn";
   ratingBtn.textContent = "●/●";
   ratingBtn.title = "Rating lists";
   ratingBtn.addEventListener("click", () => {

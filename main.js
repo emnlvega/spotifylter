@@ -112,6 +112,9 @@ async function onPlayerState(state) {
   markGridHasTrack();
   paintVersionsButton();
   refreshNpPanel();
+  if (sdkTrack && sdkTrack.uri !== prevUri) {
+    evictInactiveCacheTracks();
+  }
 }
 
 function syncHierarchyUI() {

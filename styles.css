@@ -2404,7 +2404,7 @@ body.auth-mode #auth-box {
   align-items: center;
   gap: 12px;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--white);
 }
 .preview-setting-row > span:first-child {
   min-width: 110px;
@@ -2742,10 +2742,18 @@ body.auth-mode #auth-box {
   cursor: pointer;
 }
 
+#np-preview-btn.active .np-preview-badge,
+.np-preview-badge.active {
+  background: var(--surface-2);
+  color: var(--white);
+}
+
+
 #np-preview-btn.active .np-preview-badge {
   background: var(--primaryGrad);
   color: var(--white);
 }
+
 
 .np-badge {
   position: absolute;
@@ -2760,7 +2768,7 @@ body.auth-mode #auth-box {
   background: var(--scndry4);
   border-color: transparent;
   color: var(--white);
-  border-radius: 0 0 0 5px;
+  border-radius: 0 5px 0 5px;
   cursor: pointer;
 }
 
@@ -3492,15 +3500,20 @@ body.pip-body {
 
 #player-view .np-shuffle.pip-ctrl-btn.pip-trtry-btn {
   background: var(--trtry4);
-  color: var(--trtry1);
+  color: var(--trtry3);
   border-color: var(--trtry1);
 }
 
-#player-view .np-shuffle.pip-ctrl-btn.pip-trtry-btn:hover,
+#player-view .np-shuffle.pip-ctrl-btn.pip-trtry-btn:hover{
+  background: var(--trtry2);
+  color: var(--trtry3);
+  border-color: var(--trtry1);
+}
+
 #player-view .np-shuffle.pip-ctrl-btn.pip-trtry-btn.active {
   background: var(--tertiaryGrad);
   border-color: var(--trtry1);
-  color: var(--bg);
+  color: var(--white);
 }
 
 @property --accent {
@@ -3792,8 +3805,8 @@ body.pip-body {
 
 .outline-btn-trtry[data-tool="tools"].cascade-on .tools-hierarchy-badge,
 .outline-btn-trtry[data-tool="tools"].active .tools-hierarchy-badge.is-on {
-  background: var(--primaryGrad);
-  color: var(--white);
+  background: var(--white);
+  color: var(--trtry1);
 }
 
 #track-list .track.playing,
@@ -3939,3 +3952,25 @@ body.pip-body {
   background: var(--white);
 }
 
+
+
+.preview-close-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 24px;
+  margin-top: -5px;
+  padding: 0;
+  background: var(--backgroundGrad3);
+  color: var(--text);
+  border: 0;
+  border-radius: var(--r-sm);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.preview-close-btn:hover {
+  color: var(--text);
+  background: var(--backgroundGrad3);
+}
