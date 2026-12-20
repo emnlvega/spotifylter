@@ -7,10 +7,10 @@
   --muted: rgb(72, 173, 86);
   --white: #ffffff;
   --grey: #777c8b;
-  --accent: rgb(29, 185, 84); 
-  --action: rgb(26, 145, 67);
-  --darkG: rgb(22, 102, 50);
-  --blackG: rgb(14, 39, 27);
+  --prmry1: rgb(29, 185, 84); 
+  --prmry2: rgb(26, 145, 67);
+  --prmry3: rgb(22, 102, 50);
+  --prmry4: rgb(14, 39, 27);
   --yellow: #d29922;
   --red: #da3633;
   --r-sm: 6px;
@@ -30,22 +30,22 @@
   --scndry5: rgb(11, 13, 15);
   --trtry5: rgb(11, 13, 15);
   --tertiaryGrad: linear-gradient(135deg, var(--trtry1), var(--trtry2));
-  --darkGrad: linear-gradient(135deg, var(--surface-2), var(--bg));
-  --darkGrad2: linear-gradient(135deg, var(--bg), var(--surface-2));
-  --primaryGrad: linear-gradient(135deg, var(--accent), var(--action));
+  --prmry3rad: linear-gradient(135deg, var(--surface-2), var(--bg));
+  --prmry3rad2: linear-gradient(135deg, var(--bg), var(--surface-2));
+  --primaryGrad: linear-gradient(135deg, var(--prmry1), var(--prmry2));
   --secondaryGrad: linear-gradient(135deg, var(--scndry1), var(--scndry2));
   --backgroundGrad: linear-gradient(90deg, var(--surface), color-mix(in srgb, var(--scndry4) 50%, transparent), var(--surface)),
     var(--surface);
   --backgroundGrad2: linear-gradient(90deg, var(--scndry4), color-mix(in srgb, var(--surface) 50%, transparent), var(--scndry4)),
     var(--surface);
-  --backgroundGrad3: linear-gradient(90deg, var(--darkG), color-mix(in srgb, var(--surface) 50%, transparent), var(--darkG)),
+  --backgroundGrad3: linear-gradient(90deg, var(--prmry3), color-mix(in srgb, var(--surface) 50%, transparent), var(--prmry3)),
     var(--surface);
-  --backgroundGrad4: linear-gradient(90deg, var(--darkG), color-mix(in srgb, var(--surface) 50%, transparent), var(--scndry4)),
+  --backgroundGrad4: linear-gradient(90deg, var(--prmry3), color-mix(in srgb, var(--surface) 50%, transparent), var(--scndry4)),
   var(--surface);
   --backgroundGrad5: linear-gradient(90deg, var(--trtry4), color-mix(in srgb, var(--surface) 50%, transparent), var(--trtry4)),
     var(--surface);
-  --btnGradprimaryON: linear-gradient(90deg, var(--action), var(--darkG));
-  --btnGradprimaryOFF: linear-gradient(135deg, var(--primary5), var(--darkG));
+  --btnGradprimaryON: linear-gradient(90deg, var(--prmry2), var(--prmry3));
+  --btnGradprimaryOFF: linear-gradient(135deg, var(--primary5), var(--prmry3));
   --btnGradsecondaryON: linear-gradient(90deg, var(--scndry1), var(--scndry3));
   --btnGradsecondaryOFF: linear-gradient(135deg, var(--scndry5), var(--scndry2));
   --btnGradtertiaryON: linear-gradient(90deg, var(--trtry1), var(--trtry2));
@@ -197,14 +197,14 @@ html {
     background-image: 
         radial-gradient(circle at var(--x-0) var(--y-0), var(--bg) var(--s-start-0), transparent var(--s-end-0)), 
         radial-gradient(circle at var(--x-1) var(--y-1), var(--bg) var(--s-start-1), transparent var(--s-end-1)), 
-        radial-gradient(circle at var(--x-2) var(--y-2), var(--darkG) var(--s-start-2), transparent var(--s-end-2)), 
-        radial-gradient(circle at var(--x-3) var(--y-3), var(--darkG) var(--s-start-3), transparent var(--s-end-3)), 
+        radial-gradient(circle at var(--x-2) var(--y-2), var(--prmry3) var(--s-start-2), transparent var(--s-end-2)), 
+        radial-gradient(circle at var(--x-3) var(--y-3), var(--prmry3) var(--s-start-3), transparent var(--s-end-3)), 
         radial-gradient(circle at var(--x-4) var(--y-4), var(--scndry2) var(--s-start-4), transparent var(--s-end-4)), 
-        radial-gradient(circle at var(--x-5) var(--y-5), var(--darkG) var(--s-start-5), transparent var(--s-end-5)), 
+        radial-gradient(circle at var(--x-5) var(--y-5), var(--prmry3) var(--s-start-5), transparent var(--s-end-5)), 
         radial-gradient(circle at var(--x-6) var(--y-6), var(--trtry2) var(--s-start-6), transparent var(--s-end-6)), 
         radial-gradient(circle at var(--x-7) var(--y-7), var(--scndry2) var(--s-start-7), transparent var(--s-end-7)), 
-        radial-gradient(circle at var(--x-8) var(--y-8), var(--darkG) var(--s-start-8), transparent var(--s-end-8)), 
-        radial-gradient(circle at var(--x-9) var(--y-9), var(--blackG) var(--s-start-9), transparent var(--s-end-9));
+        radial-gradient(circle at var(--x-8) var(--y-8), var(--prmry3) var(--s-start-8), transparent var(--s-end-8)), 
+        radial-gradient(circle at var(--x-9) var(--y-9), var(--prmry4) var(--s-start-9), transparent var(--s-end-9));
     animation: ani-your_css_selector_here 15s linear infinite alternate;
     background-blend-mode: normal;
     background-attachment: fixed;
@@ -254,7 +254,7 @@ button, input, select, textarea {
 
 button {
   background: var(--primaryGrad);
-  border: 1px solid var(--accent);
+  border: 1px solid var(--prmry1);
   border-radius: var(--r-sm);
 
   cursor: pointer;
@@ -263,7 +263,7 @@ button {
 
 button:hover {
   background: var(--backgroundGrad);
-  border: 1px solid var(--accent);
+  border: 1px solid var(--prmry1);
   border-radius: var(--r-sm);
   cursor: pointer;
   transition: background var(--fast), border-color var(--fast), transform var(--fast);
@@ -312,7 +312,7 @@ select, input[type="text"], input[type="password"], textarea {
 }
 
 select:focus, input:focus, textarea:focus {
-  border-color: var(--action);
+  border-color: var(--prmry2);
 }
 
 .hidden { display: none !important; }
@@ -508,9 +508,9 @@ select:focus, input:focus, textarea:focus {
     height: var(--np-art);
     border-radius: var(--r-lg);
     isolation: isolate;
-    --aura-c0: var(--accent);
+    --aura-c0: var(--prmry1);
     --aura-c1: var(--scndry1);
-    --aura-c2: var(--action);
+    --aura-c2: var(--prmry2);
     --aura-c3: var(--trtry1);
 }
 
@@ -606,7 +606,7 @@ select:focus, input:focus, textarea:focus {
 }
 .playBtn:hover,
 .playBtn:active {
-  color: var(--darkG);
+  color: var(--prmry3);
   background: var(--primaryGrad);
   width: 72px;
 }
@@ -628,7 +628,7 @@ select:focus, input:focus, textarea:focus {
 
 .songs-tools .np-toggle:hover,
 .songs-tools .np-toggle:active {
-  color: var(--darkG);
+  color: var(--prmry3);
 }
 
 #player-view .np-seeks button {
@@ -639,14 +639,14 @@ select:focus, input:focus, textarea:focus {
 }
 
 #player-view .np-seeks button:hover {
-  background: var(--accent);
+  background: var(--prmry1);
   color: var(--white);
 }
 
 #player-view .np-controls .np-nav {
   background: var(--secondaryGrad);
   color: var(--white);
-  border: 0px solid var(--accent);
+  border: 0px solid var(--prmry1);
   box-shadow: none;
   position: absolute;
   top: calc(var(--np-art) + 50px);
@@ -773,7 +773,7 @@ select:focus, input:focus, textarea:focus {
 }
 
 #track-list .track .track-unhide:hover {
-  color: var(--action);
+  color: var(--prmry2);
 }
 
 #target-grid {
@@ -791,7 +791,7 @@ select:focus, input:focus, textarea:focus {
   flex-direction: column;
   gap: 6px;
   padding: 8px;
-  background: var(--darkGrad);
+  background: var(--prmry3rad);
   border: 1px solid var(--scndry4);
   border-radius: var(--r-md);
   overflow: hidden;
@@ -808,11 +808,11 @@ select:focus, input:focus, textarea:focus {
 
 #target-grid button:hover {
   background: var(--surface-2);
-  border-color: var(--action);
+  border-color: var(--prmry2);
   transition: none;
 }
 
-#target-grid button.ok { border-color: var(--accent); }
+#target-grid button.ok { border-color: var(--prmry1); }
 #target-grid button.err { border-color: var(--red); }
 #target-grid button.pending { opacity: .6; }
 #target-grid button.hidden-tile {
@@ -850,14 +850,14 @@ select:focus, input:focus, textarea:focus {
   align-items: center;
   justify-content: center;
   border-radius: 1px;
-  background: var(--darkG);
+  background: var(--prmry3);
   color: var(--text);
   font-size: 14px;
   line-height: 1;
   cursor: pointer;
 }
 
-#target-grid .grid-minus:hover { color: var(--accent); }
+#target-grid .grid-minus:hover { color: var(--prmry1); }
 
 input[type="range"] {
   -webkit-appearance: none;
@@ -881,7 +881,7 @@ input[type="range"]::-moz-range-thumb {
   height: 14px;
   border: none;
   border-radius: 50%;
-  background: var(--action);
+  background: var(--prmry2);
   cursor: pointer;
 }
 
@@ -997,7 +997,7 @@ input[type="range"]::-moz-range-thumb {
 #player-view .np-shuffle {
   background: var(--scndry4);
   color: var(--scndry3);
-  border:1px solid var(--accent);
+  border:1px solid var(--prmry1);
   box-shadow: none;
   min-width: 72px;
   padding: 14px 12px;
@@ -1040,7 +1040,7 @@ input[type="range"]::-moz-range-thumb {
   flex-direction: column;
   gap: 4px;
   padding: 6px;
-  background: var(--darkGrad);
+  background: var(--prmry3rad);
   border: 1px solid var(--scndry4);
   border-radius: var(--r-sm);
   overflow: hidden;
@@ -1052,7 +1052,7 @@ input[type="range"]::-moz-range-thumb {
 }
 .source-tile.active {
   background: var(--primaryGrad);
-  border: 1px solid var(--accent);
+  border: 1px solid var(--prmry1);
 }
 .source-tile img {
   width: 100%;
@@ -1090,20 +1090,20 @@ input[type="range"]::-moz-range-thumb {
 }
 .skip-toggle:hover {
   background: var(--surface-2);
-  border-color: var(--action);
+  border-color: var(--prmry2);
 }
 .skip-toggle.on {
-  background: var(--action);
+  background: var(--prmry2);
   color: var(--white);
   border-color: transparent;
 }
 .skip-toggle.on:hover {
-  background: var(--darkG);
+  background: var(--prmry3);
 }
 
 #target-grid button.has-track {
   background: var(--btnGradprimaryON);
-  border-color: var(--accent);
+  border-color: var(--prmry1);
 }
 
 #target-grid button.has-track .grid-minus {
@@ -1132,18 +1132,18 @@ input[type="range"]::-moz-range-thumb {
   --y-6: 88%;
   --x-8: 67%;
   --y-8: 42%;
-  background-color: var(--accent);
+  background-color: var(--prmry1);
   background-image:
     radial-gradient(circle at var(--x-0) var(--y-0), var(--scndry1) var(--s-start-0), transparent var(--s-end-0)),
-    radial-gradient(circle at var(--x-1) var(--y-1), var(--accent) var(--s-start-1), transparent var(--s-end-1)),
-    radial-gradient(circle at var(--x-2) var(--y-2), var(--accent) var(--s-start-2), transparent var(--s-end-2)),
+    radial-gradient(circle at var(--x-1) var(--y-1), var(--prmry1) var(--s-start-1), transparent var(--s-end-1)),
+    radial-gradient(circle at var(--x-2) var(--y-2), var(--prmry1) var(--s-start-2), transparent var(--s-end-2)),
     radial-gradient(circle at var(--x-3) var(--y-3), var(--trtry1) var(--s-start-3), transparent var(--s-end-3)),
-    radial-gradient(circle at var(--x-4) var(--y-4), var(--accent) var(--s-start-4), transparent var(--s-end-4)),
-    radial-gradient(circle at var(--x-5) var(--y-5), var(--accent) var(--s-start-5), transparent var(--s-end-5)),
-    radial-gradient(circle at var(--x-6) var(--y-6), var(--accent) var(--s-start-6), transparent var(--s-end-6)),
+    radial-gradient(circle at var(--x-4) var(--y-4), var(--prmry1) var(--s-start-4), transparent var(--s-end-4)),
+    radial-gradient(circle at var(--x-5) var(--y-5), var(--prmry1) var(--s-start-5), transparent var(--s-end-5)),
+    radial-gradient(circle at var(--x-6) var(--y-6), var(--prmry1) var(--s-start-6), transparent var(--s-end-6)),
     radial-gradient(circle at var(--x-7) var(--y-7), var(--scndry1) var(--s-start-7), transparent var(--s-end-7)),
     radial-gradient(circle at var(--x-8) var(--y-8), var(--trtry1) var(--s-start-8), transparent var(--s-end-8)),
-    radial-gradient(circle at var(--x-9) var(--y-9), var(--accent) var(--s-start-9), transparent var(--s-end-9));
+    radial-gradient(circle at var(--x-9) var(--y-9), var(--prmry1) var(--s-start-9), transparent var(--s-end-9));
   animation: ani-your_css_selector_here 25s linear infinite alternate;
   background-blend-mode: normal;
   background-attachment: fixed;
@@ -1158,16 +1158,16 @@ input[type="range"]::-moz-range-thumb {
   flex-shrink: 0;
   background-color: var(--surface-2);
   background-image:
-    radial-gradient(circle at var(--x-0) var(--y-0), var(--darkG) var(--s-start-0), transparent var(--s-end-0)),
-    radial-gradient(circle at var(--x-1) var(--y-1), var(--darkG) var(--s-start-1), transparent var(--s-end-1)),
+    radial-gradient(circle at var(--x-0) var(--y-0), var(--prmry3) var(--s-start-0), transparent var(--s-end-0)),
+    radial-gradient(circle at var(--x-1) var(--y-1), var(--prmry3) var(--s-start-1), transparent var(--s-end-1)),
     radial-gradient(circle at var(--x-2) var(--y-2), var(--scndry3) var(--s-start-2), transparent var(--s-end-2)),
     radial-gradient(circle at var(--x-3) var(--y-3), var(--scndry3) var(--s-start-3), transparent var(--s-end-3)),
     radial-gradient(circle at var(--x-4) var(--y-4), var(--scndry3) var(--s-start-4), transparent var(--s-end-4)),
-    radial-gradient(circle at var(--x-5) var(--y-5), var(--darkG) var(--s-start-5), transparent var(--s-end-5)),
+    radial-gradient(circle at var(--x-5) var(--y-5), var(--prmry3) var(--s-start-5), transparent var(--s-end-5)),
     radial-gradient(circle at var(--x-6) var(--y-6), var(--trtry3) var(--s-start-6), transparent var(--s-end-6)),
     radial-gradient(circle at var(--x-7) var(--y-7), var(--scndry3) var(--s-start-7), transparent var(--s-end-7)),
-    radial-gradient(circle at var(--x-8) var(--y-8), var(--darkG) var(--s-start-8), transparent var(--s-end-8)),
-    radial-gradient(circle at var(--x-9) var(--y-9), var(--darkG) var(--s-start-9), transparent var(--s-end-9));
+    radial-gradient(circle at var(--x-8) var(--y-8), var(--prmry3) var(--s-start-8), transparent var(--s-end-8)),
+    radial-gradient(circle at var(--x-9) var(--y-9), var(--prmry3) var(--s-start-9), transparent var(--s-end-9));
   animation: ani-your_css_selector_here 15s linear infinite alternate;
   background-attachment: fixed;
   -webkit-mask: var(--logo-mask) center / contain no-repeat;
@@ -1351,7 +1351,7 @@ input[type="range"]::-moz-range-thumb {
 .tool-preview {
   margin: 0;
   font-size: 12px;
-  color: var(--accent);
+  color: var(--prmry1);
   font-weight: 600;
 }
 .tool-actions {
@@ -1360,13 +1360,13 @@ input[type="range"]::-moz-range-thumb {
   justify-content: flex-end;
 }
 .tool-create {
-  background: var(--accent);
+  background: var(--prmry1);
   color: var(--bg);
   border: none;
   font-weight: 700;
 }
 .tool-create:hover {
-  background: var(--accent);
+  background: var(--prmry1);
 }
 
 .hierarchy-toggle-row {
@@ -1451,7 +1451,7 @@ input[type="range"]::-moz-range-thumb {
   color: var(--text);
 }
 .hierarchy-option input:checked + span {
-  color: var(--accent);
+  color: var(--prmry1);
   font-weight: 600;
 }
 .hierarchy-dot {
@@ -1483,7 +1483,7 @@ body.auth-mode #auth-box {
   margin: 0;
   width: 100%;
   flex-shrink: 0;
-  background: var(--darkGrad);
+  background: var(--prmry3rad);
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   padding: 28px;
@@ -1498,7 +1498,7 @@ body.auth-mode #auth-box {
   width: 250px;
   height: 70px;
   display: inline-flex;
-  color: var(--accent);
+  color: var(--prmry1);
 }
 #auth-box .auth-logo svg {
   width: 100%;
@@ -1549,7 +1549,7 @@ body.auth-mode #auth-box {
   content: "+";
   margin-right: 8px;
   font-weight: 800;
-  color: var(--accent);
+  color: var(--prmry1);
 }
 
 #auth-box .auth-help[open] summary::before { content: "-"; }
@@ -1565,7 +1565,7 @@ body.auth-mode #auth-box {
 }
 
 #auth-box .auth-help a {
-  color: var(--accent);
+  color: var(--prmry1);
   text-decoration: none;
 }
 
@@ -1590,7 +1590,7 @@ body.auth-mode #auth-box {
 }
 
 #auth-box .auth-login {
-  background: var(--accent);
+  background: var(--prmry1);
   color: var(--bg);
   border: none;
   font-weight: 800;
@@ -1698,16 +1698,16 @@ body.auth-mode #auth-box {
   gap: 8px;
 }
 .target-toggle:hover {
-  border-color: var(--action);
+  border-color: var(--prmry2);
   color: var(--text);
 }
 .target-toggle.on {
-  background: var(--action);
+  background: var(--prmry2);
   color: var(--white);
 }
 .tool-tile.cascade-on {
   background: var(--primaryGrad);
-  border-color: var(--accent);
+  border-color: var(--prmry1);
   color: var(--bg);
 }
 .tool-tile.cascade-on i {
@@ -1731,7 +1731,7 @@ body.auth-mode #auth-box {
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: var(--darkG);
+  background: var(--prmry3);
   color: var(--text);
   font-size: 10px;
   line-height: 1;
@@ -1739,7 +1739,7 @@ body.auth-mode #auth-box {
   transition: color var(--fast);
 }
 #target-grid .grid-sync:hover {
-  color: var(--action);
+  color: var(--prmry2);
 }
 #target-grid .grid-sync.busy i {
   animation: grid-sync-spin .7s linear infinite;
@@ -1926,7 +1926,7 @@ body.auth-mode #auth-box {
 }
 #player-view .np-versions-btn:hover {
   color: var(--text);
-  border-color: var(--action);
+  border-color: var(--prmry2);
 }
 .versions-panel {
   position: absolute;
@@ -1961,7 +1961,7 @@ body.auth-mode #auth-box {
   border-color: var(--line);
 }
 .version-row.active {
-  border-color: var(--accent);
+  border-color: var(--prmry1);
 }
 .version-row img {
   width: 44px;
@@ -1999,13 +1999,13 @@ body.auth-mode #auth-box {
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: var(--action);
+  background: var(--prmry2);
   color: var(--white);
   border: none;
   font-size: 12px;
 }
 .version-play:hover {
-  background: var(--action);
+  background: var(--prmry2);
 }
 .versions-close {
   margin-top: 4px;
@@ -2047,7 +2047,7 @@ body.auth-mode #auth-box {
   display: flex;
   align-items: center;
   font-size: 11px;
-  color: var(--accent);
+  color: var(--prmry1);
   width: 100%;
   max-width: 220px;
 }
@@ -2159,11 +2159,11 @@ body.auth-mode #auth-box {
 }
 #target-grid button.moving {
   pointer-events: none;
-  border-color: var(--accent);
+  border-color: var(--prmry1);
   z-index: 4;
 }
 #target-grid button.reordering {
-  border-color: var(--action);
+  border-color: var(--prmry2);
 }
 
 #target-grid .reorder-arrow {
@@ -2176,7 +2176,7 @@ body.auth-mode #auth-box {
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: var(--action);
+  background: var(--prmry2);
   color: var(--white);
   font-size: 12px;
   cursor: pointer;
@@ -2269,7 +2269,7 @@ body.auth-mode #auth-box {
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: var(--accent) transparent;
+  scrollbar-color: var(--prmry1) transparent;
 }
 
 ::-webkit-scrollbar {
@@ -2322,7 +2322,7 @@ body.auth-mode #auth-box {
   color: var(--muted);
 }
 .np-grid-header button.active {
-  background: var(--accent);
+  background: var(--prmry1);
   color: var(--bg);
   border-color: transparent;
 }
@@ -2390,7 +2390,7 @@ body.auth-mode #auth-box {
   font-size: 9px;
   font-weight: 800;
   background: var(--bg);
-  color: var(--accent);
+  color: var(--prmry1);
   border-radius: 4px;
   padding: 1px 3px;
   line-height: 1;
@@ -2406,7 +2406,7 @@ body.auth-mode #auth-box {
   letter-spacing: .04em;
   padding: 2px 5px;
   border-radius: 4px;
-  background: var(--accent);
+  background: var(--prmry1);
   color: var(--bg);
   z-index: 2;
 }
@@ -2416,7 +2416,7 @@ body.auth-mode #auth-box {
   flex-direction: column;
   gap: 12px;
   padding: 14px 16px;
-  background: var(--darkGrad2);
+  background: var(--prmry3rad2);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   width: 100%;
@@ -2456,7 +2456,7 @@ body.auth-mode #auth-box {
 .preview-setting-input {
   width: 48px;
   background: var(--bg);
-  border: 1px solid var(--accent);
+  border: 1px solid var(--prmry1);
   border-radius: 4px;
   color: var(--text);
   font-weight: 700;
@@ -2505,7 +2505,7 @@ body.auth-mode #auth-box {
   position: fixed;
   z-index: 10000;
   background: var(--surface);
-  border: 1px solid var(--accent);
+  border: 1px solid var(--prmry1);
   border-radius: var(--r-sm);
   padding: 4px;
   display: flex;
@@ -2529,7 +2529,7 @@ body.auth-mode #auth-box {
 }
 
 .track-context-menu button:hover {
-  background: var(--accent);
+  background: var(--prmry1);
   color: var(--bg);
 }
 
@@ -2548,7 +2548,7 @@ body.auth-mode #auth-box {
   padding: 0;
   border: none;
   border-radius: var(--r-sm);
-  background: var(--darkG);
+  background: var(--prmry3);
   color: var(--text);
   font-size: 14px;
   font-weight: 700;
@@ -2558,7 +2558,7 @@ body.auth-mode #auth-box {
 }
 
 .np-grid-list .np-tile-btn:hover {
-  color: var(--accent);
+  color: var(--prmry1);
 }
 
 .np-grid-list.has-moving .track:not(.moving) {
@@ -2567,8 +2567,8 @@ body.auth-mode #auth-box {
 
 .np-grid-list .track.moving {
   pointer-events: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent);
+  border-color: var(--prmry1);
+  box-shadow: 0 0 0 2px var(--prmry1);
   transform: scale(1.04);
   z-index: 4;
 }
@@ -2709,7 +2709,7 @@ body.auth-mode #auth-box {
 }
 
 #source-grid .source-tile.moving {
-  border-color: var(--accent);
+  border-color: var(--prmry1);
   z-index: 4;
 }
 
@@ -2724,7 +2724,7 @@ body.auth-mode #auth-box {
   justify-content: center;
   padding: 0;
   border-radius: var(--r-sm);
-  background: var(--darkG);
+  background: var(--prmry3);
   color: var(--text);
   font-size: 11px;
   line-height: 1;
@@ -2742,7 +2742,7 @@ body.auth-mode #auth-box {
 
 #source-grid .grid-minus:hover,
 #source-grid .grid-edit:hover {
-  color: var(--accent);
+  color: var(--prmry1);
 }
 
 #np-preview-btn {
@@ -2797,7 +2797,7 @@ body.auth-mode #auth-box {
 }
 
 .np-badge:hover {
-  color: var(--action);
+  color: var(--prmry2);
   border-color: transparent;
 }
 
@@ -2819,7 +2819,7 @@ body.auth-mode #auth-box {
 }
 
 .np-badge.np-badge-left:hover {
-  color: var(--action);
+  color: var(--prmry2);
   border-color: transparent;
 }
 
@@ -2841,7 +2841,7 @@ body.auth-mode #auth-box {
 }
 
 .np-badge.np-badge-dark-left:hover {
-  color: var(--action);
+  color: var(--prmry2);
 }
 
 
@@ -3040,13 +3040,13 @@ body.pip-body {
 
 #player-view .np-controls.pip-controls button.pip-prev-btn,
 #player-view .np-controls.pip-controls button.pip-next-btn {
-  background: var(--darkG);
+  background: var(--prmry3);
   color: var(--white);
 }
 
 #player-view .np-controls.pip-controls button.pip-prev-btn:hover,
 #player-view .np-controls.pip-controls button.pip-next-btn:hover {
-  color: var(--action);
+  color: var(--prmry2);
 }
 
 #pip-mode-btn {
@@ -3084,7 +3084,7 @@ body.pip-body {
 
 #pip-mode-btn.active .pip-config-badge {
   background: var(--white);
-  color: var(--darkG);
+  color: var(--prmry3);
 }
 
 .pip-progress-row {
@@ -3130,7 +3130,7 @@ body.pip-body {
 }
 
 .pip-preset-seg.is-hover {
-  border-color: var(--action);
+  border-color: var(--prmry2);
 }
 
 .pip-preset-seg:last-child {
@@ -3169,10 +3169,10 @@ body.pip-body {
   flex: 1;
   min-width: 0;
   height: 10px;
-  background: var(--darkG);
+  background: var(--prmry3);
   margin: 0;
   cursor: pointer;
-  accent-color: var(--darkG);
+  accent-color: var(--prmry3);
 }
 
 
@@ -3220,7 +3220,7 @@ body.pip-body {
   gap: 8px;
   background: var(--btnGradprimaryON);
   padding: 8px 16px;
-  color: var(--blackG);
+  color: var(--prmry4);
   border: 0px solid transparent; 
   border-radius: var(--r-sm);
   font-size: 13px;
@@ -3238,7 +3238,7 @@ body.pip-body {
 }
 .fill-btn.active {
   background: var(--white);
-  color: var(--blackG);
+  color: var(--prmry4);
 }
 
 .stage-toggle-group {
@@ -3297,7 +3297,7 @@ body.pip-body {
   min-width: 25px;
   padding: 0;
   border-radius: 100%;
-  background: var(--darkGrad);
+  background: var(--prmry3rad);
   border: 2px solid color-mix(in srgb, var(--trtry1) 35%, transparent);
   cursor: pointer;
 }
@@ -3316,7 +3316,7 @@ body.pip-body {
 
 .np-rating-dot.active.rating-3 {
   background: var(--primaryGrad);
-  border-color: var(--accent);
+  border-color: var(--prmry1);
   opacity: 1;
 }
 
@@ -3327,7 +3327,7 @@ body.pip-body {
 .np-rating-pill:has(.np-rating-dot.active.rating-2) .np-rating-dot[data-rating="1"]:hover,
 .np-rating-pill:has(.np-rating-dot.active.rating-3) .np-rating-dot[data-rating="1"]:hover {
   border-radius: 100%;
-  background: var(--darkGrad);
+  background: var(--prmry3rad);
   border-color: var(--trtry1);
   border: 2px solid color-mix(in srgb, var(--trtry1) 100%, transparent);
   opacity: 1;
@@ -3340,7 +3340,7 @@ body.pip-body {
 .np-rating-pill:has(.np-rating-dot.active.rating-2) .np-rating-dot[data-rating="2"]:hover,
 .np-rating-pill:has(.np-rating-dot.active.rating-3) .np-rating-dot[data-rating="2"]:hover {
   border-radius: 100%;
-  background: var(--darkGrad);
+  background: var(--prmry3rad);
   border-color: var(--scndry1);
   border: 2px solid color-mix(in srgb, var(--scndry1) 100%, transparent);
   opacity: 1;
@@ -3351,9 +3351,9 @@ body.pip-body {
 .np-rating-pill:has(.np-rating-dot.active.rating-2) .np-rating-dot[data-rating="3"]:hover,
 .np-rating-pill:has(.np-rating-dot.active.rating-3) .np-rating-dot[data-rating="3"]:hover {
   border-radius: 100%;
-  background: var(--darkGrad);
-  border-color: var(--accent);
-  border: 2px solid color-mix(in srgb, var(--accent) 100%, transparent);
+  background: var(--prmry3rad);
+  border-color: var(--prmry1);
+  border: 2px solid color-mix(in srgb, var(--prmry1) 100%, transparent);
   opacity: 1;
 }
 
@@ -3361,7 +3361,7 @@ body.pip-body {
   font-size: 30px;
   font-weight: 700;
   line-height: 1;
-  color: var(--accent);
+  color: var(--prmry1);
   opacity: 1;
   user-select: none;
   pointer-events: none;
@@ -3376,7 +3376,7 @@ body.pip-body {
 }
 
 .np-rating-pill:has(.np-rating-dot[data-rating="1"]:hover) .np-rating-slash {
-  color: var(--accent);
+  color: var(--prmry1);
 }
 
 .np-rating-pill:has(.np-rating-dot[data-rating="2"]:hover) .np-rating-slash {
@@ -3390,7 +3390,7 @@ body.pip-body {
 @media (hover: none), (pointer: coarse), (max-width: 720px) {
   html.no-touch-hover .np-rating-dot:hover,
   html.no-touch-hover .np-rating-pill .np-rating-dot:hover {
-    background: var(--darkGrad) !important;
+    background: var(--prmry3rad) !important;
     border-color: color-mix(in srgb, var(--trtry1) 35%, transparent) !important;
     border-radius: 100% !important;
     opacity: 1 !important;
@@ -3408,7 +3408,7 @@ body.pip-body {
 
   html.no-touch-hover .np-rating-dot.active.rating-3:hover {
     background: var(--primaryGrad) !important;
-    border-color: var(--accent) !important;
+    border-color: var(--prmry1) !important;
   }
 }
 
@@ -3424,7 +3424,7 @@ body.pip-body {
   position: relative;
   z-index: 2;
   font-weight: 700;
-  color: var(--darkG);
+  color: var(--prmry3);
   pointer-events: none;
 }
 
@@ -3565,7 +3565,7 @@ body.pip-body {
   color: var(--white);
 }
 
-@property --accent {
+@property --prmry1 {
   syntax: "<color>";
   inherits: true;
   initial-value: rgb(29, 185, 84);
@@ -3583,19 +3583,19 @@ body.pip-body {
   initial-value: rgb(180, 165, 195);
 }
 
-@property --action {
+@property --prmry2 {
   syntax: "<color>";
   inherits: true;
   initial-value: rgb(26, 145, 67);
 }
 
-@property --darkG {
+@property --prmry3 {
   syntax: "<color>";
   inherits: true;
   initial-value: rgb(22, 102, 50);
 }
 
-@property --blackG {
+@property --prmry4 {
   syntax: "<color>";
   inherits: true;
   initial-value: rgb(14, 39, 27);
@@ -3651,10 +3651,10 @@ body.pip-body {
 
 :root {
   transition:
-    --accent 350ms ease,
-    --action 350ms ease,
-    --darkG 350ms ease,
-    --blackG 350ms ease,
+    --prmry1 350ms ease,
+    --prmry2 350ms ease,
+    --prmry3 350ms ease,
+    --prmry4 350ms ease,
     --line 350ms ease,
     --muted 350ms ease,
     --scndry1 350ms ease,
@@ -3799,7 +3799,7 @@ body.pip-body {
 
 .toggle input:checked + .toggle-track {
   background: var(--primaryGrad);
-  border-color: var(--accent);
+  border-color: var(--prmry1);
 }
 
 .toggle input:checked + .toggle-track .toggle-thumb {
@@ -3860,13 +3860,13 @@ body.pip-body {
 
 #track-list .track.playing,
 #track-list .track.manual-queued {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--prmry1) 55%, transparent);
 }
 
 .modalButtonSecondary {
-  background: var(--scndry3);
-  color: var(--scndry1);
-  border:0px solid var(--accent);
+  background: var(--scndry1);
+  color: var(--scndry2);
+  border:0px solid var(--prmry1);
   box-shadow: none;
   min-width: 72px;
   padding: 14px 12px;
@@ -3878,20 +3878,20 @@ body.pip-body {
 }
 
 .modalButtonSecondary:hover {
-  background: var(--scndry2);
-  border:0px solid var(--accent);
+  background: var(--scndry3);
+  border:0px solid var(--prmry1);
 }
 
 .modalButtonSecondary:active {
   background: var(--scndry2);
   color: var(--white);
-  border:0px solid var(--accent);
+  border:0px solid var(--prmry1);
 }
 
 .modalButtonPrimary {
-  background: var(--darkG);
-  color: var(--action);
-  border: 0px solid var(--accent);
+  background: var(--prmry1);
+  color: var(--prmry4);
+  border: 0px solid var(--prmry1);
   box-shadow: none;
   min-width: 72px;
   padding: 14px 12px;
@@ -3903,21 +3903,21 @@ body.pip-body {
 }
 
 .modalButtonPrimary:hover {
-  background: var(--accent);
-  border:0px solid var(--accent);
+  background: var(--prmry2);
+  border:0px solid var(--prmry1);
 }
 
 .modalButtonPrimary:active {
-  background: var(--accent);
+  background: var(--prmry1);
   color: var(--white);
-  border:0px solid var(--accent);
+  border:0px solid var(--prmry1);
 }
 
 
 .modalButtonTertiary {
   background: var(--trtry3);
   color: var(--trtry1);
-  border: 0px solid var(--accent);
+  border: 0px solid var(--prmry1);
   box-shadow: none;
   min-width: 72px;
   padding: 14px 12px;
@@ -3930,13 +3930,13 @@ body.pip-body {
 
 .modalButtonTertiary:hover {
   background: var(--trtry2);
-  border:0px solid var(--accent);
+  border:0px solid var(--prmry1);
 }
 
 .modalButtonTertiary:active {
   background: var(--trtry2);
   color: var(--white);
-  border:0px solid var(--accent);
+  border:0px solid var(--prmry1);
 }
 
 
@@ -4028,4 +4028,154 @@ body.pip-body {
 .queue-context-menu {
   background: var(--backgroundGrad);
   border: 0px solid transparent;
+}
+
+.album-scope-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  font-family: monospace;
+  font-size: 11px;
+}
+
+.album-scope-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.album-scope-label {
+  color: var(--scndry1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.album-scope-clear {
+  padding: 3px 8px;
+  font-size: 10px;
+  font-family: monospace;
+  flex-shrink: 0;
+}
+
+.album-scope-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.album-scope-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 5px 4px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  font-family: monospace;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.album-scope-btn:hover {
+  background: var(--surface-2);
+  border-color: var(--scndry1);
+}
+
+.album-scope-btn.active {
+  background: var(--prmry3rad);
+  border-color: var(--prmry1);
+  color: var(--prmry1);
+}
+
+.album-scope-visual {
+  width: 100%;
+  height: 10px;
+  border-radius: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.album-scope-btn.scope-auto .album-scope-visual {
+  background: linear-gradient(90deg, var(--prmry1), var(--scndry1), var(--trtry1));
+}
+
+.album-scope-btn.scope-analogous .album-scope-visual {
+  background: linear-gradient(90deg, var(--prmry1), var(--prmry2), var(--prmry3));
+}
+
+.album-scope-btn.scope-highContrast .album-scope-visual {
+  background: linear-gradient(90deg, var(--prmry1) 0 48%, var(--trtry1) 52% 100%);
+}
+
+.album-scope-btn.scope-bordered .album-scope-visual {
+  background: var(--bg);
+  box-shadow: inset 0 0 0 2px var(--scndry1);
+}
+
+.album-scope-btn.scope-monochrome .album-scope-visual {
+  background: linear-gradient(90deg, #d8dde3, #6d747c, #24282d);
+}
+
+.album-scope-text {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  .album-scope-row {
+    gap: 3px;
+  }
+  .album-scope-btn {
+    padding: 4px 2px;
+    font-size: 8px;
+  }
+  .album-scope-visual {
+    height: 8px;
+  }
+}
+
+.mobile-tab-bar {
+  display: none;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.mobile-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--btnGradprimaryOFF);
+  padding: 7px 10px;
+  color: var(--primary5);
+  border: 0px solid transparent;
+  border-radius: var(--r-sm);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  cursor: pointer;
+}
+
+.mobile-tab-btn:hover {
+  background: var(--btnGradprimaryON);
+  border: 0px solid transparent;
+}
+
+.mobile-tab-btn.active {
+  background: var(--btnGradprimaryON);
+  color: var(--white);
 }

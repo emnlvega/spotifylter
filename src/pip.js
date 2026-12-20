@@ -729,7 +729,7 @@ function syncTrackListPip(forceSync = false) {
     pipTitleBar = doc.createElement("div");
     pipTitleBar.id = "pip-track-title-bar";
     pipTitleBar.className = "pip-track-title-bar";
-    pipTitleBar.style.cssText = "display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;width:100%;padding:5px 8px;border-radius:var(--r-sm);background:var(--darkGrad);border:1px solid var(--line);overflow:visible;flex-shrink:0;position:relative;";
+    pipTitleBar.style.cssText = "display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;width:100%;padding:5px 8px;border-radius:var(--r-sm);background:var(--prmry3rad);border:1px solid var(--line);overflow:visible;flex-shrink:0;position:relative;";
 
     const pipTitleImg = doc.createElement("img");
     pipTitleImg.id = "pip-track-title-img";
@@ -777,7 +777,7 @@ function syncTrackListPip(forceSync = false) {
         const pBtn = doc.createElement("button");
         pBtn.type = "button";
         pBtn.title = entry.label || name;
-        pBtn.style.cssText = `width:34px;height:34px;padding:0;border-radius:4px;overflow:hidden;cursor:pointer;background:var(--bg);border:1px solid ${name === currentListName ? "var(--accent)" : "var(--line)"};`;
+        pBtn.style.cssText = `width:34px;height:34px;padding:0;border-radius:4px;overflow:hidden;cursor:pointer;background:var(--bg);border:1px solid ${name === currentListName ? "var(--prmry1)" : "var(--line)"};`;
         const pImg = doc.createElement("img");
         pImg.alt = "";
         pImg.style.cssText = "width:100%;height:100%;object-fit:cover;display:block;";
@@ -939,7 +939,7 @@ function syncTrackListPip(forceSync = false) {
     const paintSelected = (card, isSel) => {
       card.classList.toggle("batch-selected", isSel);
       card.classList.toggle("selected", isSel);
-      card.style.outline = isSel ? "2px solid var(--accent)" : "";
+      card.style.outline = isSel ? "2px solid var(--prmry1)" : "";
       card.style.outlineOffset = isSel ? "-2px" : "";
       card.style.background = isSel ? "var(--surface-2)" : "";
     };
@@ -1066,7 +1066,7 @@ function syncTrackListPip(forceSync = false) {
         if (!hitCard) {
           if (!selBox) {
             selBox = doc.createElement("div");
-            selBox.style.cssText = "position:fixed;border:1px solid var(--accent);background:color-mix(in srgb, var(--accent) 18%, transparent);pointer-events:none;z-index:9998;";
+            selBox.style.cssText = "position:fixed;border:1px solid var(--prmry1);background:color-mix(in srgb, var(--prmry1) 18%, transparent);pointer-events:none;z-index:9998;";
             doc.body.appendChild(selBox);
           }
           const left = Math.min(startX, moveEv.clientX);
@@ -1491,10 +1491,10 @@ async function toggleTrackListPip(forcePip = false) {
         --muted: rgb(72, 173, 86);
         --white: #ffffff;
         --grey: #777c8b;
-        --accent: rgb(29, 185, 84);
-        --action: rgb(26, 145, 67);
-        --darkG: rgb(22, 102, 50);
-        --blackG: rgb(14, 39, 27);
+        --prmry1: rgb(29, 185, 84);
+        --prmry2: rgb(26, 145, 67);
+        --prmry3: rgb(22, 102, 50);
+        --prmry4: rgb(14, 39, 27);
         --yellow: #d29922;
         --red: #da3633;
         --r-sm: 6px;
@@ -1506,15 +1506,15 @@ async function toggleTrackListPip(forcePip = false) {
         --scndry2: rgb(110, 120, 130);
         --scndry3: rgb(70, 78, 86);
         --scndry4: rgb(22, 26, 30);
-        --darkGrad: linear-gradient(135deg, var(--surface-2), var(--bg));
-        --darkGrad2: linear-gradient(135deg, var(--bg), var(--surface-2));
-        --primaryGrad: linear-gradient(135deg, var(--accent), var(--action));
+        --prmry3rad: linear-gradient(135deg, var(--surface-2), var(--bg));
+        --prmry3rad2: linear-gradient(135deg, var(--bg), var(--surface-2));
+        --primaryGrad: linear-gradient(135deg, var(--prmry1), var(--prmry2));
         --secondaryGrad: linear-gradient(135deg, var(--scndry1), var(--scndry2));
         --backgroundGrad: linear-gradient(90deg, var(--surface), color-mix(in srgb, var(--scndry4) 50%, transparent), var(--surface)),
           var(--surface);
         --backgroundGrad2: linear-gradient(90deg, var(--scndry4), color-mix(in srgb, var(--surface) 50%, transparent), var(--scndry4)),
           var(--surface);
-        --backgroundGrad3: linear-gradient(90deg, var(--darkG), color-mix(in srgb, var(--surface) 50%, transparent), var(--darkG)),
+        --backgroundGrad3: linear-gradient(90deg, var(--prmry3), color-mix(in srgb, var(--surface) 50%, transparent), var(--prmry3)),
           var(--surface);
       }
       *, *::before, *::after {
@@ -1607,7 +1607,7 @@ async function toggleTrackListPip(forcePip = false) {
         padding: 5px !important;
         height: var(--pip-card-h, 110px) !important;
         border-radius: var(--r-md);
-        background: var(--darkGrad);
+        background: var(--prmry3rad);
         border: 1px solid var(--surface-2);
         cursor: pointer;
         overflow: hidden;
@@ -1627,11 +1627,11 @@ async function toggleTrackListPip(forcePip = false) {
       .pip-track-scroll .np-grid-list .track[aria-current="true"],
       .pip-track-scroll #track-list > *[aria-current="true"] {
         background: var(--primaryGrad);
-        border-color: var(--accent);
+        border-color: var(--prmry1);
       }
       .pip-track-scroll .np-grid-list .track:hover,
       .pip-track-scroll #track-list > *:hover {
-        border-color: var(--accent);
+        border-color: var(--prmry1);
       }
       .pip-track-scroll .np-grid-list .track img,
       .pip-track-scroll #track-list img {

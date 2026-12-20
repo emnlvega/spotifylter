@@ -76,24 +76,24 @@ function refreshArtAuraColors(colors = {}) {
   const wrap = document.querySelector("#player-view .np-art-wrap");
   if (!wrap) return;
   const styles = getComputedStyle(document.documentElement);
-  const accent = colors.accent || styles.getPropertyValue("--accent").trim();
-  const action = colors.action || styles.getPropertyValue("--action").trim();
+  const prmry1 = colors.prmry1 || styles.getPropertyValue("--prmry1").trim();
+  const prmry2 = colors.prmry2 || styles.getPropertyValue("--prmry2").trim();
   const scndry1 = colors.scndry1 || styles.getPropertyValue("--scndry1").trim();
   const trtry1 = colors.trtry1 || styles.getPropertyValue("--trtry1").trim();
-  if (accent) wrap.style.setProperty("--aura-c0", accent);
+  if (prmry1) wrap.style.setProperty("--aura-c0", prmry1);
   if (scndry1) wrap.style.setProperty("--aura-c1", scndry1);
-  if (action) wrap.style.setProperty("--aura-c2", action);
+  if (prmry2) wrap.style.setProperty("--aura-c2", prmry2);
   if (trtry1) wrap.style.setProperty("--aura-c3", trtry1);
   clearTimeout(wrap._auraSyncTimer);
   wrap._auraSyncTimer = setTimeout(() => {
     const settled = getComputedStyle(document.documentElement);
-    const sAccent = settled.getPropertyValue("--accent").trim();
-    const sAction = settled.getPropertyValue("--action").trim();
+    const sPrmry1 = settled.getPropertyValue("--prmry1").trim();
+    const sPrmry2 = settled.getPropertyValue("--prmry2").trim();
     const sScndry1 = settled.getPropertyValue("--scndry1").trim();
     const sTrtry1 = settled.getPropertyValue("--trtry1").trim();
-    if (sAccent) wrap.style.setProperty("--aura-c0", sAccent);
+    if (sPrmry1) wrap.style.setProperty("--aura-c0", sPrmry1);
     if (sScndry1) wrap.style.setProperty("--aura-c1", sScndry1);
-    if (sAction) wrap.style.setProperty("--aura-c2", sAction);
+    if (sPrmry2) wrap.style.setProperty("--aura-c2", sPrmry2);
     if (sTrtry1) wrap.style.setProperty("--aura-c3", sTrtry1);
   }, 360);
 }
@@ -686,29 +686,29 @@ function applyHue(h, s = 0.73, l = 0.42) {
   const leadL = clampLeadLightness(l, h, sat, 0.42);
 
   if (sat === 0) {
-    const accentRgb = hslToRgb(0, 0, leadL);
-    const actionRgb = hslToRgb(0, 0, Math.max(0.1, leadL - 0.10));
-    root.style.setProperty("--accent", accentRgb);
-    root.style.setProperty("--action", actionRgb);
-    root.style.setProperty("--darkG", hslToRgb(0, 0, 0.18));
-    root.style.setProperty("--blackG", hslToRgb(0, 0, 0.08));
+    const prmry1Rgb = hslToRgb(0, 0, leadL);
+    const prmry2Rgb = hslToRgb(0, 0, Math.max(0.1, leadL - 0.10));
+    root.style.setProperty("--prmry1", prmry1Rgb);
+    root.style.setProperty("--prmry2", prmry2Rgb);
+    root.style.setProperty("--prmry3", hslToRgb(0, 0, 0.18));
+    root.style.setProperty("--prmry4", hslToRgb(0, 0, 0.08));
     root.style.setProperty("--line", hslToRgb(0, 0, 0.22));
     root.style.setProperty("--muted", hslToRgb(0, 0, 0.50));
     root.style.setProperty("--primary5", hslToRgb(0, 0, 0.03));
-    refreshArtAuraColors({ accent: accentRgb, action: actionRgb });
+    refreshArtAuraColors({ prmry1: prmry1Rgb, prmry2: prmry2Rgb });
     return;
   }
 
-  const accentRgb = hslToRgb(h, sat, leadL);
-  const actionRgb = hslToRgb(h, sat * 0.95, Math.max(0.1, leadL - 0.08));
-  root.style.setProperty("--accent", accentRgb);
-  root.style.setProperty("--action", actionRgb);
-  root.style.setProperty("--darkG", hslToRgb(h, sat * 0.85, 0.24));
-  root.style.setProperty("--blackG", hslToRgb(h, sat * 0.65, 0.10));
+  const prmry1Rgb = hslToRgb(h, sat, leadL);
+  const prmry2Rgb = hslToRgb(h, sat * 0.95, Math.max(0.1, leadL - 0.08));
+  root.style.setProperty("--prmry1", prmry1Rgb);
+  root.style.setProperty("--prmry2", prmry2Rgb);
+  root.style.setProperty("--prmry3", hslToRgb(h, sat * 0.85, 0.24));
+  root.style.setProperty("--prmry4", hslToRgb(h, sat * 0.65, 0.10));
   root.style.setProperty("--line", hslToRgb(h, sat * 0.4, 0.13));
   root.style.setProperty("--muted", hslToRgb(h, sat * 0.55, 0.48));
   root.style.setProperty("--primary5", hslToRgb(h, sat * 0.50, 0.04));
-  refreshArtAuraColors({ accent: accentRgb, action: actionRgb });
+  refreshArtAuraColors({ prmry1: prmry1Rgb, prmry2: prmry2Rgb });
 }
 
 function applySecondaryHue(h, s = 0.73, l = 0.52) {
@@ -761,7 +761,7 @@ function applyTertiaryHue(h, s = 0.73, l = 0.54) {
   refreshArtAuraColors({ trtry1: trtry1Rgb });
 }
 
-function createToolModalSurface({ id, title, hint, badgeText, accentVar = "var(--accent)", buttonVariant = "tertiary", maxWidth = "540px", onClose }) {
+function createToolModalSurface({ id, title, hint, badgeText, accentVar = "var(--prmry1)", buttonVariant = "tertiary", maxWidth = "540px", onClose }) {
   const buttonClasses = {
     primary: "modalButtonPrimary",
     secondary: "modalButtonSecondary",
@@ -772,7 +772,7 @@ function createToolModalSurface({ id, title, hint, badgeText, accentVar = "var(-
   const panel = document.createElement("div");
   panel.id = id;
   panel.className = "tool-panel";
-  panel.style.cssText = `max-width:${maxWidth};background-color:var(--bg);background-image:radial-gradient(circle at var(--x-0) var(--y-0),var(--bg) var(--s-start-0),transparent var(--s-end-0)),radial-gradient(circle at var(--x-1) var(--y-1),var(--bg) var(--s-start-1),transparent var(--s-end-1)),radial-gradient(circle at var(--x-2) var(--y-2),var(--darkG) var(--s-start-2),transparent var(--s-end-2)),radial-gradient(circle at var(--x-3) var(--y-3),var(--darkG) var(--s-start-3),transparent var(--s-end-3)),radial-gradient(circle at var(--x-4) var(--y-4),var(--scndry2) var(--s-start-4),transparent var(--s-end-4)),radial-gradient(circle at var(--x-5) var(--y-5),var(--darkG) var(--s-start-5),transparent var(--s-end-5)),radial-gradient(circle at var(--x-6) var(--y-6),var(--trtry2) var(--s-start-6),transparent var(--s-end-6)),radial-gradient(circle at var(--x-7) var(--y-7),var(--scndry2) var(--s-start-7),transparent var(--s-end-7)),radial-gradient(circle at var(--x-8) var(--y-8),var(--darkG) var(--s-start-8),transparent var(--s-end-8)),radial-gradient(circle at var(--x-9) var(--y-9),var(--blackG) var(--s-start-9),transparent var(--s-end-9));background-blend-mode:normal;background-attachment:fixed;border:0px solid color-mix(in srgb,${accentVar} 55%,var(--line));box-shadow:0 16px 40px rgba(0,0,0,0.65);position:relative;overflow:hidden;contain:none;`;
+  panel.style.cssText = `max-width:${maxWidth};background-color:var(--bg);background-image:radial-gradient(circle at var(--x-0) var(--y-0),var(--bg) var(--s-start-0),transparent var(--s-end-0)),radial-gradient(circle at var(--x-1) var(--y-1),var(--bg) var(--s-start-1),transparent var(--s-end-1)),radial-gradient(circle at var(--x-2) var(--y-2),var(--prmry3) var(--s-start-2),transparent var(--s-end-2)),radial-gradient(circle at var(--x-3) var(--y-3),var(--prmry3) var(--s-start-3),transparent var(--s-end-3)),radial-gradient(circle at var(--x-4) var(--y-4),var(--scndry2) var(--s-start-4),transparent var(--s-end-4)),radial-gradient(circle at var(--x-5) var(--y-5),var(--prmry3) var(--s-start-5),transparent var(--s-end-5)),radial-gradient(circle at var(--x-6) var(--y-6),var(--trtry2) var(--s-start-6),transparent var(--s-end-6)),radial-gradient(circle at var(--x-7) var(--y-7),var(--scndry2) var(--s-start-7),transparent var(--s-end-7)),radial-gradient(circle at var(--x-8) var(--y-8),var(--prmry3) var(--s-start-8),transparent var(--s-end-8)),radial-gradient(circle at var(--x-9) var(--y-9),var(--prmry4) var(--s-start-9),transparent var(--s-end-9));background-blend-mode:normal;background-attachment:fixed;border:0px solid color-mix(in srgb,${accentVar} 55%,var(--line));box-shadow:0 16px 40px rgba(0,0,0,0.65);position:relative;overflow:hidden;contain:none;`;
 
   const head = document.createElement("div");
   head.className = "tool-head";
@@ -789,7 +789,7 @@ function createToolModalSurface({ id, title, hint, badgeText, accentVar = "var(-
   if (badgeText) {
     const badge = document.createElement("span");
     badge.textContent = badgeText;
-    badge.style.cssText = `font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;padding:2px 7px;border-radius:var(--r-sm);background:var(--darkGrad);color:${accentVar};border:1px solid color-mix(in srgb,${accentVar} 45%,transparent);`;
+    badge.style.cssText = `font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;padding:2px 7px;border-radius:var(--r-sm);background:var(--prmry3rad);color:${accentVar};border:1px solid color-mix(in srgb,${accentVar} 45%,transparent);`;
     titleWrap.appendChild(badge);
   }
 
@@ -814,7 +814,7 @@ function createToolModalSurface({ id, title, hint, badgeText, accentVar = "var(-
   return { panel, close };
 }
 
-function createToolOverlayShell(maxWidth = "540px", gradVar = "var(--backgroundGrad4)", accentVar = "var(--accent)") {
+function createToolOverlayShell(maxWidth = "540px", gradVar = "var(--backgroundGrad4)", accentVar = "var(--prmry1)") {
   const overlay = document.createElement("div");
   overlay.style.cssText = "position:fixed;inset:0;background:rgba(6,8,12,0.82);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;z-index:1000;padding:16px;";
 
@@ -824,6 +824,17 @@ function createToolOverlayShell(maxWidth = "540px", gradVar = "var(--backgroundG
 
   overlay.appendChild(box);
   return { overlay, box };
+}
+
+async function fetchWixAlbumColorOverride(key) {
+  if (!key || !ALBUM_COLORS_URL || typeof getToken !== "function") return null;
+  const token = await getToken();
+  if (!token) return null;
+  const res = await fetch(`${ALBUM_COLORS_URL}?accessToken=${encodeURIComponent(token)}`);
+  if (!res.ok) return null;
+  const data = await res.json().catch(() => ({}));
+  if (data.error || !Array.isArray(data.items)) return null;
+  return data.items.find(item => item && item.albumKey === key) || null;
 }
 
 function openColorTool() {
@@ -881,7 +892,7 @@ function openColorTool() {
     return (recents.length && recents[0].image) || null;
   };
 
-  const { overlay, box: panel } = createToolOverlayShell("620px", "var(--backgroundGrad4)", "var(--accent)");
+  const { overlay, box: panel } = createToolOverlayShell("620px", "var(--backgroundGrad4)", "var(--prmry1)");
   overlay.id = "color-tool-modal";
   overlay.style.background = "transparent";
   overlay.style.backdropFilter = "none";
@@ -901,7 +912,7 @@ function openColorTool() {
 
   const head = document.createElement("div");
   head.className = "tool-head";
-  head.style.cssText = "padding-bottom:10px;border-bottom:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));gap:10px;";
+  head.style.cssText = "padding-bottom:10px;border-bottom:1px solid color-mix(in srgb,var(--prmry1) 35%,var(--line));gap:10px;";
   const titleWrap = document.createElement("div");
   titleWrap.style.cssText = "display:flex;align-items:center;gap:8px;min-width:0;";
   const h3 = document.createElement("h3");
@@ -929,7 +940,7 @@ function openColorTool() {
       lastSeenTrackKey = nextKey;
       const nextOv = typeof getAlbumColorOverride === "function" ? getAlbumColorOverride(currentTrack) : null;
       categoryOverride = (nextOv && nextOv.category) || "auto";
-      categorySelect.value = categoryOverride;
+      paintScopeRow();
       coverParams = {
         ...resolveCoverColorParams(),
         ...(nextOv && nextOv.params ? nextOv.params : {})
@@ -993,7 +1004,7 @@ function openColorTool() {
   panel.appendChild(hint);
 
   const mobileTabs = document.createElement("div");
-  mobileTabs.style.cssText = "display:none;grid-template-columns:repeat(3,1fr);gap:6px;";
+  mobileTabs.className = "mobile-tab-bar";
   const mobileMain = document.createElement("div");
   mobileMain.style.cssText = "display:flex;flex-direction:column;gap:8px;";
 
@@ -1007,17 +1018,29 @@ function openColorTool() {
     const mobile = isMobile();
     mobileTabs.style.display = mobile ? "grid" : "none";
     hint.style.display = mobile ? "none" : "";
-    if (typeof confirmBtn !== "undefined") {
+    if (typeof confirmBtn !== "undefined" && typeof resetBtn !== "undefined" && typeof syncBtn !== "undefined") {
       if (mobile) {
+        if (syncBtn.parentElement !== headRight) {
+          headRight.insertBefore(syncBtn, close);
+        }
         if (confirmBtn.parentElement !== headRight || confirmBtn.nextSibling !== close) {
           headRight.insertBefore(confirmBtn, close);
         }
+        syncBtn.style.display = "inline-flex";
+        syncBtn.style.padding = "5px 8px";
+        syncBtn.style.fontSize = "11px";
         confirmBtn.style.padding = "5px 9px";
         confirmBtn.style.fontSize = "11px";
       } else {
+        if (syncBtn.parentElement !== actions) {
+          actions.insertBefore(syncBtn, rightActions);
+        }
         if (confirmBtn.parentElement !== rightActions) {
           rightActions.appendChild(confirmBtn);
         }
+        syncBtn.style.display = "";
+        syncBtn.style.padding = "";
+        syncBtn.style.fontSize = "";
         confirmBtn.style.padding = "";
         confirmBtn.style.fontSize = "";
       }
@@ -1047,14 +1070,14 @@ function openColorTool() {
       mobileMain.append(controlsHost, sliderWrap, satWrap, copyRow);
     }
     for (const [id, btn] of Object.entries(mobileTabBtns)) {
-      btn.className = id === mobileTab ? "modalButtonPrimary modalButtonPrimaryactive" : "modalButtonSecondary";
-      btn.style.cssText = "padding:5px 6px;font-size:11px;font-weight:700;";
+      btn.classList.toggle("active", id === mobileTab);
     }
   };
 
   for (const [id, label] of tabDefs) {
     const btn = document.createElement("button");
     btn.type = "button";
+    btn.className = "mobile-tab-btn";
     btn.textContent = label;
     btn.addEventListener("click", () => {
       mobileTab = id;
@@ -1066,7 +1089,7 @@ function openColorTool() {
   panel.append(mobileTabs, mobileMain);
 
   const adaptiveRow = document.createElement("div");
-  adaptiveRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:9px 12px;background:var(--btnGradprimaryON);border:1px solid color-mix(in srgb,var(--accent) 40%,var(--line));border-radius:var(--r-sm);";
+  adaptiveRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:9px 12px;background:var(--btnGradprimaryON);border:1px solid color-mix(in srgb,var(--prmry1) 40%,var(--line));border-radius:var(--r-sm);";
   const adaptiveLabel = document.createElement("span");
   adaptiveLabel.textContent = "Adaptive Color";
   adaptiveLabel.style.cssText = "font-size:13px;font-weight:700;color:var(--text);";
@@ -1076,12 +1099,14 @@ function openColorTool() {
   adaptiveToggle.innerHTML = adaptiveActive ? '<i class="fa-solid fa-toggle-on"></i><span>ON</span>' : '<i class="fa-solid fa-toggle-off"></i><span>OFF</span>';
 
   const selectorBox = document.createElement("div");
-  selectorBox.style.cssText = "display:flex;flex-direction:column;gap:8px;padding:11px 12px;background:var(--darkGrad);border:1px solid color-mix(in srgb,var(--scndry1) 35%,var(--line));border-radius:var(--r-sm);";
+  selectorBox.style.cssText = "display:flex;flex-direction:column;gap:8px;padding:11px 12px;background:var(--prmry3rad);border:1px solid color-mix(in srgb,var(--scndry1) 35%,var(--line));border-radius:var(--r-sm);";
 
   const albumBar = document.createElement("div");
-  albumBar.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:7px 9px;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-sm);font-family:monospace;font-size:11px;";
+  albumBar.className = "album-scope-bar";
+  const albumTop = document.createElement("div");
+  albumTop.className = "album-scope-top";
   const albumInfo = document.createElement("span");
-  albumInfo.style.cssText = "color:var(--scndry1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px;";
+  albumInfo.className = "album-scope-label";
   const syncAlbumLabel = () => {
     const key = typeof albumOverrideKey === "function" ? albumOverrideKey(currentTrack) : "";
     albumInfo.textContent = key ? `Album scope: ${key}` : "Album scope: global";
@@ -1089,38 +1114,15 @@ function openColorTool() {
   };
   syncAlbumLabel();
 
-  const categoryWrap = document.createElement("div");
-  categoryWrap.style.cssText = "display:flex;align-items:center;gap:6px;";
-  const categorySelect = document.createElement("select");
-  categorySelect.style.cssText = "background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:var(--r-sm);padding:3px 7px;font-family:monospace;font-size:11px;";
-  for (const [val, text] of [
-    ["auto", "Category: Auto"],
-    ["monochrome", "Monochrome"],
-    ["bordered", "Bordered"],
-    ["highContrast", "High Contrast"],
-    ["analogous", "Analogous"]
-  ]) {
-    const opt = document.createElement("option");
-    opt.value = val;
-    opt.textContent = text;
-    categorySelect.appendChild(opt);
-  }
-  categorySelect.value = categoryOverride;
-  categorySelect.addEventListener("change", () => {
-    categoryOverride = categorySelect.value;
-    syncCoverLivePreview();
-  });
-
   const clearAlbumBtn = document.createElement("button");
   clearAlbumBtn.type = "button";
-  clearAlbumBtn.className = "modalButtonTertiary";
+  clearAlbumBtn.className = "modalButtonTertiary album-scope-clear";
   clearAlbumBtn.textContent = "Clear Album";
-  clearAlbumBtn.style.cssText = "padding:3px 8px;font-size:10px;font-family:monospace;";
   clearAlbumBtn.addEventListener("click", () => {
     if (!currentTrack || typeof writeAlbumColorOverride !== "function") return;
     writeAlbumColorOverride(currentTrack, null);
     categoryOverride = "auto";
-    categorySelect.value = "auto";
+    paintScopeRow();
     coverParams = resolveCoverColorParams();
     directSlotHues = { primary: null, secondary: null, tertiary: null };
     for (const [k, obj] of Object.entries(paramInputs)) {
@@ -1132,8 +1134,95 @@ function openColorTool() {
     syncCoverLivePreview();
     if (typeof setFeedback === "function") setFeedback("Cleared album color override", false);
   });
-  categoryWrap.append(categorySelect, clearAlbumBtn);
-  albumBar.append(albumInfo, categoryWrap);
+  albumTop.append(albumInfo, clearAlbumBtn);
+
+  const scopeRow = document.createElement("div");
+  scopeRow.className = "album-scope-row";
+  const scopeDefs = [
+    ["auto", "Auto"],
+    ["analogous", "Analogous"],
+    ["highContrast", "High Contrast"],
+    ["bordered", "Border"],
+    ["monochrome", "Monochrome"]
+  ];
+  const scopeBtns = {};
+  const paintScopeRow = () => {
+    for (const [val, btn] of Object.entries(scopeBtns)) {
+      btn.classList.toggle("active", categoryOverride === val);
+    }
+  };
+  for (const [val, label] of scopeDefs) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `album-scope-btn scope-${val}`;
+    btn.dataset.scope = val;
+    btn.title = label;
+    const visual = document.createElement("span");
+    visual.className = "album-scope-visual";
+    const text = document.createElement("span");
+    text.className = "album-scope-text";
+    text.textContent = label;
+    btn.append(visual, text);
+    btn.addEventListener("click", () => {
+      categoryOverride = val;
+      directSlotHues = { primary: null, secondary: null, tertiary: null };
+      coverParams = { ...defaultCoverParams };
+      for (const [k, obj] of Object.entries(paramInputs)) {
+        const defVal = defaultCoverParams[k];
+        obj.input.value = String(defVal === null ? obj.input.min : defVal);
+        obj.valSpan.textContent = defVal === null ? "AUTO" : String(defVal);
+      }
+      paintBeigeBtn();
+      paintScopeRow();
+      syncCoverLivePreview();
+    });
+    scopeBtns[val] = btn;
+    scopeRow.appendChild(btn);
+  }
+  paintScopeRow();
+
+  const paintScopeButtonSwatches = async imgUrl => {
+    const resolveForCat = async cat => {
+      const r = await extractHueFromImageUrl(imgUrl, { ...defaultCoverParams, categoryOverride: cat });
+      return {
+        p: hslToRgb(r.h, Math.max(0, r.s), clampLeadLightness(r.l, r.h, Math.max(0, r.s), 0.42)),
+        s: hslToRgb(r.secondaryH, Math.max(0, r.secondaryS), clampLeadLightness(r.secondaryL, r.secondaryH, Math.max(0, r.secondaryS), 0.52)),
+        t: hslToRgb(r.tertiaryH, Math.max(0, r.tertiaryS), clampLeadLightness(r.tertiaryL, r.tertiaryH, Math.max(0, r.tertiaryS), 0.54))
+      };
+    };
+    const [autoC, anaC, hcC, brdC, monoC] = await Promise.all([
+      resolveForCat("auto"),
+      resolveForCat("analogous"),
+      resolveForCat("highContrast"),
+      resolveForCat("bordered"),
+      resolveForCat("monochrome")
+    ]);
+    if (scopeBtns.auto) {
+      const v = scopeBtns.auto.querySelector(".album-scope-visual");
+      if (v) v.style.background = `linear-gradient(90deg, ${autoC.p}, ${autoC.s}, ${autoC.t})`;
+    }
+    if (scopeBtns.analogous) {
+      const v = scopeBtns.analogous.querySelector(".album-scope-visual");
+      if (v) v.style.background = `linear-gradient(90deg, ${anaC.p}, ${anaC.s}, ${anaC.t})`;
+    }
+    if (scopeBtns.highContrast) {
+      const v = scopeBtns.highContrast.querySelector(".album-scope-visual");
+      if (v) v.style.background = `linear-gradient(90deg, ${hcC.p} 0 48%, ${hcC.t} 52% 100%)`;
+    }
+    if (scopeBtns.bordered) {
+      const v = scopeBtns.bordered.querySelector(".album-scope-visual");
+      if (v) {
+        v.style.background = brdC.p;
+        v.style.boxShadow = `inset 0 0 0 2px ${brdC.s}`;
+      }
+    }
+    if (scopeBtns.monochrome) {
+      const v = scopeBtns.monochrome.querySelector(".album-scope-visual");
+      if (v) v.style.background = `linear-gradient(90deg, ${monoC.t}, ${monoC.s}, ${monoC.p})`;
+    }
+  };
+
+  albumBar.append(albumTop, scopeRow);
 
   const slotTabs = document.createElement("div");
   slotTabs.style.cssText = "display:grid;grid-template-columns:repeat(3,1fr);gap:6px;";
@@ -1164,18 +1253,60 @@ function openColorTool() {
     return { card, chip, val };
   };
 
-  const priSwatch = makeSwatch("PRIMARY", "var(--accent)");
+  const priSwatch = makeSwatch("PRIMARY", "var(--prmry1)");
   const secSwatch = makeSwatch("SECONDARY", "var(--scndry1)");
   const terSwatch = makeSwatch("TERTIARY", "var(--trtry1)");
   previewStrip.append(priSwatch.card, secSwatch.card, terSwatch.card);
 
   const palettePickerWrap = document.createElement("div");
-  palettePickerWrap.style.cssText = "display:flex;flex-direction:column;gap:4px;";
+  palettePickerWrap.style.cssText = "display:flex;flex-direction:column;gap:6px;";
   const paletteLabel = document.createElement("span");
   paletteLabel.style.cssText = "font-size:11px;font-weight:600;color:var(--muted);font-family:monospace;";
   const paletteRow = document.createElement("div");
   paletteRow.style.cssText = "display:flex;flex-wrap:wrap;gap:5px;";
-  palettePickerWrap.append(paletteLabel, paletteRow);
+
+  const customColorRow = document.createElement("div");
+  customColorRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 8px;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-sm);font-family:monospace;font-size:11px;";
+  const customColorLabel = document.createElement("span");
+  customColorLabel.textContent = "Custom Cover Color";
+  customColorLabel.style.color = "var(--text)";
+  const customColorControls = document.createElement("div");
+  customColorControls.style.cssText = "display:flex;align-items:center;gap:6px;";
+  const customColorInput = document.createElement("input");
+  customColorInput.type = "color";
+  customColorInput.value = "#1db954";
+  customColorInput.style.cssText = "width:34px;height:24px;padding:0;border:1px solid var(--line);background:transparent;cursor:pointer;";
+  const clearCustomColorBtn = document.createElement("button");
+  clearCustomColorBtn.type = "button";
+  clearCustomColorBtn.className = "modalButtonTertiary";
+  clearCustomColorBtn.textContent = "Auto";
+  clearCustomColorBtn.style.cssText = "padding:3px 7px;font-size:10px;font-family:monospace;";
+
+  customColorInput.addEventListener("input", () => {
+    const hex = customColorInput.value;
+    const r = parseInt(hex.slice(1, 3), 16) / 255;
+    const g = parseInt(hex.slice(3, 5), 16) / 255;
+    const b = parseInt(hex.slice(5, 7), 16) / 255;
+    const hsl = rgbToHslNormalized(r, g, b);
+    directSlotHues[activeSlot] = Math.round(hsl.h);
+    if (!adaptiveActive) {
+      adaptiveActive = true;
+      adaptiveToggle.classList.add("modalButtonPrimaryactive");
+      adaptiveToggle.innerHTML = '<i class="fa-solid fa-toggle-on"></i><span>ON</span>';
+      slider.disabled = true;
+      satSlider.disabled = true;
+    }
+    syncCoverLivePreview();
+  });
+
+  clearCustomColorBtn.addEventListener("click", () => {
+    directSlotHues[activeSlot] = null;
+    syncCoverLivePreview();
+  });
+
+  customColorControls.append(customColorInput, clearCustomColorBtn);
+  customColorRow.append(customColorLabel, customColorControls);
+  palettePickerWrap.append(paletteLabel, paletteRow, customColorRow);
 
   const controlsHost = document.createElement("div");
   controlsHost.style.cssText = "display:flex;flex-direction:column;gap:8px;";
@@ -1256,7 +1387,7 @@ function openColorTool() {
       const nameSpan = document.createElement("span");
       nameSpan.textContent = def.label;
       const valSpan = document.createElement("span");
-      valSpan.style.color = "var(--accent)";
+      valSpan.style.color = "var(--prmry1)";
       valSpan.textContent = coverParams[def.key] === null ? "AUTO" : String(coverParams[def.key]);
       const input = document.createElement("input");
       input.type = "range";
@@ -1341,6 +1472,7 @@ function openColorTool() {
       btn.style.cssText = "padding:6px 8px;font-size:12px;font-weight:700;";
     }
     paletteLabel.textContent = slotConfig[activeSlot].label;
+    customColorLabel.textContent = `Custom ${activeSlot[0].toUpperCase() + activeSlot.slice(1)} Color`;
     beigeToggleRow.style.display = activeSlot === "tertiary" ? "flex" : "none";
     for (const k of Object.keys(paramInputs)) {
       const belongs = paramDefs[activeSlot].some(d => d.key === k);
@@ -1436,10 +1568,11 @@ function openColorTool() {
     terSwatch.chip.style.background = tRgb;
     terSwatch.val.textContent = `H:${Math.round(res.tertiaryH)} S:${res.tertiaryS.toFixed(2)} L:${res.tertiaryL.toFixed(2)}`;
 
-    if (categoryOverride === "auto" && res.category) {
-      categorySelect.options[0].textContent = `Category: Auto (${res.category})`;
+    if (categoryOverride === "auto" && res.category && scopeBtns.auto) {
+      scopeBtns.auto.title = `Auto (${res.category})`;
     }
 
+    paintScopeButtonSwatches(imgUrl);
     renderPaletteSwatches(res.palette, res);
 
     if (adaptiveActive) {
@@ -1524,24 +1657,84 @@ function openColorTool() {
     slider.value = "141";
     satSlider.value = "0.73";
     categoryOverride = "auto";
-    categorySelect.value = "auto";
+    paintScopeRow();
     coverParams = { ...defaultCoverParams };
     directSlotHues = { primary: null, secondary: null, tertiary: null };
+    customColorInput.value = "#1db954";
+    localStorage.setItem("sp_cover_color_params", JSON.stringify(coverParams));
+    if (currentTrack && typeof writeAlbumColorOverride === "function") {
+      writeAlbumColorOverride(currentTrack, {
+        category: "auto",
+        params: { ...defaultCoverParams },
+        directHues: { primary: null, secondary: null, tertiary: null }
+      });
+    }
     paintBeigeBtn();
     for (const [k, obj] of Object.entries(paramInputs)) {
       const defVal = defaultCoverParams[k];
       obj.input.value = String(defVal === null ? obj.input.min : defVal);
       obj.valSpan.textContent = defVal === null ? "AUTO" : String(defVal);
     }
-    adaptiveActive = false;
-    adaptiveToggle.classList.remove("modalButtonPrimaryactive");
-    adaptiveToggle.innerHTML = '<i class="fa-solid fa-toggle-off"></i><span>OFF</span>';
-    slider.disabled = false;
-    satSlider.disabled = false;
-    applyHue(141, 0.73);
-    restoreDefaultSecondary();
-    restoreDefaultTertiary();
-    syncCoverLivePreview();
+    if (adaptiveActive) {
+      syncCoverLivePreview();
+    } else {
+      applyHue(141, 0.73);
+      restoreDefaultSecondary();
+      restoreDefaultTertiary();
+    }
+  });
+
+  const syncBtn = document.createElement("button");
+  syncBtn.type = "button";
+  syncBtn.className = "modalButtonSecondary";
+  syncBtn.style.cssText = "display:inline-flex;align-items:center;justify-content:center;text-align:center;";
+  syncBtn.textContent = "Sync";
+  syncBtn.addEventListener("click", async () => {
+    const key = typeof albumOverrideKey === "function" ? albumOverrideKey(currentTrack) : "";
+    if (!key) {
+      if (typeof setFeedback === "function") setFeedback("No album key for current track", true);
+      return;
+    }
+    syncBtn.disabled = true;
+    try {
+      const remote = await fetchWixAlbumColorOverride(key);
+      if (!remote) {
+        if (typeof setFeedback === "function") setFeedback("No Wix cover params found", true);
+        return;
+      }
+      categoryOverride = remote.category || "auto";
+      paintScopeRow();
+      coverParams = { ...defaultCoverParams, ...(remote.params || {}) };
+      directSlotHues = { primary: null, secondary: null, tertiary: null };
+      for (const [k, obj] of Object.entries(paramInputs)) {
+        const val = coverParams[k];
+        obj.input.value = String(val === null ? obj.input.min : val);
+        obj.valSpan.textContent = val === null ? "AUTO" : String(val);
+      }
+      paintBeigeBtn();
+      syncAlbumLabel();
+      const map = readAlbumColorOverrides();
+      map[key] = {
+        category: categoryOverride,
+        params: { ...coverParams },
+        directHues: { ...directSlotHues },
+        updatedAt: Number(remote.updatedAt) || Date.now()
+      };
+      localStorage.setItem(ALBUM_COLOR_OVERRIDES_KEY, JSON.stringify(map));
+      if (!adaptiveActive) {
+        adaptiveActive = true;
+        adaptiveToggle.classList.add("modalButtonPrimaryactive");
+        adaptiveToggle.innerHTML = '<i class="fa-solid fa-toggle-on"></i><span>ON</span>';
+        slider.disabled = true;
+        satSlider.disabled = true;
+      }
+      await syncCoverLivePreview();
+      if (typeof setFeedback === "function") setFeedback("Synced cover params from Wix", false);
+    } catch (err) {
+      if (typeof setFeedback === "function") setFeedback(err.message, true);
+    } finally {
+      syncBtn.disabled = false;
+    }
   });
 
   const rightActions = document.createElement("div");
@@ -1578,7 +1771,7 @@ function openColorTool() {
   });
 
   rightActions.append(cancelBtn, confirmBtn);
-  actions.append(resetBtn, rightActions);
+  actions.append(resetBtn, syncBtn, rightActions);
   panel.appendChild(actions);
 
   const applyResponsiveLayout = () => renderMobileMain();
@@ -2072,7 +2265,7 @@ function renderTracks() {
 
   const paintCardSelected = (card, isSel) => {
     card.classList.toggle("batch-selected", isSel);
-    card.style.outline = isSel ? "2px solid var(--accent)" : "";
+    card.style.outline = isSel ? "2px solid var(--prmry1)" : "";
     card.style.outlineOffset = isSel ? "-2px" : "";
     card.style.background = isSel ? "var(--surface-2)" : "";
   };
@@ -2914,14 +3107,14 @@ function applyRatingCovers() {
 }
 
 async function openManualPlaylist(token) {
-  const { overlay, box } = createToolOverlayShell("520px", "var(--backgroundGrad4)", "var(--accent)");
+  const { overlay, box } = createToolOverlayShell("520px", "var(--backgroundGrad4)", "var(--prmry1)");
   overlay.style.background = "transparent";
   overlay.style.backdropFilter = "none";
-  box.style.cssText = "margin:0;width:min(520px,92vw);max-height:88vh;overflow-y:auto;background-color:var(--bg);background-image:radial-gradient(circle at var(--x-0) var(--y-0),var(--bg) var(--s-start-0),transparent var(--s-end-0)),radial-gradient(circle at var(--x-1) var(--y-1),var(--bg) var(--s-start-1),transparent var(--s-end-1)),radial-gradient(circle at var(--x-2) var(--y-2),var(--darkG) var(--s-start-2),transparent var(--s-end-2)),radial-gradient(circle at var(--x-3) var(--y-3),var(--darkG) var(--s-start-3),transparent var(--s-end-3)),radial-gradient(circle at var(--x-4) var(--y-4),var(--scndry2) var(--s-start-4),transparent var(--s-end-4)),radial-gradient(circle at var(--x-5) var(--y-5),var(--darkG) var(--s-start-5),transparent var(--s-end-5)),radial-gradient(circle at var(--x-6) var(--y-6),var(--trtry2) var(--s-start-6),transparent var(--s-end-6)),radial-gradient(circle at var(--x-7) var(--y-7),var(--scndry2) var(--s-start-7),transparent var(--s-end-7)),radial-gradient(circle at var(--x-8) var(--y-8),var(--darkG) var(--s-start-8),transparent var(--s-end-8)),radial-gradient(circle at var(--x-9) var(--y-9),var(--blackG) var(--s-start-9),transparent var(--s-end-9));background-blend-mode:normal;background-attachment:fixed;border:0px solid color-mix(in srgb,var(--accent) 55%,var(--line));box-shadow:0 20px 48px rgba(0,0,0,0.72);contain:none;";
+  box.style.cssText = "margin:0;width:min(520px,92vw);max-height:88vh;overflow-y:auto;background-color:var(--bg);background-image:radial-gradient(circle at var(--x-0) var(--y-0),var(--bg) var(--s-start-0),transparent var(--s-end-0)),radial-gradient(circle at var(--x-1) var(--y-1),var(--bg) var(--s-start-1),transparent var(--s-end-1)),radial-gradient(circle at var(--x-2) var(--y-2),var(--prmry3) var(--s-start-2),transparent var(--s-end-2)),radial-gradient(circle at var(--x-3) var(--y-3),var(--prmry3) var(--s-start-3),transparent var(--s-end-3)),radial-gradient(circle at var(--x-4) var(--y-4),var(--scndry2) var(--s-start-4),transparent var(--s-end-4)),radial-gradient(circle at var(--x-5) var(--y-5),var(--prmry3) var(--s-start-5),transparent var(--s-end-5)),radial-gradient(circle at var(--x-6) var(--y-6),var(--trtry2) var(--s-start-6),transparent var(--s-end-6)),radial-gradient(circle at var(--x-7) var(--y-7),var(--scndry2) var(--s-start-7),transparent var(--s-end-7)),radial-gradient(circle at var(--x-8) var(--y-8),var(--prmry3) var(--s-start-8),transparent var(--s-end-8)),radial-gradient(circle at var(--x-9) var(--y-9),var(--prmry4) var(--s-start-9),transparent var(--s-end-9));background-blend-mode:normal;background-attachment:fixed;border:0px solid color-mix(in srgb,var(--prmry1) 55%,var(--line));box-shadow:0 20px 48px rgba(0,0,0,0.72);contain:none;";
 
   const head = document.createElement("div");
   head.className = "tool-head";
-  head.style.cssText = "padding-bottom:10px;border-bottom:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));";
+  head.style.cssText = "padding-bottom:10px;border-bottom:1px solid color-mix(in srgb,var(--prmry1) 35%,var(--line));";
   const title = document.createElement("h3");
   title.textContent = "Paste Spotify track links";
   title.style.cssText = "margin:0;font-weight:800;color:var(--text);font-size:16px;";
@@ -2936,10 +3129,10 @@ async function openManualPlaylist(token) {
   nameInput.type = "text";
   nameInput.placeholder = "Playlist name";
   nameInput.value = "Manual " + new Date().toISOString().slice(0, 10);
-  nameInput.style.cssText = "width:100%;background:var(--darkGrad);color:var(--text);border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));border-radius:var(--r-sm);padding:8px 10px;font-size:13px;outline:none;box-sizing:border-box;";
+  nameInput.style.cssText = "width:100%;background:var(--prmry3rad);color:var(--text);border:1px solid color-mix(in srgb,var(--prmry1) 35%,var(--line));border-radius:var(--r-sm);padding:8px 10px;font-size:13px;outline:none;box-sizing:border-box;";
 
   const localRow = document.createElement("label");
-  localRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:var(--btnGradprimaryON);border:1px solid color-mix(in srgb,var(--accent) 40%,var(--line));border-radius:var(--r-sm);font-size:13px;font-weight:700;cursor:pointer;";
+  localRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:var(--btnGradprimaryON);border:1px solid color-mix(in srgb,var(--prmry1) 40%,var(--line));border-radius:var(--r-sm);font-size:13px;font-weight:700;cursor:pointer;";
   const localText = document.createElement("span");
   localText.textContent = "Local playlist";
   let isLocal = false;
@@ -3298,7 +3491,7 @@ function renderStructuredDataView(container, data, navStack) {
     const rootBtn = document.createElement("button");
     rootBtn.type = "button";
     rootBtn.textContent = "ROOT";
-    rootBtn.style.cssText = "background:var(--blackG);border:1px solid var(--darkG);color:var(--accent);padding:2px 6px;font-family:monospace;font-size:10px;font-weight:700;cursor:pointer;";
+    rootBtn.style.cssText = "background:var(--prmry4);border:1px solid var(--prmry3);color:var(--prmry1);padding:2px 6px;font-family:monospace;font-size:10px;font-weight:700;cursor:pointer;";
     rootBtn.addEventListener("click", () => {
       stack.length = 0;
       renderStructuredDataView(container, data, stack);
@@ -3339,7 +3532,7 @@ function renderStructuredDataView(container, data, navStack) {
     current.forEach((item, i) => {
       const expandable = isPlainObj(item) || Array.isArray(item);
       const row = document.createElement("div");
-      row.style.cssText = `padding:7px 9px;border:1px solid ${expandable ? "var(--darkG)" : "var(--line)"};background:var(--darkGrad);display:flex;flex-direction:column;gap:4px;`;
+      row.style.cssText = `padding:7px 9px;border:1px solid ${expandable ? "var(--prmry3)" : "var(--line)"};background:var(--prmry3rad);display:flex;flex-direction:column;gap:4px;`;
       const top = document.createElement("div");
       top.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:600;color:var(--text);";
 
@@ -3347,7 +3540,7 @@ function renderStructuredDataView(container, data, navStack) {
       if (expandable) {
         titleBtn.type = "button";
         titleBtn.style.cssText = "background:transparent;border:none;padding:0;color:var(--text);font-family:monospace;font-size:11px;font-weight:700;text-align:left;cursor:pointer;display:flex;align-items:center;gap:6px;";
-        titleBtn.innerHTML = `<i class="fa-solid fa-chevron-right" style="color:var(--accent);font-size:9px;"></i>`;
+        titleBtn.innerHTML = `<i class="fa-solid fa-chevron-right" style="color:var(--prmry1);font-size:9px;"></i>`;
         const tSpan = document.createElement("span");
         tSpan.textContent = `#${i}  ` + (isPlainObj(item) ? (item.label || item.name || item.playlistId || item.uri || item.id || `item ${i}`) : `[array · ${item.length}]`);
         titleBtn.appendChild(tSpan);
@@ -3391,13 +3584,13 @@ function renderStructuredDataView(container, data, navStack) {
     for (const [k, v] of entries) {
       const expandable = isPlainObj(v) || Array.isArray(v);
       const row = document.createElement("div");
-      row.style.cssText = `padding:7px 9px;border:1px solid ${expandable ? "var(--darkG)" : "var(--line)"};background:${expandable ? "var(--backgroundGrad3)" : "var(--darkGrad)"};display:flex;justify-content:space-between;align-items:center;gap:10px;`;
+      row.style.cssText = `padding:7px 9px;border:1px solid ${expandable ? "var(--prmry3)" : "var(--line)"};background:${expandable ? "var(--backgroundGrad3)" : "var(--prmry3rad)"};display:flex;justify-content:space-between;align-items:center;gap:10px;`;
 
       if (expandable) {
         const keyBtn = document.createElement("button");
         keyBtn.type = "button";
         keyBtn.style.cssText = "background:transparent;border:none;padding:0;font-weight:700;color:var(--text);font-family:monospace;font-size:11px;text-align:left;cursor:pointer;display:flex;align-items:center;gap:6px;word-break:break-word;";
-        keyBtn.innerHTML = `<i class="fa-solid fa-chevron-right" style="color:var(--accent);font-size:9px;"></i>`;
+        keyBtn.innerHTML = `<i class="fa-solid fa-chevron-right" style="color:var(--prmry1);font-size:9px;"></i>`;
         const kSpan = document.createElement("span");
         kSpan.textContent = k;
         keyBtn.appendChild(kSpan);
@@ -3565,7 +3758,7 @@ const summaryGrid = document.createElement("div");
   box.appendChild(summaryGrid);
 
   const viewer = document.createElement("div");
-  viewer.style.cssText = "display:none;flex-direction:column;gap:8px;background:var(--bg);border:1px solid var(--accent);padding:10px;";
+  viewer.style.cssText = "display:none;flex-direction:column;gap:8px;background:var(--bg);border:1px solid var(--prmry1);padding:10px;";
   const viewerHead = document.createElement("div");
   viewerHead.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;font-family:monospace;padding-bottom:6px;border-bottom:1px solid var(--line);";
   const viewerLabel = document.createElement("span");
@@ -3953,7 +4146,7 @@ async function renderToolsGrid() {
         btn.classList.toggle("active", OFFLINE);
         btn.style.background = OFFLINE ? "var(--primaryGrad)" : "";
         btn.style.color = OFFLINE ? "var(--bg)" : "";
-        btn.style.border = OFFLINE ? "1px solid var(--accent)" : "";
+        btn.style.border = OFFLINE ? "1px solid var(--prmry1)" : "";
         const icon = btn.querySelector("i");
         if (icon) icon.style.color = OFFLINE ? "var(--bg)" : "";
       };
@@ -4037,7 +4230,7 @@ function openHierarchyPanel() {
 
   const list = document.createElement("div");
   list.className = "hierarchy-list";
-  list.style.cssText = "background:var(--darkGrad);border-color:color-mix(in srgb,var(--trtry1) 30%,var(--line));";
+  list.style.cssText = "background:var(--prmry3rad);border-color:color-mix(in srgb,var(--trtry1) 30%,var(--line));";
   panel.appendChild(list);
 
   const names = Object.keys(PLAYLISTS).filter(n => !PLAYLISTS[n].extra);
@@ -4135,7 +4328,7 @@ async function openLocalPlaylistTool(token) {
   const nameInput = document.createElement("input");
   nameInput.type = "text";
   nameInput.value = "Local " + new Date().toISOString().slice(0, 10);
-  nameInput.style.cssText = "background:var(--darkGrad);border-color:color-mix(in srgb,var(--scndry1) 40%,var(--line));";
+  nameInput.style.cssText = "background:var(--prmry3rad);border-color:color-mix(in srgb,var(--scndry1) 40%,var(--line));";
   nameWrap.appendChild(nameInput);
   panel.appendChild(nameWrap);
 
@@ -4240,7 +4433,7 @@ async function openSliceTool(token) {
   originWrap.className = "tool-label";
   originWrap.textContent = "Playlist to slice";
   const originSelect = document.createElement("select");
-  originSelect.style.cssText = "background:var(--darkGrad);border-color:color-mix(in srgb,var(--trtry1) 40%,var(--line));";
+  originSelect.style.cssText = "background:var(--prmry3rad);border-color:color-mix(in srgb,var(--trtry1) 40%,var(--line));";
   for (const name of Object.keys(PLAYLISTS)) {
     if (PLAYLISTS[name].extra) continue;
     const opt = document.createElement("option");
@@ -4258,13 +4451,13 @@ async function openSliceTool(token) {
   sizeInput.type = "number";
   sizeInput.value = "500";
   sizeInput.min = "10";
-  sizeInput.style.cssText = "background:var(--darkGrad);color:var(--text);border:1px solid color-mix(in srgb,var(--trtry1) 40%,var(--line));border-radius:var(--r-sm);padding:8px 12px;outline:none;";
+  sizeInput.style.cssText = "background:var(--prmry3rad);color:var(--text);border:1px solid color-mix(in srgb,var(--trtry1) 40%,var(--line));border-radius:var(--r-sm);padding:8px 12px;outline:none;";
   sizeWrap.appendChild(sizeInput);
   panel.appendChild(sizeWrap);
 
   const preview = document.createElement("p");
   preview.className = "tool-preview";
-  preview.style.cssText = "padding:8px 10px;border-radius:var(--r-sm);background:var(--darkGrad);border:1px solid color-mix(in srgb,var(--trtry1) 40%,var(--line));color:var(--trtry1);";
+  preview.style.cssText = "padding:8px 10px;border-radius:var(--r-sm);background:var(--prmry3rad);border:1px solid color-mix(in srgb,var(--trtry1) 40%,var(--line));color:var(--trtry1);";
   panel.appendChild(preview);
 
   const updatePreview = () => {
@@ -4369,10 +4562,10 @@ async function openTool(toolId, token) {
   if (existing) existing.remove();
 
   const meta = {
-    combine:   { title: "Combine",   hint: "Union of the checked playlists. Duplicates are dropped.", accent: "var(--accent)", variant: "primary" },
+    combine:   { title: "Combine",   hint: "Union of the checked playlists. Duplicates are dropped.", accent: "var(--prmry1)", variant: "primary" },
     subtract:  { title: "Subtract",  hint: "Keep songs in the origin that are NOT in any checked playlist.", accent: "var(--scndry1)", variant: "secondary" },
     intersect: { title: "Intersect", hint: "Keep only songs present in every checked playlist.", accent: "var(--trtry1)", variant: "tertiary" },
-    dedupe:    { title: "Dedupe",    hint: "Copy the first checked playlist with duplicates removed.", accent: "var(--accent)", variant: "primary" }
+    dedupe:    { title: "Dedupe",    hint: "Copy the first checked playlist with duplicates removed.", accent: "var(--prmry1)", variant: "primary" }
   }[toolId];
 
   const { panel, close } = createToolModalSurface({
@@ -4392,7 +4585,7 @@ async function openTool(toolId, token) {
     wrap.className = "tool-label";
     wrap.textContent = "Origin playlist";
     originSelect = document.createElement("select");
-    originSelect.style.cssText = `background:var(--darkGrad);border-color:color-mix(in srgb,${meta.accent} 40%,var(--line));`;
+    originSelect.style.cssText = `background:var(--prmry3rad);border-color:color-mix(in srgb,${meta.accent} 40%,var(--line));`;
     for (const name of Object.keys(PLAYLISTS)) {
       if (PLAYLISTS[name].extra) continue;
       const opt = document.createElement("option");
@@ -4407,7 +4600,7 @@ async function openTool(toolId, token) {
 
   const list = document.createElement("div");
   list.className = "tool-list";
-  list.style.cssText = `background:var(--darkGrad);border-color:color-mix(in srgb,${meta.accent} 35%,var(--line));`;
+  list.style.cssText = `background:var(--prmry3rad);border-color:color-mix(in srgb,${meta.accent} 35%,var(--line));`;
   const checks = new Map();
   for (const name of Object.keys(PLAYLISTS)) {
     if (PLAYLISTS[name].extra) continue;
@@ -4436,13 +4629,13 @@ async function openTool(toolId, token) {
   const nameInput = document.createElement("input");
   nameInput.type = "text";
   nameInput.value = meta.title + " " + new Date().toISOString().slice(0, 10);
-  nameInput.style.cssText = `background:var(--darkGrad);border-color:color-mix(in srgb,${meta.accent} 40%,var(--line));`;
+  nameInput.style.cssText = `background:var(--prmry3rad);border-color:color-mix(in srgb,${meta.accent} 40%,var(--line));`;
   nameWrap.appendChild(nameInput);
   panel.appendChild(nameWrap);
 
   const preview = document.createElement("p");
   preview.className = "tool-preview";
-  preview.style.cssText = `padding:8px 10px;border-radius:var(--r-sm);background:var(--darkGrad);border:1px solid color-mix(in srgb,${meta.accent} 40%,var(--line));color:${meta.accent};`;
+  preview.style.cssText = `padding:8px 10px;border-radius:var(--r-sm);background:var(--prmry3rad);border:1px solid color-mix(in srgb,${meta.accent} 40%,var(--line));color:${meta.accent};`;
   panel.appendChild(preview);
 
   const actions = document.createElement("div");

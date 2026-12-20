@@ -3,7 +3,7 @@ function showAppDialog({ type = "change", isQuestion = false, title = "", text =
   if (existing) existing.remove();
 
   const outlineColors = {
-    add: "var(--accent)",
+    add: "var(--prmry1)",
     delete: "var(--red)",
     change: "var(--yellow)"
   };
@@ -54,7 +54,7 @@ function showAppDialog({ type = "change", isQuestion = false, title = "", text =
     const confirmBtn = document.createElement("button");
     confirmBtn.type = "button";
     confirmBtn.textContent = "Confirm";
-    confirmBtn.style.cssText = "background:" + (type === "delete" ? "var(--red)" : type === "add" ? "var(--accent)" : "var(--line)") + ";color:var(--white);border:none;padding:8px 16px;border-radius:var(--r-sm);font-size:13px;font-weight:500;cursor:pointer;";
+    confirmBtn.style.cssText = "background:" + (type === "delete" ? "var(--red)" : type === "add" ? "var(--prmry1)" : "var(--line)") + ";color:var(--white);border:none;padding:8px 16px;border-radius:var(--r-sm);font-size:13px;font-weight:500;cursor:pointer;";
     confirmBtn.addEventListener("click", () => {
       overlay.remove();
       if (onConfirm) onConfirm();
