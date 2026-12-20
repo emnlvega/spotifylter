@@ -1154,7 +1154,7 @@ input[type="range"]::-moz-range-thumb {
   position: relative;
   display: inline-flex;
   width: 240px;
-  height: 90px;
+  height: 70px;
   flex-shrink: 0;
   background-color: var(--surface-2);
   background-image:

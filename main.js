@@ -188,7 +188,13 @@ async function boot() {
 
   const applyZoom = () => {
     const v = Number(localStorage.getItem(sKey) || 1);
-    el.list.style.gridTemplateColumns = `repeat(auto-fill, minmax(${Math.round(160 * v)}px, 1fr))`;
+    const colMin = Math.round(160 * v);
+    el.list.style.gridTemplateColumns = `repeat(auto-fill, minmax(${colMin}px, 1fr))`;
+    const hideDur = colMin <= 56;
+    el.list.classList.toggle("hide-track-dur", hideDur);
+    for (const durEl of el.list.querySelectorAll(".track-dur")) {
+      durEl.style.display = hideDur ? "none" : "";
+    }
   };
 
   const playerZoom = document.createElement("div");
@@ -475,9 +481,15 @@ async function boot() {
 
   songsTools.append(playSourceBtn, twoDotsBtn, threeDotsBtn, cycleDotsBtn, trackListWinBtn, reverseBtn, unhideBtn, queueToggle,undoBtn, spacer);
 
+  const closeSongsBtn = document.createElement("button");
+  closeSongsBtn.type = "button";
+  closeSongsBtn.className = "preview-close-btn modalButtonTertiary";
+  closeSongsBtn.style.cssText = "width:100%;display:none;align-items:center;justify-content:center;gap:6px;margin:5px 0;align-self:center;";
+  closeSongsBtn.innerHTML = '<i class="fa-solid fa-chevron-up"></i>';
+
   const songsHeader = document.createElement("div");
   songsHeader.className = "songs-header";
-  songsHeader.append(songsRow, songsTools, songsFilters);
+  songsHeader.append(songsRow, songsTools, songsFilters, closeSongsBtn);
 
   el.list.style.display = "none";
   songsTools.style.display = "none";
@@ -498,19 +510,13 @@ async function boot() {
     closeSongsBtn.style.display = open ? "inline-flex" : "none";
   };
   songsToggle.addEventListener("click", toggleSongsPanel);
+  closeSongsBtn.addEventListener("click", toggleSongsPanel);
 
   const songsPanel = document.createElement("div");
   songsPanel.className = "songs-panel";
   el.list.parentElement.insertBefore(songsPanel, el.list);
 
-  const closeSongsBtn = document.createElement("button");
-  closeSongsBtn.type = "button";
-  closeSongsBtn.className = "preview-close-btn modalButtonTertiary";
-  closeSongsBtn.style.cssText = "width:100%;display:none;align-items:center;justify-content:center;gap:6px;margin-top:5px;align-self:center;";
-  closeSongsBtn.innerHTML = '<i class="fa-solid fa-chevron-up"></i>';
-  closeSongsBtn.addEventListener("click", toggleSongsPanel);
-
-  songsPanel.append(songsHeader, closeSongsBtn, el.list);
+  songsPanel.append(songsHeader, el.list);
 
   const toolbar = document.createElement("div");
   toolbar.className = "ui-toolbar";

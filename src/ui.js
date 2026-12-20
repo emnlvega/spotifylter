@@ -907,16 +907,16 @@ function openColorTool() {
   const h3 = document.createElement("h3");
   h3.textContent = "Color Theme";
   h3.style.cssText = "margin:0;font-size:15px;font-weight:800;letter-spacing:0.03em;color:var(--text);";
-  const badge = document.createElement("span");
-  badge.textContent = "Modal";
-  badge.style.cssText = "font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;padding:2px 7px;border-radius:var(--r-sm);background:var(--darkGrad);color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 45%,transparent);";
-  titleWrap.append(h3, badge);
+  titleWrap.append(h3);
+  const headRight = document.createElement("div");
+  headRight.style.cssText = "display:flex;align-items:center;gap:6px;";
   const close = document.createElement("button");
   close.type = "button";
   close.className = "tool-close modalButtonTertiary";
   close.style.cssText = "width:30px;height:30px;padding:0;display:inline-flex;align-items:center;justify-content:center;";
   close.innerHTML = '<i class="fa-solid fa-xmark"></i>';
-  head.append(titleWrap, close);
+  headRight.append(close);
+  head.append(titleWrap, headRight);
   panel.appendChild(head);
 
   const trackWatchTimer = setInterval(() => {
@@ -1007,6 +1007,21 @@ function openColorTool() {
     const mobile = isMobile();
     mobileTabs.style.display = mobile ? "grid" : "none";
     hint.style.display = mobile ? "none" : "";
+    if (typeof confirmBtn !== "undefined") {
+      if (mobile) {
+        if (confirmBtn.parentElement !== headRight || confirmBtn.nextSibling !== close) {
+          headRight.insertBefore(confirmBtn, close);
+        }
+        confirmBtn.style.padding = "5px 9px";
+        confirmBtn.style.fontSize = "11px";
+      } else {
+        if (confirmBtn.parentElement !== rightActions) {
+          rightActions.appendChild(confirmBtn);
+        }
+        confirmBtn.style.padding = "";
+        confirmBtn.style.fontSize = "";
+      }
+    }
     if (!mobile) {
       overlay.style.alignItems = "flex-start";
       overlay.style.justifyContent = "flex-end";
@@ -3886,6 +3901,15 @@ async function renderToolsGrid() {
   if (toolsCollapsed) return;
   const openPanel = document.getElementById("tool-panel");
   const activeTool = openPanel ? openPanel.dataset.tool : null;
+
+  const closeToolsBtn = document.createElement("button");
+  closeToolsBtn.type = "button";
+  closeToolsBtn.className = "close-tile";
+  closeToolsBtn.innerHTML = '<i class="fa-solid fa-xmark"></i><span>Close Tools</span>';
+  closeToolsBtn.title = "Close tools";
+  closeToolsBtn.addEventListener("click", () => closeToolPanel(true));
+  grid.appendChild(closeToolsBtn);
+
   for (const t of TOOLS) {
     if (t.id === "localplaylist") continue;
     const btn = document.createElement("button");
@@ -3941,14 +3965,6 @@ async function renderToolsGrid() {
         location.reload();
       });
       grid.appendChild(btn);
-
-      const closeToolsBtn = document.createElement("button");
-      closeToolsBtn.type = "button";
-      closeToolsBtn.className = "close-tile";
-      closeToolsBtn.innerHTML = '<i class="fa-solid fa-xmark"></i><span>Close Tools</span>';
-      closeToolsBtn.title = "Close tools";
-      closeToolsBtn.addEventListener("click", () => closeToolPanel(true));
-      grid.appendChild(closeToolsBtn);
       continue;
     }
 
