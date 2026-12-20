@@ -109,6 +109,109 @@ function restoreDefaultTertiary() {
   refreshArtAuraColors();
 }
 
+function albumOverrideKey(track) {
+  if (!track || typeof track !== "object") return "";
+  const album = String(track.album || track.albumName || "").trim().toLowerCase();
+  const artists = String(track.artists || "").split(",")[0].trim().toLowerCase();
+  if (album && artists) return `${artists}::${album}`;
+  if (album) return album;
+  return String(track.image || "").trim();
+}
+
+function readAlbumColorOverrides() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(ALBUM_COLOR_OVERRIDES_KEY) || "{}");
+    return raw && typeof raw === "object" ? raw : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+const ALBUM_COLORS_URL =
+  (typeof PLAYLIST_DATA_INDEX_URL === "string" && PLAYLIST_DATA_INDEX_URL.includes("/_functions/"))
+    ? PLAYLIST_DATA_INDEX_URL.replace(/\/_functions\/.*$/, "/_functions/albumcolors")
+    : "";
+
+async function syncAlbumColorsFromWix(token) {
+  if (!ALBUM_COLORS_URL) return;
+  try {
+    const authToken = token || (typeof getToken === "function" ? await getToken() : null);
+    if (!authToken) return;
+    const res = await fetch(ALBUM_COLORS_URL + "?accessToken=" + encodeURIComponent(authToken));
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || json.error || !Array.isArray(json.items)) return;
+    const localMap = readAlbumColorOverrides();
+    const merged = { ...localMap };
+    for (const item of json.items) {
+      if (!item || !item.albumKey) continue;
+      const cur = merged[item.albumKey];
+      const remoteEntry = {
+        category: item.category || "auto",
+        params: item.params && typeof item.params === "object" ? item.params : {},
+        directHues: (item.directHues && typeof item.directHues === "object")
+          ? item.directHues
+          : (cur && cur.directHues ? cur.directHues : undefined),
+        updatedAt: Number(item.updatedAt) || 0
+      };
+      if (!cur || (Number(cur.updatedAt) || 0) <= remoteEntry.updatedAt) {
+        merged[item.albumKey] = remoteEntry;
+      }
+    }
+    localStorage.setItem(ALBUM_COLOR_OVERRIDES_KEY, JSON.stringify(merged));
+    if (currentTrack && localStorage.getItem("sp_adaptive_color") === "1") {
+      applyAdaptiveColor(currentTrack);
+    }
+  } catch (err) {
+    console.error("[albumcolors] GET failed", err);
+  }
+}
+
+async function pushAlbumColorOverrideToWix(key, overrideData) {
+  if (!key || !ALBUM_COLORS_URL || typeof getToken !== "function") return;
+  try {
+    const token = await getToken();
+    if (!token) return;
+    const res = await fetch(ALBUM_COLORS_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        accessToken: token,
+        albumKey: key,
+        action: overrideData ? "upsert" : "delete",
+        overrideData: overrideData || null
+      })
+    });
+    const json = await res.json().catch(() => ({}));
+    console.log("[albumcolors] POST", res.status, key, json);
+  } catch (err) {
+    console.error("[albumcolors] POST failed", err);
+  }
+}
+
+function writeAlbumColorOverride(track, overrideData) {
+  const key = albumOverrideKey(track);
+  if (!key) return "";
+  const map = readAlbumColorOverrides();
+  let payload = null;
+  if (!overrideData) {
+    delete map[key];
+  } else {
+    payload = { ...overrideData, updatedAt: Date.now() };
+    map[key] = payload;
+  }
+  localStorage.setItem(ALBUM_COLOR_OVERRIDES_KEY, JSON.stringify(map));
+  pushAlbumColorOverrideToWix(key, payload);
+  return key;
+}
+
+function getAlbumColorOverride(track) {
+  const key = albumOverrideKey(track);
+  if (!key) return null;
+  const map = readAlbumColorOverrides();
+  const entry = map[key];
+  return entry && typeof entry === "object" ? entry : null;
+}
+
 function applyAdaptiveColor(track) {
   if (localStorage.getItem("sp_adaptive_color") === "1" && track && track.image) {
     let customParams = null;
@@ -117,10 +220,29 @@ function applyAdaptiveColor(track) {
     } catch (_) {
       customParams = null;
     }
-    extractHueFromImageUrl(track.image, customParams).then(res => {
-      applyHue(res.h, res.s, res.l);
-      applySecondaryHue(res.secondaryH, res.secondaryS, res.secondaryL);
-      applyTertiaryHue(res.tertiaryH, res.tertiaryS, res.tertiaryL);
+    const albumOverride = getAlbumColorOverride(track);
+    const mergedParams = {
+      ...(customParams || {}),
+      ...(albumOverride && albumOverride.params ? albumOverride.params : {}),
+      categoryOverride: albumOverride && albumOverride.category ? albumOverride.category : "auto"
+    };
+    extractHueFromImageUrl(track.image, mergedParams).then(res => {
+      const direct = (albumOverride && albumOverride.directHues) || {};
+      const applySlot = (slot, defH, defS, defL, satKey, offsetKey) => {
+        const picked = direct[slot];
+        if (picked === null || picked === undefined) return { h: defH, s: defS, l: defL };
+        const match = pickNearestHueBin(picked, res.palette || [], 20) || { hue: picked, s: 0.72, l: 0.5 };
+        const h = (((match.hue + (Number(mergedParams[offsetKey]) || 0)) % 360) + 360) % 360;
+        const s = Math.max(0.14, Math.min(1, (match.s || 0.72) + ((Number(mergedParams[satKey]) || 0.5) - 0.5) * 0.6));
+        const l = clampLeadLightness(match.l || 0.5, h, s, defL);
+        return { h, s, l };
+      };
+      const pri = applySlot("primary", res.h, res.s, res.l, "primarySatBlend", "primaryHueOffset");
+      const sec = applySlot("secondary", res.secondaryH, res.secondaryS, res.secondaryL, "secondarySatBlend", "secondaryHueOffset");
+      const ter = applySlot("tertiary", res.tertiaryH, res.tertiaryS, res.tertiaryL, "tertiarySatBlend", "tertiaryHueOffset");
+      applyHue(pri.h, pri.s, pri.l);
+      applySecondaryHue(sec.h, sec.s, sec.l);
+      applyTertiaryHue(ter.h, ter.s, ter.l);
     });
   }
 }
@@ -424,13 +546,15 @@ async function extractHueFromImageUrl(url, customParams = null) {
           ? circularHueDistance(significantHues[0].hue, significantHues[1].hue)
           : 0;
 
-        const category = (avgS < 0.08 && !borderIsChromatic)
-          ? "monochrome"
-          : (borderMatch && borderMatch.weight >= totalWeight * 0.16)
-            ? "bordered"
-            : (significantHues.length >= 2 && maxPairGap >= 45)
-              ? "highContrast"
-              : "analogous";
+        const category = (params.categoryOverride && params.categoryOverride !== "auto")
+          ? params.categoryOverride
+          : (avgS < 0.08 && !borderIsChromatic)
+            ? "monochrome"
+            : (borderMatch && borderMatch.weight >= totalWeight * 0.16)
+              ? "bordered"
+              : (significantHues.length >= 2 && maxPairGap >= 45)
+                ? "highContrast"
+                : "analogous";
 
         const categoryRules = {
           monochrome: { secGap: 0, terGap: 0, minWeightRatio: 0, forceNeutralSec: true },
@@ -438,7 +562,7 @@ async function extractHueFromImageUrl(url, customParams = null) {
           highContrast: { secGap: params.minSecondaryGap, terGap: 35, minWeightRatio: 0.035, forceNeutralSec: false },
           analogous: { secGap: 15, terGap: 15, minWeightRatio: 0.02, forceNeutralSec: false }
         };
-        const rule = categoryRules[category];
+        const rule = categoryRules[category] || categoryRules.analogous;
 
         if (category === "monochrome") {
           const neutralL = clampLeadLightness(avgL, 0, 0, 0.5);
@@ -446,6 +570,7 @@ async function extractHueFromImageUrl(url, customParams = null) {
             h: 0, s: 0, l: neutralL,
             secondaryH: 0, secondaryS: 0, secondaryL: clampLeadLightness(neutralL * 1.15, 0, 0, 0.56),
             tertiaryH: 0, tertiaryS: 0, tertiaryL: clampLeadLightness(neutralL * 0.78, 0, 0, 0.38),
+            category,
             palette: rankedHues.slice(0, 8)
           });
           return;
@@ -460,7 +585,7 @@ async function extractHueFromImageUrl(url, customParams = null) {
         const primaryDefault = rankedHues[0] || { hue: fallbackHue, weight: -1 };
         const primaryPicked = (params.primaryColorRank && params.primaryColorRank !== 1)
           ? pickByRank(params.primaryColorRank, rankedHues, primaryDefault)
-          : (category === "bordered" ? borderMatch : primaryDefault);
+          : (category === "bordered" && borderMatch ? borderMatch : primaryDefault);
 
         const bestHue = primaryPicked.hue;
         const maxWeight = primaryPicked.weight;
@@ -507,9 +632,11 @@ async function extractHueFromImageUrl(url, customParams = null) {
           lightNeutralWeight > totalWeight * 0.14 &&
           (!borderHsl || borderHsl.l < 0.72 || borderHsl.s >= 0.18);
 
-        const priBaseS = category === "bordered" ? Math.max(borderHsl.s, bucketAvgS(bestHue)) : (maxWeight > 0 ? Math.max(avgS, bucketAvgS(bestHue)) : avgS);
+        const priBaseS = category === "bordered" && borderHsl
+          ? Math.max(borderHsl.s, bucketAvgS(bestHue))
+          : (maxWeight > 0 ? Math.max(avgS, bucketAvgS(bestHue)) : avgS);
         const priS = Math.max(0, Math.min(1, priBaseS + (params.primarySatBlend - 0.5) * 0.6));
-        const priL = category === "bordered"
+        const priL = category === "bordered" && borderHsl
           ? clampLeadLightness(borderHsl.l, finalPrimaryHue, priS, 0.36)
           : (maxWeight > 0 ? clampLeadLightness(bucketAvgL(bestHue, avgL), finalPrimaryHue, priS, 0.42) : 0.42);
 
@@ -541,6 +668,7 @@ async function extractHueFromImageUrl(url, customParams = null) {
           tertiaryH: Number.isNaN(finalTertiaryHue) ? 270 : finalTertiaryHue,
           tertiaryS: Number.isNaN(terS) ? 0.73 : terS,
           tertiaryL: Number.isNaN(terL) ? 0.54 : terL,
+          category,
           palette: rankedHues.slice(0, 8)
         });
       } catch (e) {
@@ -699,24 +827,44 @@ function createToolOverlayShell(maxWidth = "540px", gradVar = "var(--backgroundG
 }
 
 function openColorTool() {
-  const existing = document.getElementById("tool-panel");
-  if (existing && existing.dataset.tool === "color") {
+  const existingModal = document.getElementById("color-tool-modal");
+  if (existingModal) {
+    existingModal.remove();
+    syncActiveToolTile(null);
+    return;
+  }
+  const existingPanel = document.getElementById("tool-panel");
+  if (existingPanel && existingPanel.dataset.tool === "color") {
     closeToolPanel(false);
     return;
   }
-  if (existing) existing.remove();
+  if (existingPanel) existingPanel.remove();
 
   const prevHue = localStorage.getItem("sp_theme_hue") !== null ? Number(localStorage.getItem("sp_theme_hue")) : 141;
   const prevSat = localStorage.getItem("sp_theme_sat") !== null ? Number(localStorage.getItem("sp_theme_sat")) : 0.73;
   const prevAdaptive = localStorage.getItem("sp_adaptive_color") === "1";
   const defaultCoverParams = getHardcodedCoverColorParams();
   const prevCoverParams = resolveCoverColorParams();
+  const activeTrack = typeof currentTrack !== "undefined" ? currentTrack : null;
+  const prevAlbumOverride = typeof getAlbumColorOverride === "function" ? getAlbumColorOverride(activeTrack) : null;
   let currentHue = prevHue;
   let currentSat = prevSat;
   let adaptiveActive = prevAdaptive;
   let activeSlot = "secondary";
-  let coverParams = { ...prevCoverParams };
-  let lastSeenTrackKey = currentTrack ? (currentTrack.uri || currentTrack.image || "") : "";
+  let mobileTab = "palette";
+  let categoryOverride = (prevAlbumOverride && prevAlbumOverride.category) || "auto";
+  let coverParams = {
+    ...prevCoverParams,
+    ...(prevAlbumOverride && prevAlbumOverride.params ? prevAlbumOverride.params : {})
+  };
+  let directSlotHues = {
+    primary: (prevAlbumOverride && prevAlbumOverride.directHues && prevAlbumOverride.directHues.primary) ?? null,
+    secondary: (prevAlbumOverride && prevAlbumOverride.directHues && prevAlbumOverride.directHues.secondary) ?? null,
+    tertiary: (prevAlbumOverride && prevAlbumOverride.directHues && prevAlbumOverride.directHues.tertiary) ?? null
+  };
+  let lastSeenTrackKey = activeTrack ? (activeTrack.uri || activeTrack.image || "") : "";
+
+  const isMobile = () => window.matchMedia("(max-width: 640px)").matches;
 
   const restoreDefaultSecondary = () => {
     const root = document.documentElement;
@@ -733,43 +881,100 @@ function openColorTool() {
     return (recents.length && recents[0].image) || null;
   };
 
-  const { panel, close } = createToolModalSurface({
-    id: "tool-panel",
-    title: "Color Theme",
-    badgeText: "Palette",
-    accentVar: "var(--accent)",
-    buttonVariant: "tertiary",
-    maxWidth: "560px"
-  });
+  const { overlay, box: panel } = createToolOverlayShell("620px", "var(--backgroundGrad4)", "var(--accent)");
+  overlay.id = "color-tool-modal";
+  overlay.style.background = "transparent";
+  overlay.style.backdropFilter = "none";
+  overlay.style.pointerEvents = "none";
+  overlay.style.alignItems = "flex-start";
+  overlay.style.justifyContent = "flex-end";
+  overlay.style.padding = "18px";
+  panel.id = "tool-panel";
+  panel.dataset.tool = "color";
+  panel.style.pointerEvents = "auto";
+  panel.style.maxWidth = "560px";
+  panel.style.width = "min(560px, 94vw)";
+  panel.style.maxHeight = "92vh";
+  panel.style.backgroundColor = "rgba(10, 13, 18, 0.55)";
+  panel.style.backgroundImage = "linear-gradient(rgba(10, 13, 18, 0.45), rgba(10, 13, 18, 0.58)), var(--backgroundGrad4)";
+  panel.style.boxShadow = "none";
+
+  const head = document.createElement("div");
+  head.className = "tool-head";
+  head.style.cssText = "padding-bottom:10px;border-bottom:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));gap:10px;";
+  const titleWrap = document.createElement("div");
+  titleWrap.style.cssText = "display:flex;align-items:center;gap:8px;min-width:0;";
+  const h3 = document.createElement("h3");
+  h3.textContent = "Color Theme";
+  h3.style.cssText = "margin:0;font-size:15px;font-weight:800;letter-spacing:0.03em;color:var(--text);";
+  const badge = document.createElement("span");
+  badge.textContent = "Modal";
+  badge.style.cssText = "font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;padding:2px 7px;border-radius:var(--r-sm);background:var(--darkGrad);color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 45%,transparent);";
+  titleWrap.append(h3, badge);
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = "tool-close modalButtonTertiary";
+  close.style.cssText = "width:30px;height:30px;padding:0;display:inline-flex;align-items:center;justify-content:center;";
+  close.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+  head.append(titleWrap, close);
+  panel.appendChild(head);
 
   const trackWatchTimer = setInterval(() => {
-    if (!panel.isConnected) {
+    if (!overlay.isConnected) {
       clearInterval(trackWatchTimer);
       return;
     }
     const nextKey = currentTrack ? (currentTrack.uri || currentTrack.image || "") : "";
     if (nextKey !== lastSeenTrackKey) {
       lastSeenTrackKey = nextKey;
+      const nextOv = typeof getAlbumColorOverride === "function" ? getAlbumColorOverride(currentTrack) : null;
+      categoryOverride = (nextOv && nextOv.category) || "auto";
+      categorySelect.value = categoryOverride;
+      coverParams = {
+        ...resolveCoverColorParams(),
+        ...(nextOv && nextOv.params ? nextOv.params : {})
+      };
+      directSlotHues = {
+        primary: (nextOv && nextOv.directHues && nextOv.directHues.primary) ?? null,
+        secondary: (nextOv && nextOv.directHues && nextOv.directHues.secondary) ?? null,
+        tertiary: (nextOv && nextOv.directHues && nextOv.directHues.tertiary) ?? null
+      };
+      for (const [k, obj] of Object.entries(paramInputs)) {
+        const val = coverParams[k];
+        obj.input.value = String(val === null ? obj.input.min : val);
+        obj.valSpan.textContent = val === null ? "AUTO" : String(val);
+      }
+      paintBeigeBtn();
+      syncAlbumLabel();
       syncCoverLivePreview();
     }
   }, 400);
 
   const cleanupAndClose = () => {
     clearInterval(trackWatchTimer);
-    closeToolPanel(false);
+    window.removeEventListener("resize", applyResponsiveLayout);
+    overlay.remove();
+    syncActiveToolTile(null);
   };
 
   const revertPreview = () => {
     localStorage.setItem("sp_cover_color_params", JSON.stringify(prevCoverParams));
+    if (activeTrack && typeof writeAlbumColorOverride === "function") {
+      writeAlbumColorOverride(activeTrack, prevAlbumOverride || null);
+    }
     if (prevAdaptive) {
       localStorage.setItem("sp_adaptive_color", "1");
-      const imgUrl = getCoverUrl();
-      if (imgUrl) {
-        extractHueFromImageUrl(imgUrl, prevCoverParams).then(res => {
-          applyHue(res.h, res.s, res.l);
-          applySecondaryHue(res.secondaryH, res.secondaryS, res.secondaryL);
-          applyTertiaryHue(res.tertiaryH, res.tertiaryS, res.tertiaryL);
-        });
+      if (activeTrack) {
+        applyAdaptiveColor(activeTrack);
+      } else {
+        const imgUrl = getCoverUrl();
+        if (imgUrl) {
+          extractHueFromImageUrl(imgUrl, prevCoverParams).then(res => {
+            applyHue(res.h, res.s, res.l);
+            applySecondaryHue(res.secondaryH, res.secondaryS, res.secondaryL);
+            applyTertiaryHue(res.tertiaryH, res.tertiaryS, res.tertiaryL);
+          });
+        }
       }
     } else {
       localStorage.setItem("sp_adaptive_color", "0");
@@ -787,6 +992,64 @@ function openColorTool() {
   hint.textContent = "Adjust the theme hue and saturation live or enable adaptive color based on the current track cover.";
   panel.appendChild(hint);
 
+  const mobileTabs = document.createElement("div");
+  mobileTabs.style.cssText = "display:none;grid-template-columns:repeat(3,1fr);gap:6px;";
+  const mobileMain = document.createElement("div");
+  mobileMain.style.cssText = "display:flex;flex-direction:column;gap:8px;";
+
+  const tabDefs = [
+    ["adaptive", "Adaptive"],
+    ["palette", "Palette"],
+    ["sliders", "Sliders"]
+  ];
+  const mobileTabBtns = {};
+  const renderMobileMain = () => {
+    const mobile = isMobile();
+    mobileTabs.style.display = mobile ? "grid" : "none";
+    hint.style.display = mobile ? "none" : "";
+    if (!mobile) {
+      overlay.style.alignItems = "flex-start";
+      overlay.style.justifyContent = "flex-end";
+      overlay.style.padding = "18px";
+      panel.style.width = "min(560px, 94vw)";
+      panel.style.maxHeight = "92vh";
+      panel.style.borderRadius = "";
+      panel.append(adaptiveRow, selectorBox, sliderWrap, satWrap);
+      return;
+    }
+    overlay.style.alignItems = "flex-end";
+    overlay.style.justifyContent = "center";
+    overlay.style.padding = "8px";
+    panel.style.width = "100%";
+    panel.style.maxWidth = "100%";
+    panel.style.maxHeight = "44vh";
+    mobileMain.innerHTML = "";
+    if (mobileTab === "adaptive") {
+      mobileMain.append(adaptiveRow, albumBar);
+    } else if (mobileTab === "palette") {
+      mobileMain.append(slotTabs, previewStrip, palettePickerWrap);
+    } else {
+      mobileMain.append(controlsHost, sliderWrap, satWrap, copyRow);
+    }
+    for (const [id, btn] of Object.entries(mobileTabBtns)) {
+      btn.className = id === mobileTab ? "modalButtonPrimary modalButtonPrimaryactive" : "modalButtonSecondary";
+      btn.style.cssText = "padding:5px 6px;font-size:11px;font-weight:700;";
+    }
+  };
+
+  for (const [id, label] of tabDefs) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = label;
+    btn.addEventListener("click", () => {
+      mobileTab = id;
+      renderMobileMain();
+    });
+    mobileTabBtns[id] = btn;
+    mobileTabs.appendChild(btn);
+  }
+  panel.append(mobileTabs, mobileMain);
+
   const adaptiveRow = document.createElement("div");
   adaptiveRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:9px 12px;background:var(--btnGradprimaryON);border:1px solid color-mix(in srgb,var(--accent) 40%,var(--line));border-radius:var(--r-sm);";
   const adaptiveLabel = document.createElement("span");
@@ -799,6 +1062,63 @@ function openColorTool() {
 
   const selectorBox = document.createElement("div");
   selectorBox.style.cssText = "display:flex;flex-direction:column;gap:8px;padding:11px 12px;background:var(--darkGrad);border:1px solid color-mix(in srgb,var(--scndry1) 35%,var(--line));border-radius:var(--r-sm);";
+
+  const albumBar = document.createElement("div");
+  albumBar.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:7px 9px;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-sm);font-family:monospace;font-size:11px;";
+  const albumInfo = document.createElement("span");
+  albumInfo.style.cssText = "color:var(--scndry1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px;";
+  const syncAlbumLabel = () => {
+    const key = typeof albumOverrideKey === "function" ? albumOverrideKey(currentTrack) : "";
+    albumInfo.textContent = key ? `Album scope: ${key}` : "Album scope: global";
+    albumInfo.title = albumInfo.textContent;
+  };
+  syncAlbumLabel();
+
+  const categoryWrap = document.createElement("div");
+  categoryWrap.style.cssText = "display:flex;align-items:center;gap:6px;";
+  const categorySelect = document.createElement("select");
+  categorySelect.style.cssText = "background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:var(--r-sm);padding:3px 7px;font-family:monospace;font-size:11px;";
+  for (const [val, text] of [
+    ["auto", "Category: Auto"],
+    ["monochrome", "Monochrome"],
+    ["bordered", "Bordered"],
+    ["highContrast", "High Contrast"],
+    ["analogous", "Analogous"]
+  ]) {
+    const opt = document.createElement("option");
+    opt.value = val;
+    opt.textContent = text;
+    categorySelect.appendChild(opt);
+  }
+  categorySelect.value = categoryOverride;
+  categorySelect.addEventListener("change", () => {
+    categoryOverride = categorySelect.value;
+    syncCoverLivePreview();
+  });
+
+  const clearAlbumBtn = document.createElement("button");
+  clearAlbumBtn.type = "button";
+  clearAlbumBtn.className = "modalButtonTertiary";
+  clearAlbumBtn.textContent = "Clear Album";
+  clearAlbumBtn.style.cssText = "padding:3px 8px;font-size:10px;font-family:monospace;";
+  clearAlbumBtn.addEventListener("click", () => {
+    if (!currentTrack || typeof writeAlbumColorOverride !== "function") return;
+    writeAlbumColorOverride(currentTrack, null);
+    categoryOverride = "auto";
+    categorySelect.value = "auto";
+    coverParams = resolveCoverColorParams();
+    directSlotHues = { primary: null, secondary: null, tertiary: null };
+    for (const [k, obj] of Object.entries(paramInputs)) {
+      const defVal = defaultCoverParams[k];
+      obj.input.value = String(defVal === null ? obj.input.min : defVal);
+      obj.valSpan.textContent = defVal === null ? "AUTO" : String(defVal);
+    }
+    paintBeigeBtn();
+    syncCoverLivePreview();
+    if (typeof setFeedback === "function") setFeedback("Cleared album color override", false);
+  });
+  categoryWrap.append(categorySelect, clearAlbumBtn);
+  albumBar.append(albumInfo, categoryWrap);
 
   const slotTabs = document.createElement("div");
   slotTabs.style.cssText = "display:grid;grid-template-columns:repeat(3,1fr);gap:6px;";
@@ -932,6 +1252,9 @@ function openColorTool() {
       input.style.cssText = "width:100%;cursor:pointer;";
       input.addEventListener("input", () => {
         coverParams[def.key] = Number(input.value);
+        if (def.key === "primaryColorRank") directSlotHues.primary = null;
+        if (def.key === "secondaryColorRank") directSlotHues.secondary = null;
+        if (def.key === "tertiaryColorRank") directSlotHues.tertiary = null;
         valSpan.textContent = String(coverParams[def.key]);
         syncCoverLivePreview();
       });
@@ -965,7 +1288,7 @@ function openColorTool() {
     const slotKeys = paramDefs[activeSlot].map(d => d.key);
     const activeObj = Object.fromEntries(slotKeys.map(k => [k, coverParams[k]]));
     if (activeSlot === "tertiary") activeObj.includeLightBeige = coverParams.includeLightBeige;
-    copyText(JSON.stringify({ [activeSlot]: activeObj, all: coverParams }, null, 2));
+    copyText(JSON.stringify({ [activeSlot]: activeObj, category: categoryOverride, directHues: directSlotHues, all: coverParams }, null, 2));
     if (typeof setFeedback === "function") setFeedback("Copied " + activeSlot + " cover parameters", false);
   });
 
@@ -979,6 +1302,7 @@ function openColorTool() {
         paramInputs[k].valSpan.textContent = defVal === null ? "AUTO" : String(defVal);
       }
     }
+    directSlotHues[activeSlot] = null;
     if (activeSlot === "tertiary") {
       coverParams.includeLightBeige = defaultCoverParams.includeLightBeige;
       paintBeigeBtn();
@@ -989,7 +1313,7 @@ function openColorTool() {
   });
 
   copyRow.append(copyParamsBtn, setDefaultBtn);
-  selectorBox.append(slotTabs, previewStrip, palettePickerWrap, controlsHost, copyRow);
+  selectorBox.append(albumBar, slotTabs, previewStrip, palettePickerWrap, controlsHost, copyRow);
 
   const paintSlotTabs = () => {
     const tabMap = [
@@ -1009,28 +1333,69 @@ function openColorTool() {
     }
   };
 
-  const renderPaletteSwatches = palette => {
+  const applySlotDirectHue = (res, slot) => {
+    const pickedHue = directSlotHues[slot];
+    if (pickedHue === null || pickedHue === undefined) return res;
+    const palette = Array.isArray(res.palette) ? res.palette : [];
+    const match = pickNearestHueBin(pickedHue, palette, 20) || { hue: pickedHue, s: 0.72, l: 0.5 };
+    const satBlendKey = slotConfig[slot].satKey;
+    const offsetKey = slotConfig[slot].offsetKey;
+    const blendedHue = (((match.hue + (Number(coverParams[offsetKey]) || 0)) % 360) + 360) % 360;
+    const blendedSat = Math.max(0.14, Math.min(1, (match.s || 0.72) + ((Number(coverParams[satBlendKey]) || 0.5) - 0.5) * 0.6));
+    const blendedLight = clampLeadLightness(match.l || 0.5, blendedHue, blendedSat, 0.5);
+    if (slot === "primary") {
+      return { ...res, h: blendedHue, s: blendedSat, l: blendedLight };
+    }
+    if (slot === "secondary") {
+      return { ...res, secondaryH: blendedHue, secondaryS: blendedSat, secondaryL: blendedLight };
+    }
+    return { ...res, tertiaryH: blendedHue, tertiaryS: blendedSat, tertiaryL: blendedLight };
+  };
+
+  const renderPaletteSwatches = (palette, activeResult) => {
     paletteRow.innerHTML = "";
     const items = Array.isArray(palette) ? palette : [];
     const cfg = slotConfig[activeSlot];
-    const currentRank = coverParams[cfg.rankKey];
+    const currentRank = Number(coverParams[cfg.rankKey]);
+    const activeHue = activeSlot === "primary"
+      ? activeResult.h
+      : (activeSlot === "secondary" ? activeResult.secondaryH : activeResult.tertiaryH);
+    const activeSat = activeSlot === "primary"
+      ? activeResult.s
+      : (activeSlot === "secondary" ? activeResult.secondaryS : activeResult.tertiaryS);
+    const activeLight = activeSlot === "primary"
+      ? activeResult.l
+      : (activeSlot === "secondary" ? activeResult.secondaryL : activeResult.tertiaryL);
+
     items.forEach((item, idx) => {
       const rank = idx + 1;
       const chipBtn = document.createElement("button");
       chipBtn.type = "button";
-      const isSelected = Number(currentRank) === rank;
+      const directMatch = directSlotHues[activeSlot] !== null && circularHueDistance(item.hue, directSlotHues[activeSlot]) <= 7.5;
+      const isSelected = directMatch || (directSlotHues[activeSlot] === null && (currentRank === rank || circularHueDistance(item.hue, activeHue) <= 7.5));
       chipBtn.className = isSelected ? "modalButtonPrimary modalButtonPrimaryactive" : "modalButtonSecondary";
       chipBtn.style.cssText = "display:flex;align-items:center;gap:5px;padding:4px 7px;font-family:monospace;font-size:10px;font-weight:700;";
       const dot = document.createElement("span");
-      dot.style.cssText = `width:12px;height:12px;border-radius:2px;background:${item.rgb};border:1px solid rgba(255,255,255,0.35);flex-shrink:0;`;
+      const previewRgb = isSelected
+        ? hslToRgb(activeHue, Math.max(0, activeSat), clampLeadLightness(activeLight, activeHue, Math.max(0, activeSat), 0.45))
+        : (item.rgb || hslToRgb(item.hue, Math.max(0.08, item.s || 0.5), clampLeadLightness(item.l || 0.5, item.hue, Math.max(0.08, item.s || 0.5), 0.5)));
+      dot.style.cssText = `width:12px;height:12px;border-radius:2px;background:${previewRgb};border:1px solid rgba(255,255,255,0.35);flex-shrink:0;`;
       const txt = document.createElement("span");
       txt.textContent = `#${rank} H${Math.round(item.hue)}`;
       chipBtn.append(dot, txt);
       chipBtn.addEventListener("click", () => {
         coverParams[cfg.rankKey] = rank;
+        directSlotHues[activeSlot] = item.hue;
         if (paramInputs[cfg.rankKey]) {
           paramInputs[cfg.rankKey].input.value = String(rank);
           paramInputs[cfg.rankKey].valSpan.textContent = String(rank);
+        }
+        if (!adaptiveActive) {
+          adaptiveActive = true;
+          adaptiveToggle.classList.add("modalButtonPrimaryactive");
+          adaptiveToggle.innerHTML = '<i class="fa-solid fa-toggle-on"></i><span>ON</span>';
+          slider.disabled = true;
+          satSlider.disabled = true;
         }
         syncCoverLivePreview();
       });
@@ -1040,7 +1405,11 @@ function openColorTool() {
 
   const syncCoverLivePreview = async () => {
     const imgUrl = getCoverUrl();
-    const res = await extractHueFromImageUrl(imgUrl, coverParams);
+    let res = await extractHueFromImageUrl(imgUrl, { ...coverParams, categoryOverride });
+    res = applySlotDirectHue(res, "primary");
+    res = applySlotDirectHue(res, "secondary");
+    res = applySlotDirectHue(res, "tertiary");
+
     const pRgb = hslToRgb(res.h, Math.max(0, res.s), clampLeadLightness(res.l, res.h, Math.max(0, res.s), 0.42));
     const sRgb = hslToRgb(res.secondaryH, Math.max(0, res.secondaryS), clampLeadLightness(res.secondaryL, res.secondaryH, Math.max(0, res.secondaryS), 0.52));
     const tRgb = hslToRgb(res.tertiaryH, Math.max(0, res.tertiaryS), clampLeadLightness(res.tertiaryL, res.tertiaryH, Math.max(0, res.tertiaryS), 0.54));
@@ -1052,7 +1421,11 @@ function openColorTool() {
     terSwatch.chip.style.background = tRgb;
     terSwatch.val.textContent = `H:${Math.round(res.tertiaryH)} S:${res.tertiaryS.toFixed(2)} L:${res.tertiaryL.toFixed(2)}`;
 
-    renderPaletteSwatches(res.palette);
+    if (categoryOverride === "auto" && res.category) {
+      categorySelect.options[0].textContent = `Category: Auto (${res.category})`;
+    }
+
+    renderPaletteSwatches(res.palette, res);
 
     if (adaptiveActive) {
       applyHue(res.h, res.s, res.l);
@@ -1075,12 +1448,7 @@ function openColorTool() {
     slider.disabled = adaptiveActive;
     satSlider.disabled = adaptiveActive;
     if (adaptiveActive) {
-      const imgUrl = getCoverUrl();
-      const res = await extractHueFromImageUrl(imgUrl, coverParams);
-      applyHue(res.h, res.s, res.l);
-      applySecondaryHue(res.secondaryH, res.secondaryS, res.secondaryL);
-      applyTertiaryHue(res.tertiaryH, res.tertiaryS, res.tertiaryL);
-      syncCoverLivePreview();
+      await syncCoverLivePreview();
     } else {
       applyHue(currentHue, currentSat);
       restoreDefaultSecondary();
@@ -1140,7 +1508,10 @@ function openColorTool() {
     currentSat = 0.73;
     slider.value = "141";
     satSlider.value = "0.73";
+    categoryOverride = "auto";
+    categorySelect.value = "auto";
     coverParams = { ...defaultCoverParams };
+    directSlotHues = { primary: null, secondary: null, tertiary: null };
     paintBeigeBtn();
     for (const [k, obj] of Object.entries(paramInputs)) {
       const defVal = defaultCoverParams[k];
@@ -1176,13 +1547,18 @@ function openColorTool() {
     localStorage.setItem("sp_theme_sat", String(currentSat));
     localStorage.setItem("sp_adaptive_color", adaptiveActive ? "1" : "0");
     localStorage.setItem("sp_cover_color_params", JSON.stringify(coverParams));
+    if (currentTrack && typeof writeAlbumColorOverride === "function") {
+      writeAlbumColorOverride(currentTrack, {
+        category: categoryOverride,
+        params: { ...coverParams },
+        directHues: { ...directSlotHues }
+      });
+    }
     if (!adaptiveActive) {
       restoreDefaultSecondary();
       restoreDefaultTertiary();
     }
-    clearInterval(trackWatchTimer);
-    panel.remove();
-    syncActiveToolTile(null);
+    cleanupAndClose();
     setFeedback("Theme color saved", false);
   });
 
@@ -1190,8 +1566,16 @@ function openColorTool() {
   actions.append(resetBtn, rightActions);
   panel.appendChild(actions);
 
-  document.getElementById("tool-panel-host").appendChild(panel);
-  setToolPanelOpen(panel, "color");
+  const applyResponsiveLayout = () => renderMobileMain();
+  window.addEventListener("resize", applyResponsiveLayout);
+
+  overlay.addEventListener("click", e => {
+    if (e.target === overlay) revertPreview();
+  });
+
+  document.body.appendChild(overlay);
+  renderMobileMain();
+  syncActiveToolTile("color");
 }
 
 function closeTrackContextMenu() {

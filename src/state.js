@@ -1,4 +1,4 @@
-const VERSION_NUMBER = "v1.37"
+const VERSION_NUMBER = "v1.37a"
 let OFFLINE = localStorage.getItem("sp_offline") === "1";
 const CLIENT_ID = "ERROR";
 const ACCESS_TOKEN = "ERROR";
@@ -202,3 +202,4 @@ let pendingReplayTimer = null;
 let lastAutoHidden = null;
 
 let offlineSimTimer = null;
+const ALBUM_COLOR_OVERRIDES_KEY = "sp_album_color_overrides";

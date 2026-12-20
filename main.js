@@ -512,7 +512,6 @@ async function boot() {
 
   songsPanel.append(songsHeader, closeSongsBtn, el.list);
 
-
   const toolbar = document.createElement("div");
   toolbar.className = "ui-toolbar";
   el.refresh.parentElement.appendChild(toolbar);
@@ -679,6 +678,7 @@ async function boot() {
       return;
     }
     await startSession(token);
+    syncAlbumColorsFromWix(token);
     hydrateRatingListsState();
     const savedPlaySrc = localStorage.getItem("sp_playback_source") || "";
     if (savedPlaySrc && (PLAYLISTS[savedPlaySrc] || cache[savedPlaySrc] || getRatingListEntry(savedPlaySrc))) {

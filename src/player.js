@@ -3637,6 +3637,10 @@ async function startOfflineSession() {
     } catch (e) {
       console.warn("[offline] Wix playlist data fetch failed, falling back to cache", e);
     }
+
+    if (typeof syncAlbumColorsFromWix === "function") {
+      syncAlbumColorsFromWix(token);
+    }
   }
 
   writeCache();
