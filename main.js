@@ -260,7 +260,7 @@ async function boot() {
 
   const playSourceBtn = document.createElement("button");
   playSourceBtn.type = "button";
-  playSourceBtn.className = "np-toggle";
+  playSourceBtn.className = "playBtn";
   playSourceBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
   playSourceBtn.title = "Play first song in playlist";
   playSourceBtn.addEventListener("click", () => playFirstInSource());
@@ -487,7 +487,7 @@ async function boot() {
     songsToggle.innerHTML = `<span style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1;"><span style="display:inline-flex;align-items:center;gap:2px;"><i class="fa-solid fa-list"></i><i class="fa-solid fa-chevron-${open ? "up" : "down"}"></i></span><span style="font-size:8px;line-height:1;text-align:center;">Songs</span></span>`;
   };
   paintSongsToggle(false);
-  songsToggle.addEventListener("click", () => {
+  const toggleSongsPanel = () => {
     const open = el.list.style.display === "none";
     setTracksOpen(open);
     el.list.style.display = open ? "grid" : "none";
@@ -495,13 +495,23 @@ async function boot() {
     songsFilters.style.display = open ? "flex" : "none";
     paintSongsToggle(open);
     syncZoomMode();
-  });
+    closeSongsBtn.style.display = open ? "inline-flex" : "none";
+  };
+  songsToggle.addEventListener("click", toggleSongsPanel);
 
   const songsPanel = document.createElement("div");
   songsPanel.className = "songs-panel";
   el.list.parentElement.insertBefore(songsPanel, el.list);
-  songsPanel.appendChild(songsHeader);
-  songsPanel.appendChild(el.list);
+
+  const closeSongsBtn = document.createElement("button");
+  closeSongsBtn.type = "button";
+  closeSongsBtn.className = "preview-close-btn modalButtonTertiary";
+  closeSongsBtn.style.cssText = "width:100%;display:none;align-items:center;justify-content:center;gap:6px;margin-top:5px;align-self:center;";
+  closeSongsBtn.innerHTML = '<i class="fa-solid fa-chevron-up"></i>';
+  closeSongsBtn.addEventListener("click", toggleSongsPanel);
+
+  songsPanel.append(songsHeader, closeSongsBtn, el.list);
+
 
   const toolbar = document.createElement("div");
   toolbar.className = "ui-toolbar";

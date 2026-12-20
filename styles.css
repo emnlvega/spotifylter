@@ -599,6 +599,19 @@ select:focus, input:focus, textarea:focus {
   border: none;
 }
 
+.playBtn {
+  background: var(--primaryGrad);
+  color: var(--white);
+  width: 72px;
+}
+.playBtn:hover,
+.playBtn:active {
+  color: var(--darkG);
+  background: var(--primaryGrad);
+  width: 72px;
+}
+
+
 #player-view .np-toggle {
   background: var(--primaryGrad);
   color: var(--white);
@@ -667,8 +680,7 @@ select:focus, input:focus, textarea:focus {
   padding: 10px;
   background: var(--backgroundGrad2);
   border-radius: 8px;
-
-  margin-top: 12px;
+  margin-top: 5px;
 }
 
 #track-list .track {
@@ -2026,7 +2038,7 @@ body.auth-mode #auth-box {
 .songs-progress {
   font-size: 11px;
   font-weight: 700;
-  color: var(--scndry1);
+  color: var(--white);
   white-space: nowrap;
 
 }
@@ -3417,11 +3429,11 @@ body.pip-body {
 }
 
 .rating-cover-card.rating-list-2 span {
-  color: var(--scndry4);
+  color: var(--white);
 }
 
 .rating-cover-card.rating-list-3 span {
-  color: var(--darkG);
+  color: var(--white);
 }
 
 .rating-cover-card:hover,
@@ -4010,4 +4022,10 @@ body.pip-body {
 .preview-close-btn:hover {
   color: var(--text);
   background: var(--backgroundGrad3);
+}
+
+.track-context-menu,
+.queue-context-menu {
+  background: var(--backgroundGrad);
+  border: 0px solid transparent;
 }

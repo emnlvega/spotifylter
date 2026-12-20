@@ -159,7 +159,7 @@ const COVER_COLOR_PRIMARY_RAW = `{
 
 const COVER_COLOR_SECONDARY_RAW = `{
   "secondary": {
-    "secondaryColorRank": 3,
+    "secondaryColorRank": 4,
     "minSecondaryGap": 60,
     "secondaryLowSatThreshold": 0.12,
     "secondaryHueOffset": 0,
@@ -269,6 +269,57 @@ function resolveCoverColorParams(customParams = null) {
   };
 }
 
+function detectBorderBackgroundRgb(data, size) {
+  const step = 4;
+  let rSum = 0;
+  let gSum = 0;
+  let bSum = 0;
+  let count = 0;
+  const pushPixel = (x, y) => {
+    const idx = (y * size + x) * 4;
+    rSum += data[idx];
+    gSum += data[idx + 1];
+    bSum += data[idx + 2];
+    count++;
+  };
+  for (let i = 0; i < size; i += step) {
+    pushPixel(i, 0);
+    pushPixel(i, size - 1);
+    pushPixel(0, i);
+    pushPixel(size - 1, i);
+  }
+  if (!count) return null;
+  return { r: rSum / count / 255, g: gSum / count / 255, b: bSum / count / 255 };
+}
+
+function rgbToHslNormalized(r, g, b) {
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  if (max === min) return { h: 0, s: 0, l };
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let h = 0;
+  if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+  else if (max === g) h = (b - r) / d + 2;
+  else h = (r - g) / d + 4;
+  return { h: ((h / 6) * 360 + 360) % 360, s, l };
+}
+
+function pickNearestHueBin(hue, rankedHues, maxGap = 30) {
+  if (!rankedHues.length) return null;
+  let best = null;
+  let bestDist = Infinity;
+  for (const item of rankedHues) {
+    const dist = circularHueDistance(item.hue, hue);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = item;
+    }
+  }
+  return best && bestDist <= maxGap ? best : null;
+}
+
 async function extractHueFromImageUrl(url, customParams = null) {
   return new Promise(resolve => {
     const fallback = {
@@ -296,6 +347,10 @@ async function extractHueFromImageUrl(url, customParams = null) {
         let totalWeightedS = 0;
         let totalWeightedL = 0;
         let totalWeight = 0;
+        let lightNeutralWeight = 0;
+        let lightNeutralL = 0;
+        let darkNeutralWeight = 0;
+        let darkNeutralL = 0;
         let fallbackHue = 141;
 
         for (let i = 0; i < data.length; i += 4) {
@@ -309,25 +364,24 @@ async function extractHueFromImageUrl(url, customParams = null) {
           const r = data[i] / 255;
           const g = data[i + 1] / 255;
           const b = data[i + 2] / 255;
-          const max = Math.max(r, g, b), min = Math.min(r, g, b);
-          let h = 0, s = 0, l = (max + min) / 2;
-          if (max !== min) {
-            const d = max - min;
-            s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-            if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
-            else if (max === g) h = (b - r) / d + 2;
-            else h = (r - g) / d + 4;
-            h /= 6;
-          }
-          h *= 360;
+          const { h, s, l } = rgbToHslNormalized(r, g, b);
           fallbackHue = h;
-          const maxL = params.includeLightBeige ? 0.97 : 0.92;
+
+          if (s < 0.14 && l > 0.78) {
+            lightNeutralWeight += centerBias;
+            lightNeutralL += l * centerBias;
+          } else if (s < 0.16 && l < 0.22) {
+            darkNeutralWeight += centerBias;
+            darkNeutralL += l * centerBias;
+          }
+
+          const maxL = params.includeLightBeige ? 0.98 : 0.92;
           if (s > 0.02 && l > 0.06 && l < maxL) {
             const hueBin = (Math.round(h / 15) * 15) % 360;
             const lightFactor = params.includeLightBeige
-              ? Math.max(0.35, 1 - Math.abs(l - 0.55) * 0.85)
+              ? Math.max(0.45, 1 - Math.abs(l - 0.58) * 0.7)
               : (1 - Math.abs(l - 0.5));
-            const weight = (s + 0.12) * lightFactor * centerBias;
+            const weight = (s + 0.14) * lightFactor * centerBias;
             colorBuckets[hueBin] = (colorBuckets[hueBin] || 0) + weight;
             bucketSatSum[hueBin] = (bucketSatSum[hueBin] || 0) + s * weight;
             bucketLightSum[hueBin] = (bucketLightSum[hueBin] || 0) + l * weight;
@@ -358,93 +412,123 @@ async function extractHueFromImageUrl(url, customParams = null) {
           })
           .sort((a, b) => b.satScore - a.satScore);
 
-        const pickByRank = (rankVal, defaultItem) => {
-          if (!rankVal || !rankedHues.length) return defaultItem;
-          const idx = Math.max(0, Math.min(rankedHues.length - 1, Number(rankVal) - 1));
-          return rankedHues[idx] || defaultItem;
-        };
-
-        const primaryDefault = rankedHues[0] || { hue: fallbackHue, weight: -1 };
-        const primaryPicked = pickByRank(params.primaryColorRank, primaryDefault);
-        let bestHue = primaryPicked.hue;
-        let maxWeight = primaryPicked.weight;
-        const finalPrimaryHue = (((bestHue + params.primaryHueOffset) % 360) + 360) % 360;
-
         const avgS = totalWeight > 0 ? totalWeightedS / totalWeight : 0;
         const avgL = totalWeight > 0 ? totalWeightedL / totalWeight : 0.42;
-        const isMonochrome = avgS < 0.06 || maxWeight < 10;
+        const borderRgb = detectBorderBackgroundRgb(data, size);
+        const borderHsl = borderRgb ? rgbToHslNormalized(borderRgb.r, borderRgb.g, borderRgb.b) : null;
+        const borderIsChromatic = Boolean(borderHsl && borderHsl.s >= 0.16 && borderHsl.l > 0.10 && borderHsl.l < 0.96);
+        const borderMatch = borderIsChromatic ? pickNearestHueBin(borderHsl.h, rankedHues, 35) : null;
 
-        if (isMonochrome) {
+        const significantHues = rankedHues.filter(item => item.weight >= totalWeight * 0.05 && item.s >= 0.16);
+        const maxPairGap = significantHues.length >= 2
+          ? circularHueDistance(significantHues[0].hue, significantHues[1].hue)
+          : 0;
+
+        const category = (avgS < 0.08 && !borderIsChromatic)
+          ? "monochrome"
+          : (borderMatch && borderMatch.weight >= totalWeight * 0.16)
+            ? "bordered"
+            : (significantHues.length >= 2 && maxPairGap >= 45)
+              ? "highContrast"
+              : "analogous";
+
+        const categoryRules = {
+          monochrome: { secGap: 0, terGap: 0, minWeightRatio: 0, forceNeutralSec: true },
+          bordered: { secGap: params.minSecondaryGap, terGap: 35, minWeightRatio: 0.035, forceNeutralSec: false },
+          highContrast: { secGap: params.minSecondaryGap, terGap: 35, minWeightRatio: 0.035, forceNeutralSec: false },
+          analogous: { secGap: 15, terGap: 15, minWeightRatio: 0.02, forceNeutralSec: false }
+        };
+        const rule = categoryRules[category];
+
+        if (category === "monochrome") {
           const neutralL = clampLeadLightness(avgL, 0, 0, 0.5);
           resolve({
-            h: 0,
-            s: 0,
-            l: neutralL,
-            secondaryH: 0,
-            secondaryS: 0,
-            secondaryL: clampLeadLightness(neutralL * 1.1, 0, 0, 0.52),
-            tertiaryH: 0,
-            tertiaryS: 0,
-            tertiaryL: clampLeadLightness(neutralL * 0.85, 0, 0, 0.42),
+            h: 0, s: 0, l: neutralL,
+            secondaryH: 0, secondaryS: 0, secondaryL: clampLeadLightness(neutralL * 1.15, 0, 0, 0.56),
+            tertiaryH: 0, tertiaryS: 0, tertiaryL: clampLeadLightness(neutralL * 0.78, 0, 0, 0.38),
             palette: rankedHues.slice(0, 8)
           });
           return;
         }
 
-        let secondaryHue = (bestHue + 180) % 360;
+        const pickByRank = (rankVal, list, defaultItem) => {
+          if (!rankVal || !list.length) return defaultItem;
+          const idx = Math.max(0, Math.min(list.length - 1, Number(rankVal) - 1));
+          return list[idx] || defaultItem;
+        };
+
+        const primaryDefault = rankedHues[0] || { hue: fallbackHue, weight: -1 };
+        const primaryPicked = (params.primaryColorRank && params.primaryColorRank !== 1)
+          ? pickByRank(params.primaryColorRank, rankedHues, primaryDefault)
+          : (category === "bordered" ? borderMatch : primaryDefault);
+
+        const bestHue = primaryPicked.hue;
+        const maxWeight = primaryPicked.weight;
+        const finalPrimaryHue = (((bestHue + params.primaryHueOffset) % 360) + 360) % 360;
+
+        const minSecWeight = Math.max(totalWeight * rule.minWeightRatio, maxWeight * params.secondaryMinWeightRatio);
+        const contrastCandidates = rankedHues.filter(
+          item => item.hue !== bestHue && circularHueDistance(item.hue, bestHue) >= rule.secGap && item.weight >= minSecWeight && item.s >= 0.14
+        );
+
+        let secondaryHue = bestHue;
         let secondaryMaxWeight = -1;
-        if (params.secondaryColorRank) {
-          const secPicked = pickByRank(params.secondaryColorRank, { hue: secondaryHue, weight: maxWeight * 0.5 });
+        let hasValidSecondary = false;
+        if (!rule.forceNeutralSec && contrastCandidates.length) {
+          const secPicked = pickByRank(params.secondaryColorRank, contrastCandidates, contrastCandidates[0]);
           secondaryHue = secPicked.hue;
           secondaryMaxWeight = secPicked.weight;
-        } else {
-          const minSecWeight = Math.max(8, maxWeight * params.secondaryMinWeightRatio);
-          for (const { hue: candidateHue, weight, l: candL } of rankedHues) {
-            if (
-              weight >= minSecWeight &&
-              candL <= params.secondaryMaxLightness &&
-              circularHueDistance(candidateHue, bestHue) >= params.minSecondaryGap &&
-              weight > secondaryMaxWeight
-            ) {
-              secondaryMaxWeight = weight;
-              secondaryHue = candidateHue;
-            }
-          }
-          if (secondaryMaxWeight < 0) {
-            for (const { hue: candidateHue, weight } of rankedHues) {
-              if (circularHueDistance(candidateHue, bestHue) >= params.minSecondaryGap && weight > secondaryMaxWeight) {
-                secondaryMaxWeight = weight;
-                secondaryHue = candidateHue;
-              }
-            }
-          }
+          hasValidSecondary = true;
         }
-        const finalSecondaryHue = (((secondaryHue + params.secondaryHueOffset) % 360) + 360) % 360;
+        const finalSecondaryHue = hasValidSecondary
+          ? (((secondaryHue + params.secondaryHueOffset) % 360) + 360) % 360
+          : 0;
 
-        const rankIdx = Math.max(0, Math.min(rankedHues.length - 1, (Number(params.tertiaryColorRank) || 3) - 1));
-        const rankedCandidate = rankedHues[rankIdx] || rankedHues[rankedHues.length - 1] || { hue: bestHue };
-        const rawThirdHue = rankedCandidate.hue;
-        const finalTertiaryHue = (((rawThirdHue + params.tertiaryHueOffset) % 360) + 360) % 360;
+        const thirdPool = rankedHues.filter(
+          item =>
+            item.hue !== bestHue &&
+            circularHueDistance(item.hue, bestHue) >= rule.terGap &&
+            (!hasValidSecondary || (item.hue !== secondaryHue && circularHueDistance(item.hue, secondaryHue) >= rule.terGap)) &&
+            item.weight >= totalWeight * rule.minWeightRatio &&
+            item.s >= 0.14
+        );
+        const hasValidTertiary = thirdPool.length > 0;
+        const rankedCandidate = hasValidTertiary
+          ? pickByRank(params.tertiaryColorRank || 1, thirdPool, thirdPool[0])
+          : null;
+        const finalTertiaryHue = hasValidTertiary
+          ? (((rankedCandidate.hue + params.tertiaryHueOffset) % 360) + 360) % 360
+          : 0;
 
-        const priBaseS = maxWeight > 0 ? Math.max(avgS, bucketAvgS(bestHue)) : avgS;
+        const hasDominantWhite =
+          params.includeLightBeige &&
+          category === "highContrast" &&
+          lightNeutralWeight > size * 0.45 &&
+          lightNeutralWeight > totalWeight * 0.14 &&
+          (!borderHsl || borderHsl.l < 0.72 || borderHsl.s >= 0.18);
+
+        const priBaseS = category === "bordered" ? Math.max(borderHsl.s, bucketAvgS(bestHue)) : (maxWeight > 0 ? Math.max(avgS, bucketAvgS(bestHue)) : avgS);
         const priS = Math.max(0, Math.min(1, priBaseS + (params.primarySatBlend - 0.5) * 0.6));
-        const priL = maxWeight > 0
-          ? clampLeadLightness(bucketAvgL(bestHue, avgL), finalPrimaryHue, priS, 0.42)
-          : 0.42;
+        const priL = category === "bordered"
+          ? clampLeadLightness(borderHsl.l, finalPrimaryHue, priS, 0.36)
+          : (maxWeight > 0 ? clampLeadLightness(bucketAvgL(bestHue, avgL), finalPrimaryHue, priS, 0.42) : 0.42);
 
-        const rawSecS = secondaryMaxWeight > 0 ? bucketAvgS(secondaryHue) : 0;
-        const blendedSecS = rawSecS < params.secondaryLowSatThreshold
+        const rawSecS = hasValidSecondary ? bucketAvgS(secondaryHue) : 0;
+        const blendedSecS = (!hasValidSecondary || rawSecS < params.secondaryLowSatThreshold)
           ? 0
           : Math.max(0, Math.min(1, rawSecS + (params.secondarySatBlend - 0.5) * 0.6));
-        const secL = secondaryMaxWeight > 0
+        const secL = hasValidSecondary
           ? clampLeadLightness(bucketAvgL(secondaryHue, 0.52), finalSecondaryHue, blendedSecS, 0.52)
-          : 0.52;
+          : (darkNeutralWeight > 0 ? clampLeadLightness(darkNeutralL / darkNeutralWeight, 0, 0, 0.24) : 0.26);
 
-        const thirdAvgS = bucketAvgS(rawThirdHue);
-        const terS = Math.max(0.08, Math.min(1, thirdAvgS + (params.tertiarySatBlend - 0.5) * 0.6));
-        const rawThirdL = bucketAvgL(rawThirdHue, 0.52);
-        const terL = rawThirdL > 0.75 && params.includeLightBeige
-          ? Math.min(0.84, Math.max(0.55, rawThirdL * 0.92))
+        const terS = (hasDominantWhite || !hasValidTertiary)
+          ? 0
+          : Math.max(0.14, Math.min(1, bucketAvgS(rankedCandidate.hue) + (params.tertiarySatBlend - 0.5) * 0.6));
+        const rawThirdL = hasDominantWhite
+          ? (lightNeutralL / lightNeutralWeight)
+          : (hasValidTertiary ? bucketAvgL(rankedCandidate.hue, 0.52) : (lightNeutralWeight > 0 ? lightNeutralL / lightNeutralWeight : 0.78));
+        const terL = (hasDominantWhite || !hasValidTertiary)
+          ? Math.min(0.90, Math.max(0.65, rawThirdL))
           : clampLeadLightness(rawThirdL, finalTertiaryHue, terS, 0.52);
 
         resolve({
@@ -1121,6 +1205,27 @@ function closeTrackContextMenu() {
   if (existing) existing.remove();
 }
 
+function trackToOpenUrl(track) {
+  const uri = track && track.uri ? String(track.uri) : "";
+  const match = uri.match(/spotify:track:([A-Za-z0-9]+)/);
+  if (match) return "https://open.spotify.com/track/" + match[1];
+  return uri;
+}
+
+function copyTrackUrl(track) {
+  const url = trackToOpenUrl(track);
+  if (!url) {
+    setFeedback("ERROR no URL", true);
+    return;
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(
+      () => setFeedback("copied track URL", false),
+      () => setFeedback("ERROR copy failed", true)
+    );
+  }
+}
+
 function openTrackContextMenu(x, y, track) {
   const old = document.getElementById("track-context-menu");
   if (old) old.remove();
@@ -1136,6 +1241,15 @@ function openTrackContextMenu(x, y, track) {
     menu.remove();
   });
   menu.appendChild(addQ);
+  const copyUrlBtn = document.createElement("button");
+  copyUrlBtn.type = "button";
+  copyUrlBtn.innerHTML = '<i class="fa-solid fa-link"></i><span>Copy song URL</span>';
+  copyUrlBtn.addEventListener("click", ev => {
+    ev.stopPropagation();
+    copyTrackUrl(track);
+    menu.remove();
+  });
+  menu.appendChild(copyUrlBtn);
   const name = sourceName();
   const hidden = isHidden(name, track.uri);
   const tog = document.createElement("button");
@@ -3332,7 +3446,7 @@ function buildHeader() {
   const versionSpan = document.createElement("span");
   versionSpan.className = "header-version";
   versionSpan.textContent = VERSION_NUMBER;
-  versionSpan.style.cssText = "color: var(--accent); margin-right: 12px; font-size: 10px; font-family: monospace;";
+  versionSpan.style.cssText = "color: var(--white); margin-right: 12px; font-size: 10px; font-family: monospace;";
 
   const out = document.createElement("button");
   out.type = "button";
@@ -3353,7 +3467,7 @@ header.insertAdjacentElement("afterend", offlineBadge);
   if (!bottomVersion) {
     bottomVersion = document.createElement("div");
     bottomVersion.id = "bottom-version-footer";
-    bottomVersion.style.cssText = "text-align: left; color: var(--trtry1); font-size: 11px; font-family: monospace; margin: 20px 0 10px 0; padding: 1px;";
+    bottomVersion.style.cssText = "text-align: left; color: var(--white); font-size: 11px; font-family: monospace; margin: 20px 0 10px 0; padding: 1px;";
     el.main.appendChild(bottomVersion);
   }
   bottomVersion.textContent = VERSION_NUMBER;
