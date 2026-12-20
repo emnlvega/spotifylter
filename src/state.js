@@ -1,4 +1,4 @@
-const VERSION_NUMBER = "v1.36a"
+const VERSION_NUMBER = "v1.36b"
 let OFFLINE = localStorage.getItem("sp_offline") === "1";
 const CLIENT_ID = "ERROR";
 const ACCESS_TOKEN = "ERROR";
@@ -33,6 +33,7 @@ const inner = LOGO_SVG.slice(LOGO_SVG.indexOf('>') + 1, LOGO_SVG.lastIndexOf('</
   .replaceAll('fill="currentColor"', 'fill="var(--blackG)" fill-opacity="0.15"');
 const pat = `<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"><rect x="20" y="20" width="160" height="160" rx="32" fill="var(--blackG)" fill-opacity="0"/></svg>`;
 document.documentElement.style.setProperty('--logo-pattern', `url("data:image/svg+xml,${encodeURIComponent(pat)}")`);
+document.documentElement.style.setProperty('--logo-mask', `url("data:image/svg+xml,${encodeURIComponent(LOGO_SVG)}")`);
 const TOOLS = [
   { id: "manual",    icon: "fa-paste",        label: "Manual",    desc: "Paste track links" },
   { id: "combine",   icon: "fa-circle-plus",  label: "Combine",   desc: "Union, no duplicates" },

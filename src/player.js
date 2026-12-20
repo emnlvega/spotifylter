@@ -728,7 +728,7 @@ function renderQueueInTrackList() {
   }
   for (let i = 0; i < tracks.length; i++) {
     const track = tracks[i];
-    const isManualSlot = Array.isArray(manualQueue) && i < manualQueue.length && manualQueue[i] && manualQueue[i].uri === track.uri;
+    const isManualSlot = track && track._queueKind === "manual";
     const card = buildQueueCardElement(track, i, el.list, { includeDuration: true, showPinBadge: isManualSlot });
     card.classList.toggle("current", isManualSlot);
     card.classList.toggle("pinned", isManualSlot);
@@ -1942,10 +1942,19 @@ async function seekCurrent(part) {
 }
 
 function resetShuffleQueue(name, exclude) {
-  shuffleQueue = playableTracks(name)
-    .filter(t => t.uri !== exclude)
-    .map(t => t.uri)
-    .sort(() => Math.random() - 0.5);
+  const seen = new Set();
+  const pool = playableTracks(name)
+    .filter(t => {
+      if (!t || !t.uri || t.uri === exclude || seen.has(t.uri)) return false;
+      seen.add(t.uri);
+      return true;
+    })
+    .map(t => t.uri);
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  shuffleQueue = pool;
   shuffleHistory = exclude ? [exclude] : [];
   shufflePos = shuffleHistory.length - 1;
 }
@@ -2003,8 +2012,19 @@ async function playNextShuffled(hide) {
   const tried = new Set();
   while (tried.size < tracks.length) {
     if (!shuffleQueue.length) {
-      const pool = playableTracks(name).filter(t => !original || t.uri !== original.uri);
-      shuffleQueue = pool.map(t => t.uri).sort(() => Math.random() - 0.5);
+      const seen = new Set();
+      const pool = playableTracks(name)
+        .filter(t => {
+          if (!t || !t.uri || (original && t.uri === original.uri) || seen.has(t.uri)) return false;
+          seen.add(t.uri);
+          return true;
+        })
+        .map(t => t.uri);
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      shuffleQueue = pool;
     }
     if (!shuffleQueue.length) break;
     const uri = shuffleQueue.shift();
@@ -2248,54 +2268,80 @@ async function restoreLastSessionPlayback(savedPlaylistName, savedTrackUri) {
 function queueUpcoming(count) {
   count = count || 8;
   const out = [];
-  const name = getPlaybackSource();
+  const seenUris = new Set();
+  const name = (typeof getPlaybackSource === "function" && getPlaybackSource()) || (typeof sourceName === "function" ? sourceName() : "");
   const removedSet = window._removedQueueUris instanceof Set ? window._removedQueueUris : new Set();
 
   for (let i = 0; i < manualQueue.length; i++) {
     const t = manualQueue[i];
-    if (!t || removedSet.has(t.uri) || !isPlayableTrack(name, t)) continue;
+    if (!t || !t.uri || removedSet.has(t.uri) || seenUris.has(t.uri)) continue;
+    if (typeof isPlayableTrack === "function" && !isPlayableTrack(name, t)) continue;
+    seenUris.add(t.uri);
     out.push({ ...t, _queueKind: "manual", _manualIndex: i });
     if (out.length >= count) return out;
   }
 
   const curUri = currentTrack ? currentTrack.uri : "";
   let autoCandidates = [];
+  const tracks = typeof playableTracks === "function" ? playableTracks(name) : [];
+  const byUri = new Map(tracks.filter(t => t && t.uri).map(t => [t.uri, t]));
+
   if (shuffleOn) {
-    const tracks = playableTracks(name);
-    const byUri = new Map(tracks.map(t => [t.uri, t]));
+    if ((!Array.isArray(shuffleQueue) || !shuffleQueue.length) && tracks.length && typeof resetShuffleQueue === "function") {
+      resetShuffleQueue(name, curUri);
+    }
     for (let i = shufflePos + 1; i < shuffleHistory.length; i++) {
       const u = shuffleHistory[i];
-      if (u === curUri) continue;
-      const t = byUri.get(u);
-      if (t && !removedSet.has(t.uri) && isPlayableTrack(name, t)) autoCandidates.push(t);
+      if (!u || u === curUri || removedSet.has(u) || seenUris.has(u)) continue;
+      const t = byUri.get(u) || (typeof findTrackByUri === "function" ? findTrackByUri(u) : null);
+      if (t && (!isPlayableTrack || isPlayableTrack(name, t))) {
+        autoCandidates.push(t);
+      }
     }
     for (const uri of shuffleQueue) {
-      if (uri === curUri || removedSet.has(uri)) continue;
-      const t = byUri.get(uri);
-      if (t && isPlayableTrack(name, t)) autoCandidates.push(t);
+      if (!uri || uri === curUri || removedSet.has(uri) || seenUris.has(uri)) continue;
+      const t = byUri.get(uri) || (typeof findTrackByUri === "function" ? findTrackByUri(uri) : null);
+      if (t && (!isPlayableTrack || isPlayableTrack(name, t))) {
+        autoCandidates.push(t);
+      }
     }
     if (!autoCandidates.length && tracks.length) {
       for (const t of tracks) {
-        if (t && t.uri !== curUri && !removedSet.has(t.uri)) autoCandidates.push(t);
+        if (!t || !t.uri || t.uri === curUri || removedSet.has(t.uri) || seenUris.has(t.uri)) continue;
+        autoCandidates.push(t);
       }
     }
   } else {
-    const tracks = queueTracks(name).filter(t => isPlayableTrack(name, t));
-    if (tracks.length) {
-      let idx = currentTrack ? tracks.findIndex(t => sameRecording(t, currentTrack)) : 0;
+    const orderedTracks = (typeof queueTracks === "function" ? queueTracks(name) : tracks).filter(
+      t => t && t.uri && (!isPlayableTrack || isPlayableTrack(name, t))
+    );
+    if (orderedTracks.length) {
+      let idx = currentTrack ? orderedTracks.findIndex(t => sameRecording(t, currentTrack)) : 0;
       if (idx === -1) idx = 0;
       _trackIndexCache = { name, uri: curUri, index: idx };
-      for (let i = 1; i <= tracks.length; i++) {
-        const next = tracks[(idx + i) % tracks.length];
-        if (next && next.uri !== curUri && !removedSet.has(next.uri)) autoCandidates.push(next);
+      for (let i = 1; i <= orderedTracks.length; i++) {
+        const next = orderedTracks[(idx + i) % orderedTracks.length];
+        if (next && next.uri !== curUri && !removedSet.has(next.uri) && !seenUris.has(next.uri)) {
+          autoCandidates.push(next);
+        }
       }
     }
   }
 
+  const dedupedAuto = [];
+  const autoSeen = new Set();
+  for (const t of autoCandidates) {
+    if (!t || !t.uri || autoSeen.has(t.uri)) continue;
+    autoSeen.add(t.uri);
+    dedupedAuto.push(t);
+  }
+  autoCandidates = dedupedAuto;
+
   if (Array.isArray(window._upcomingAutoOrder) && window._upcomingAutoOrder.length) {
-    window._upcomingAutoOrder = window._upcomingAutoOrder.filter(u => u !== curUri);
-    const orderMap = new Map(window._upcomingAutoOrder.map((u, i) => [u, i]));
-    autoCandidates = [...autoCandidates].sort((a, b) => {
+    const filteredOrder = window._upcomingAutoOrder.filter(u => u && u !== curUri && !seenUris.has(u));
+    window._upcomingAutoOrder = filteredOrder;
+    const orderMap = new Map(filteredOrder.map((u, i) => [u, i]));
+    autoCandidates.sort((a, b) => {
       const ia = orderMap.has(a.uri) ? orderMap.get(a.uri) : Number.MAX_SAFE_INTEGER;
       const ib = orderMap.has(b.uri) ? orderMap.get(b.uri) : Number.MAX_SAFE_INTEGER;
       return ia - ib;
@@ -2303,6 +2349,8 @@ function queueUpcoming(count) {
   }
 
   for (const t of autoCandidates) {
+    if (seenUris.has(t.uri)) continue;
+    seenUris.add(t.uri);
     out.push({ ...t, _queueKind: "auto" });
     if (out.length >= count) break;
   }
@@ -2589,7 +2637,10 @@ function paintNpGrid() {
   for (let i = 0; i < tracks.length; i++) {
     const t = tracks[i];
     if (npView === "queue") {
-      list.appendChild(buildQueueCardElement(t, i, list, { includeDuration: false, showPinBadge: true }));
+      const isManualSlot = t && t._queueKind === "manual";
+      const card = buildQueueCardElement(t, i, list, { includeDuration: false, showPinBadge: isManualSlot });
+      attachQueueCardHandlers(card, t, list, document, window);
+      list.appendChild(card);
       continue;
     }
     const card = document.createElement("div");
