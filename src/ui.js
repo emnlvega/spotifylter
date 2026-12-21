@@ -252,6 +252,7 @@ function applyAdaptiveColor(track) {
       categoryOverride: category
     };
     extractHueFromImageUrl(track.image, mergedParams).then(res => {
+      const isMonochrome = category === "monochrome" || (category === "auto" && res.category === "monochrome");
       const palette = Array.isArray(res.palette) ? res.palette : [];
       const isLightNeutral = item => item && (item.l || 0) > 0.72 && (item.s || 0) < 0.35;
       const filteredPalette = (category === "analogous" || category === "highContrast")
@@ -263,6 +264,16 @@ function applyAdaptiveColor(track) {
       const customColors = (albumOverride && albumOverride.customColors) || ["#1db954", "#6e7882", "#8a94a6"];
       const slotAssignments = (albumOverride && albumOverride.slotCustomAssignments) || {};
       const applySlot = (slot, defH, defS, defL, satKey, offsetKey, lightKey) => {
+        const lightOffset = Number(mergedParams[lightKey]) || 0;
+        if (isMonochrome) {
+          const lockedSlot = locked[slot];
+          const baseL = lockedSlot && typeof lockedSlot.l === "number" ? lockedSlot.l : defL;
+          return {
+            h: 0,
+            s: 0,
+            l: Math.max(0.08, Math.min(0.92, baseL + lightOffset))
+          };
+        }
         const lockedSlot = locked[slot];
         if (lockedSlot && typeof lockedSlot.h === "number") {
           return {
@@ -280,7 +291,6 @@ function applyAdaptiveColor(track) {
           const b = parseInt(hex.slice(5, 7), 16) / 255;
           picked = Math.round(rgbToHslNormalized(r, g, b).h);
         }
-        const lightOffset = Number(mergedParams[lightKey]) || 0;
         if (picked === null || picked === undefined) {
           const h = defH;
           const s = defS === 0 && pool[0] ? Math.max(0.25, pool[0].s || 0.5) : defS;
@@ -289,7 +299,11 @@ function applyAdaptiveColor(track) {
         }
         const match = pickNearestHueBin(picked, pool, 20) || { hue: picked, s: 0.72, l: 0.5 };
         const h = (((match.hue + (Number(mergedParams[offsetKey]) || 0)) % 360) + 360) % 360;
-        const s = Math.max(0.14, Math.min(1, (match.s || 0.72) + ((Number(mergedParams[satKey]) || 0.5) - 0.5) * 0.6));
+        const satRaw = Number(mergedParams[satKey]);
+        const satFactor = Number.isFinite(satRaw) ? satRaw : 0.5;
+        const s = satRaw === 0
+          ? 0
+          : Math.max(0, Math.min(1, (match.s || 0.72) + (satFactor - 0.5) * 0.6));
         const l = Math.max(0.08, Math.min(0.92, clampLeadLightness(match.l || 0.5, h, s, defL) + lightOffset));
         return { h, s, l };
       };
@@ -623,12 +637,18 @@ async function extractHueFromImageUrl(url, customParams = null) {
 
         if (category === "monochrome") {
           const neutralL = clampLeadLightness(avgL, 0, 0, 0.5);
+          const monoPalette = rankedHues.slice(0, 10).map(item => ({
+            ...item,
+            hue: 0,
+            s: 0,
+            rgb: hslToRgb(0, 0, Math.min(0.88, Math.max(0.18, item.l)))
+          }));
           resolve({
             h: 0, s: 0, l: neutralL,
             secondaryH: 0, secondaryS: 0, secondaryL: clampLeadLightness(neutralL * 1.15, 0, 0, 0.56),
             tertiaryH: 0, tertiaryS: 0, tertiaryL: clampLeadLightness(neutralL * 0.78, 0, 0, 0.38),
             category,
-            palette: rankedHues.slice(0, 10)
+            palette: monoPalette
           });
           return;
         }
@@ -707,7 +727,7 @@ async function extractHueFromImageUrl(url, customParams = null) {
 
         const terS = (hasDominantWhite || !hasValidTertiary)
           ? 0
-          : Math.max(0.14, Math.min(1, bucketAvgS(rankedCandidate.hue) + (params.tertiarySatBlend - 0.5) * 0.6));
+          : Math.max(0, Math.min(1, bucketAvgS(rankedCandidate.hue) + (params.tertiarySatBlend - 0.5) * 0.6));
         const rawThirdL = hasDominantWhite
           ? (lightNeutralL / lightNeutralWeight)
           : (hasValidTertiary ? bucketAvgL(rankedCandidate.hue, 0.52) : (lightNeutralWeight > 0 ? lightNeutralL / lightNeutralWeight : 0.78));
@@ -1611,8 +1631,13 @@ function openColorTool() {
       lockedSlots = { primary: null, secondary: null, tertiary: null };
       slotCustomAssignments = { primary: null, secondary: null, tertiary: null };
       coverParams = { ...defaultCoverParams };
+      if (val === "monochrome") {
+        coverParams.primarySatBlend = 0;
+        coverParams.secondarySatBlend = 0;
+        coverParams.tertiarySatBlend = 0;
+      }
       for (const [k, obj] of Object.entries(paramInputs)) {
-        const defVal = defaultCoverParams[k];
+        const defVal = coverParams[k];
         obj.input.value = String(defVal === null ? obj.input.min : defVal);
         obj.valSpan.textContent = defVal === null ? "AUTO" : String(defVal);
       }
@@ -2028,9 +2053,18 @@ function openColorTool() {
 
   const applySlotDirectHue = (res, slot, pool) => {
     const cfg = slotConfig[slot];
+    const lightOffset = Number(coverParams[cfg.lightKey]) || 0;
+
+    if (categoryOverride === "monochrome") {
+      const baseL = slot === "primary" ? res.l : (slot === "secondary" ? res.secondaryL : res.tertiaryL);
+      const monoL = Math.max(0.03, Math.min(0.97, baseL + lightOffset));
+      if (slot === "primary") return { ...res, h: 0, s: 0, l: monoL };
+      if (slot === "secondary") return { ...res, secondaryH: 0, secondaryS: 0, secondaryL: monoL };
+      return { ...res, tertiaryH: 0, tertiaryS: 0, tertiaryL: monoL };
+    }
+
     const satVal = Math.max(0, Math.min(1, Number(coverParams[cfg.satKey])));
     const hasSatOverride = Number.isFinite(satVal);
-    const lightOffset = Number(coverParams[cfg.lightKey]) || 0;
 
     const locked = lockedSlots[slot];
     if (locked && typeof locked.h === "number") {
