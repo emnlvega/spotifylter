@@ -132,34 +132,45 @@ function normalizeAlbumColorOverride(entry, fallbackUpdatedAt = 0) {
   const baseParams = typeof getHardcodedCoverColorParams === "function"
     ? getHardcodedCoverColorParams()
     : {};
+  const rawParams = typeof src.params === "string"
+    ? (() => {
+        try { return JSON.parse(src.params || "{}"); } catch (_) { return {}; }
+      })()
+    : (src.params && typeof src.params === "object" ? src.params : {});
   const params = {
     primaryLightOffset: 0,
     secondaryLightOffset: 0,
     tertiaryLightOffset: 0,
     ...baseParams,
-    ...(src.params && typeof src.params === "object" ? src.params : {})
+    ...rawParams
   };
   const customColors = Array.isArray(src.customColors) && src.customColors.length === 3
     ? [...src.customColors]
-    : ["#1db954", "#6e7882", "#8a94a6"];
+    : (Array.isArray(params.customColors) && params.customColors.length === 3
+      ? [...params.customColors]
+      : ["#1db954", "#6e7882", "#8a94a6"]);
+  const directHues = src.directHues || params.directHues || {};
+  const lockedSlots = src.lockedSlots || params.lockedSlots || {};
+  const slotCustomAssignments = src.slotCustomAssignments || params.slotCustomAssignments || {};
+  const category = src.category || params.category || "auto";
   return {
-    category: src.category || "auto",
-    params,
+    category,
+    params: { ...params, category },
     directHues: {
-      primary: (src.directHues && src.directHues.primary) ?? null,
-      secondary: (src.directHues && src.directHues.secondary) ?? null,
-      tertiary: (src.directHues && src.directHues.tertiary) ?? null
+      primary: directHues.primary ?? null,
+      secondary: directHues.secondary ?? null,
+      tertiary: directHues.tertiary ?? null
     },
     lockedSlots: {
-      primary: (src.lockedSlots && src.lockedSlots.primary) || null,
-      secondary: (src.lockedSlots && src.lockedSlots.secondary) || null,
-      tertiary: (src.lockedSlots && src.lockedSlots.tertiary) || null
+      primary: lockedSlots.primary ? { ...lockedSlots.primary } : null,
+      secondary: lockedSlots.secondary ? { ...lockedSlots.secondary } : null,
+      tertiary: lockedSlots.tertiary ? { ...lockedSlots.tertiary } : null
     },
     customColors,
     slotCustomAssignments: {
-      primary: (src.slotCustomAssignments && src.slotCustomAssignments.primary) ?? null,
-      secondary: (src.slotCustomAssignments && src.slotCustomAssignments.secondary) ?? null,
-      tertiary: (src.slotCustomAssignments && src.slotCustomAssignments.tertiary) ?? null
+      primary: slotCustomAssignments.primary ?? null,
+      secondary: slotCustomAssignments.secondary ?? null,
+      tertiary: slotCustomAssignments.tertiary ?? null
     },
     updatedAt: Number(src.updatedAt) || Number(fallbackUpdatedAt) || 0
   };
@@ -183,7 +194,11 @@ async function syncAlbumColorsFromWix(token) {
     const merged = { ...localMap };
     for (const item of json.items) {
       if (!item || !item.albumKey) continue;
-      merged[item.albumKey] = normalizeAlbumColorOverride(item, item.updatedAt);
+      const incoming = normalizeAlbumColorOverride(item, item.updatedAt);
+      const existing = localMap[item.albumKey] ? normalizeAlbumColorOverride(localMap[item.albumKey], localMap[item.albumKey].updatedAt) : null;
+      if (!existing || incoming.updatedAt >= existing.updatedAt) {
+        merged[item.albumKey] = incoming;
+      }
     }
     localStorage.setItem(ALBUM_COLOR_OVERRIDES_KEY, JSON.stringify(merged));
     if (currentTrack && localStorage.getItem("sp_adaptive_color") === "1") {
@@ -252,34 +267,48 @@ function applyAdaptiveColor(track) {
       categoryOverride: category
     };
     extractHueFromImageUrl(track.image, mergedParams).then(res => {
-      const isMonochrome = category === "monochrome" || (category === "auto" && res.category === "monochrome");
-      const palette = Array.isArray(res.palette) ? res.palette : [];
+      const direct = (albumOverride && albumOverride.directHues) || {};
+      const locked = (albumOverride && albumOverride.lockedSlots) || {};
+      const customColors = (albumOverride && albumOverride.customColors) || ["#1db954", "#6e7882", "#8a94a6"];
+      const slotAssignments = (albumOverride && albumOverride.slotCustomAssignments) || {};
+      const hasExplicitOverride = Boolean(
+        direct.primary !== null || direct.secondary !== null || direct.tertiary !== null ||
+        locked.primary || locked.secondary || locked.tertiary ||
+        slotAssignments.primary !== null || slotAssignments.secondary !== null || slotAssignments.tertiary !== null
+      );
+
+      let workingRes = res;
+      const rawPalette = Array.isArray(res.palette) ? res.palette : [];
+      if (category !== "monochrome" && !hasExplicitOverride) {
+        workingRes = sanitizeResultForCategory(res, rawPalette, category);
+      }
+      const palette = Array.isArray(workingRes.palette) && workingRes.palette.length
+        ? workingRes.palette
+        : sanitizePaletteForCategory(rawPalette, category === "auto" ? (workingRes.category || "analogous") : category);
+
+      const explicitMono = category === "monochrome";
+      const isMonochrome = explicitMono || (!hasExplicitOverride && category === "auto" && res.category === "monochrome");
       const isLightNeutral = item => item && (item.l || 0) > 0.72 && (item.s || 0) < 0.35;
       const filteredPalette = (category === "analogous" || category === "highContrast")
         ? palette.filter(item => !isLightNeutral(item))
         : palette;
       const pool = filteredPalette.length ? filteredPalette : palette;
-      const direct = (albumOverride && albumOverride.directHues) || {};
-      const locked = (albumOverride && albumOverride.lockedSlots) || {};
-      const customColors = (albumOverride && albumOverride.customColors) || ["#1db954", "#6e7882", "#8a94a6"];
-      const slotAssignments = (albumOverride && albumOverride.slotCustomAssignments) || {};
+
       const applySlot = (slot, defH, defS, defL, satKey, offsetKey, lightKey) => {
         const lightOffset = Number(mergedParams[lightKey]) || 0;
-        if (isMonochrome) {
-          const lockedSlot = locked[slot];
-          const baseL = lockedSlot && typeof lockedSlot.l === "number" ? lockedSlot.l : defL;
-          return {
-            h: 0,
-            s: 0,
-            l: Math.max(0.08, Math.min(0.92, baseL + lightOffset))
-          };
-        }
         const lockedSlot = locked[slot];
         if (lockedSlot && typeof lockedSlot.h === "number") {
           return {
             h: lockedSlot.h,
             s: typeof lockedSlot.s === "number" ? lockedSlot.s : defS,
-            l: typeof lockedSlot.l === "number" ? lockedSlot.l : defL
+            l: Math.max(0.08, Math.min(0.92, (typeof lockedSlot.l === "number" ? lockedSlot.l : defL) + lightOffset))
+          };
+        }
+        if (isMonochrome) {
+          return {
+            h: 0,
+            s: 0,
+            l: Math.max(0.08, Math.min(0.92, defL + lightOffset))
           };
         }
         const assignedIdx = slotAssignments[slot];
@@ -307,9 +336,10 @@ function applyAdaptiveColor(track) {
         const l = Math.max(0.08, Math.min(0.92, clampLeadLightness(match.l || 0.5, h, s, defL) + lightOffset));
         return { h, s, l };
       };
-      const pri = applySlot("primary", res.h, res.s, res.l, "primarySatBlend", "primaryHueOffset", "primaryLightOffset");
-      const sec = applySlot("secondary", res.secondaryH, res.secondaryS, res.secondaryL, "secondarySatBlend", "secondaryHueOffset", "secondaryLightOffset");
-      const ter = applySlot("tertiary", res.tertiaryH, res.tertiaryS, res.tertiaryL, "tertiarySatBlend", "tertiaryHueOffset", "tertiaryLightOffset");
+
+      const pri = applySlot("primary", workingRes.h, workingRes.s, workingRes.l, "primarySatBlend", "primaryHueOffset", "primaryLightOffset");
+      const sec = applySlot("secondary", workingRes.secondaryH, workingRes.secondaryS, workingRes.secondaryL, "secondarySatBlend", "secondaryHueOffset", "secondaryLightOffset");
+      const ter = applySlot("tertiary", workingRes.tertiaryH, workingRes.tertiaryS, workingRes.tertiaryL, "tertiarySatBlend", "tertiaryHueOffset", "tertiaryLightOffset");
       applyHue(pri.h, pri.s, pri.l);
       applySecondaryHue(sec.h, sec.s, sec.l);
       applyTertiaryHue(ter.h, ter.s, ter.l);
@@ -1055,20 +1085,17 @@ async function syncAlbumColorForTrack(track) {
   if (!key) return null;
   const remote = await fetchWixAlbumColorOverride(key);
   if (!remote) return null;
-  const parsedRemoteParams = typeof remote.params === "string"
-    ? JSON.parse(remote.params || "{}")
-    : (remote.params || {});
-  const normalized = normalizeAlbumColorOverride(
-    { ...remote, params: parsedRemoteParams },
-    remote.updatedAt
-  );
+  const normalized = normalizeAlbumColorOverride(remote, remote.updatedAt);
   const map = readAlbumColorOverrides();
-  map[key] = normalized;
-  localStorage.setItem(ALBUM_COLOR_OVERRIDES_KEY, JSON.stringify(map));
+  const local = map[key] ? normalizeAlbumColorOverride(map[key], map[key].updatedAt) : null;
+  if (!local || normalized.updatedAt >= local.updatedAt) {
+    map[key] = normalized;
+    localStorage.setItem(ALBUM_COLOR_OVERRIDES_KEY, JSON.stringify(map));
+  }
   if (localStorage.getItem("sp_adaptive_color") === "1" && track) {
     applyAdaptiveColor(track);
   }
-  return normalized;
+  return map[key];
 }
 
 function openColorTool() {
