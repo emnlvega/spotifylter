@@ -2243,7 +2243,7 @@ body.auth-mode #auth-box {
   min-width: 40px;
   height: 30px;
   padding: 0;
-  background: var(--trtry1);
+  background: var(--scndry1);
   color: transparent;
   box-shadow: none;
   font-size: 0;
@@ -2252,7 +2252,7 @@ body.auth-mode #auth-box {
   transition: opacity var(--fast);
 }
 #player-view .np-seeks button.np-preset-adj:hover {
-  background: var(--trtry2);
+  background: var(--scndry1);
 }
 
 #player-view .np-seeks button.np-preset-back {
@@ -3970,7 +3970,7 @@ body.pip-body {
   border-radius: 8px;
   overflow: hidden;
   border: transparent;
-  background: var(--backgroundGrad2);
+  background: var(--backgroundGrad5);
 }
 
 #player-view .np-preset-pill button.np-preset {
@@ -3981,7 +3981,7 @@ body.pip-body {
   color: transparent;
   border: none;
   background: transparent;
-  border-right: 1px solid var(--trtry1);
+  border-right: 1px solid var(--prmry1);
   border-radius: 0;
   box-shadow: none;
   cursor: pointer;

@@ -141,7 +141,6 @@ function syncPreviewSegmentUI() {
     pill.style.zIndex = "5";
     pill.style.width = maxPillWidth + "px";
     pill.style.maxWidth = maxPillWidth + "px";
-    pill.style.background = "var(--backgroundGrad2)";
     const btns = [...pill.querySelectorAll(".np-preset")];
     btns.forEach((b, i) => {
       b.style.flex = "1 1 0";
