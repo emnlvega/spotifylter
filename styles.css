@@ -3309,14 +3309,14 @@ body.pip-body {
 }
 
 .np-rating-dot.active.rating-2 {
-  background: var(--secondaryGrad);
-  border-color: var(--scndry1);
+  background: var(--primaryGrad);
+  border-color: var(--prmry1);
   opacity: 1;
 }
 
 .np-rating-dot.active.rating-3 {
-  background: var(--primaryGrad);
-  border-color: var(--prmry1);
+  background: var(--secondaryGrad);
+  border-color: var(--scndry1);
   opacity: 1;
 }
 
@@ -3341,8 +3341,8 @@ body.pip-body {
 .np-rating-pill:has(.np-rating-dot.active.rating-3) .np-rating-dot[data-rating="2"]:hover {
   border-radius: 100%;
   background: var(--prmry3rad);
-  border-color: var(--scndry1);
-  border: 2px solid color-mix(in srgb, var(--scndry1) 100%, transparent);
+  border-color: var(--prmry1);
+  border: 2px solid color-mix(in srgb, var(--prmry1) 100%, transparent);
   opacity: 1;
 }
 
@@ -3352,8 +3352,8 @@ body.pip-body {
 .np-rating-pill:has(.np-rating-dot.active.rating-3) .np-rating-dot[data-rating="3"]:hover {
   border-radius: 100%;
   background: var(--prmry3rad);
-  border-color: var(--prmry1);
-  border: 2px solid color-mix(in srgb, var(--prmry1) 100%, transparent);
+  border-color: var(--scndry1);
+  border: 2px solid color-mix(in srgb, var(--scndry1) 100%, transparent);
   opacity: 1;
 }
 
@@ -3368,11 +3368,11 @@ body.pip-body {
 }
 
 .np-rating-pill[data-score="2"] .np-rating-slash {
-  color: var(--trtry1);
+  color: var(--scndry1);
 }
 
 .np-rating-pill[data-score="3"] .np-rating-slash {
-  color: var(--scndry1);
+  color: var(--trtry1);
 }
 
 .np-rating-pill:has(.np-rating-dot[data-rating="1"]:hover) .np-rating-slash {
@@ -3380,11 +3380,11 @@ body.pip-body {
 }
 
 .np-rating-pill:has(.np-rating-dot[data-rating="2"]:hover) .np-rating-slash {
-  color: var(--trtry1);
+  color: var(--scndry1);
 }
 
 .np-rating-pill:has(.np-rating-dot[data-rating="3"]:hover) .np-rating-slash {
-  color: var(--scndry1);
+  color: var(--trtry1);
 }
 
 @media (hover: none), (pointer: coarse), (max-width: 720px) {
@@ -3402,13 +3402,13 @@ body.pip-body {
   }
 
   html.no-touch-hover .np-rating-dot.active.rating-2:hover {
-    background: var(--secondaryGrad) !important;
-    border-color: var(--scndry1) !important;
+    background: var(--primaryGrad) !important;
+    border-color: var(--prmry1) !important;
   }
 
   html.no-touch-hover .np-rating-dot.active.rating-3:hover {
-    background: var(--primaryGrad) !important;
-    border-color: var(--prmry1) !important;
+    background: var(--secondaryGrad) !important;
+    border-color: var(--scndry1) !important;
   }
 }
 
@@ -3947,15 +3947,14 @@ body.pip-body {
   justify-content: center;
   gap: 6px;
   padding: 14px 8px;
-  background: var(--btnGradtertiaryON);
-  border: 1px solid var(--trtry1);
+  background: var(--btnGradprimaryON);
+  border: 1px solid var(--prmry1);
   border-radius: var(--r-sm);
   font-size: 11px;
   text-align: center;
 }
 .close-tile:hover {
-  background: var(--btnGradtertiaryOFF);
-  border: 1px solid var(--trtry3);
+  background: var(--btnGradprimaryOFF);
 }
 .close-tile i {
   font-size: 22px;
