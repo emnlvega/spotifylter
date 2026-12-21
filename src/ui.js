@@ -127,11 +127,50 @@ function readAlbumColorOverrides() {
   }
 }
 
+function normalizeAlbumColorOverride(entry, fallbackUpdatedAt = 0) {
+  const src = entry && typeof entry === "object" ? entry : {};
+  const baseParams = typeof getHardcodedCoverColorParams === "function"
+    ? getHardcodedCoverColorParams()
+    : {};
+  const params = {
+    primaryLightOffset: 0,
+    secondaryLightOffset: 0,
+    tertiaryLightOffset: 0,
+    ...baseParams,
+    ...(src.params && typeof src.params === "object" ? src.params : {})
+  };
+  const customColors = Array.isArray(src.customColors) && src.customColors.length === 3
+    ? [...src.customColors]
+    : ["#1db954", "#6e7882", "#8a94a6"];
+  return {
+    category: src.category || "auto",
+    params,
+    directHues: {
+      primary: (src.directHues && src.directHues.primary) ?? null,
+      secondary: (src.directHues && src.directHues.secondary) ?? null,
+      tertiary: (src.directHues && src.directHues.tertiary) ?? null
+    },
+    lockedSlots: {
+      primary: (src.lockedSlots && src.lockedSlots.primary) || null,
+      secondary: (src.lockedSlots && src.lockedSlots.secondary) || null,
+      tertiary: (src.lockedSlots && src.lockedSlots.tertiary) || null
+    },
+    customColors,
+    slotCustomAssignments: {
+      primary: (src.slotCustomAssignments && src.slotCustomAssignments.primary) ?? null,
+      secondary: (src.slotCustomAssignments && src.slotCustomAssignments.secondary) ?? null,
+      tertiary: (src.slotCustomAssignments && src.slotCustomAssignments.tertiary) ?? null
+    },
+    updatedAt: Number(src.updatedAt) || Number(fallbackUpdatedAt) || 0
+  };
+}
+
 const ALBUM_COLORS_URL =
   (typeof PLAYLIST_DATA_INDEX_URL === "string" && PLAYLIST_DATA_INDEX_URL.includes("/_functions/"))
     ? PLAYLIST_DATA_INDEX_URL.replace(/\/_functions\/.*$/, "/_functions/albumcolors")
     : "";
 
+  
 async function syncAlbumColorsFromWix(token) {
   if (!ALBUM_COLORS_URL) return;
   try {
@@ -144,18 +183,7 @@ async function syncAlbumColorsFromWix(token) {
     const merged = { ...localMap };
     for (const item of json.items) {
       if (!item || !item.albumKey) continue;
-      const cur = merged[item.albumKey];
-      const remoteEntry = {
-        category: item.category || "auto",
-        params: item.params && typeof item.params === "object" ? item.params : {},
-        directHues: (item.directHues && typeof item.directHues === "object")
-          ? item.directHues
-          : (cur && cur.directHues ? cur.directHues : undefined),
-        updatedAt: Number(item.updatedAt) || 0
-      };
-      if (!cur || (Number(cur.updatedAt) || 0) <= remoteEntry.updatedAt) {
-        merged[item.albumKey] = remoteEntry;
-      }
+      merged[item.albumKey] = normalizeAlbumColorOverride(item, item.updatedAt);
     }
     localStorage.setItem(ALBUM_COLOR_OVERRIDES_KEY, JSON.stringify(merged));
     if (currentTrack && localStorage.getItem("sp_adaptive_color") === "1") {
@@ -196,7 +224,7 @@ function writeAlbumColorOverride(track, overrideData) {
   if (!overrideData) {
     delete map[key];
   } else {
-    payload = { ...overrideData, updatedAt: Date.now() };
+    payload = normalizeAlbumColorOverride({ ...overrideData, updatedAt: Date.now() }, Date.now());
     map[key] = payload;
   }
   localStorage.setItem(ALBUM_COLOR_OVERRIDES_KEY, JSON.stringify(map));
@@ -214,18 +242,10 @@ function getAlbumColorOverride(track) {
 
 function applyAdaptiveColor(track) {
   if (localStorage.getItem("sp_adaptive_color") === "1" && track && track.image) {
-    const albumOverride = getAlbumColorOverride(track);
-    const category = albumOverride && albumOverride.category ? albumOverride.category : "auto";
-    const params = albumOverride && albumOverride.params && typeof albumOverride.params === "object"
-      ? albumOverride.params
-      : {};
-    const hasOverride = Boolean(
-      albumOverride && (
-        (albumOverride.directHues && (albumOverride.directHues.primary !== null || albumOverride.directHues.secondary !== null || albumOverride.directHues.tertiary !== null)) ||
-        (albumOverride.lockedSlots && (albumOverride.lockedSlots.primary || albumOverride.lockedSlots.secondary || albumOverride.lockedSlots.tertiary)) ||
-        (albumOverride.slotCustomAssignments && (albumOverride.slotCustomAssignments.primary !== null || albumOverride.slotCustomAssignments.secondary !== null || albumOverride.slotCustomAssignments.tertiary !== null))
-      )
-    );
+    const rawOverride = getAlbumColorOverride(track);
+    const albumOverride = rawOverride ? normalizeAlbumColorOverride(rawOverride, rawOverride.updatedAt) : null;
+    const category = albumOverride ? albumOverride.category : "auto";
+    const params = albumOverride ? albumOverride.params : {};
     const mergedParams = {
       ...getHardcodedCoverColorParams(),
       ...params,
@@ -240,9 +260,7 @@ function applyAdaptiveColor(track) {
       const pool = filteredPalette.length ? filteredPalette : palette;
       const direct = (albumOverride && albumOverride.directHues) || {};
       const locked = (albumOverride && albumOverride.lockedSlots) || {};
-      const customColors = Array.isArray(albumOverride && albumOverride.customColors)
-        ? albumOverride.customColors
-        : ["#1db954", "#6e7882", "#8a94a6"];
+      const customColors = (albumOverride && albumOverride.customColors) || ["#1db954", "#6e7882", "#8a94a6"];
       const slotAssignments = (albumOverride && albumOverride.slotCustomAssignments) || {};
       const applySlot = (slot, defH, defS, defL, satKey, offsetKey, lightKey) => {
         const lockedSlot = locked[slot];
@@ -264,13 +282,10 @@ function applyAdaptiveColor(track) {
         }
         const lightOffset = Number(mergedParams[lightKey]) || 0;
         if (picked === null || picked === undefined) {
-          let h = defH;
-          let l = defL;
-          if (!hasOverride && (category === "analogous" || category === "highContrast") && defL > 0.72 && defS < 0.35 && pool[0]) {
-            h = pool[0].hue;
-            l = pool[0].l;
-          }
-          return { h, s: defS, l: Math.max(0.08, Math.min(0.92, l + lightOffset)) };
+          const h = defH;
+          const s = defS === 0 && pool[0] ? Math.max(0.25, pool[0].s || 0.5) : defS;
+          const l = Math.max(0.08, Math.min(0.92, defL + lightOffset));
+          return { h, s, l };
         }
         const match = pickNearestHueBin(picked, pool, 20) || { hue: picked, s: 0.72, l: 0.5 };
         const h = (((match.hue + (Number(mergedParams[offsetKey]) || 0)) % 360) + 360) % 360;
@@ -886,6 +901,142 @@ async function fetchWixAlbumColorOverride(key) {
   return data.items.find(item => item && item.albumKey === key) || null;
 }
 
+function buildFullColorParamsSnapshot({
+  category = "auto",
+  params = {},
+  directHues = { primary: null, secondary: null, tertiary: null },
+  lockedSlots = { primary: null, secondary: null, tertiary: null },
+  customColors = ["#1db954", "#6e7882", "#8a94a6"],
+  slotCustomAssignments = { primary: null, secondary: null, tertiary: null },
+  theme = {}
+} = {}) {
+  const fullParams = {
+    ...getHardcodedCoverColorParams(),
+    primaryLightOffset: 0,
+    secondaryLightOffset: 0,
+    tertiaryLightOffset: 0,
+    ...params,
+    category,
+    directHues: {
+      primary: directHues.primary ?? null,
+      secondary: directHues.secondary ?? null,
+      tertiary: directHues.tertiary ?? null
+    },
+    lockedSlots: {
+      primary: lockedSlots.primary ? { ...lockedSlots.primary } : null,
+      secondary: lockedSlots.secondary ? { ...lockedSlots.secondary } : null,
+      tertiary: lockedSlots.tertiary ? { ...lockedSlots.tertiary } : null
+    },
+    customColors: Array.isArray(customColors) && customColors.length === 3
+      ? [...customColors]
+      : ["#1db954", "#6e7882", "#8a94a6"],
+    slotCustomAssignments: {
+      primary: slotCustomAssignments.primary ?? null,
+      secondary: slotCustomAssignments.secondary ?? null,
+      tertiary: slotCustomAssignments.tertiary ?? null
+    },
+    theme: {
+      hue: theme.hue ?? 141,
+      sat: theme.sat ?? 0.73,
+      adaptive: Boolean(theme.adaptive)
+    }
+  };
+  return fullParams;
+}
+function isLightNeutralColor(item) {
+  if (!item) return false;
+  const s = Number(item.s) || 0;
+  const l = Number(item.l) || 0;
+  return (l > 0.72 && s < 0.35) || (l > 0.85 && s < 0.45) || s < 0.14;
+}
+
+function sanitizePaletteForCategory(palette, category) {
+  const list = Array.isArray(palette) ? palette : [];
+  if (category === "monochrome") return list;
+  if (category === "bordered") {
+    const nonWhite = list.filter(item => !((Number(item.l) || 0) > 0.88 && (Number(item.s) || 0) < 0.2));
+    return nonWhite.length ? nonWhite : list;
+  }
+  const chromatic = list.filter(item => !isLightNeutralColor(item));
+  return chromatic.length ? chromatic : list;
+}
+
+function sanitizeResultForCategory(res, palette, category) {
+  if (!res || category === "monochrome") return res;
+  const isAuto = category === "auto";
+  const effectiveCategory = isAuto
+    ? (res.category === "monochrome" ? "analogous" : (res.category || "analogous"))
+    : category;
+  if (effectiveCategory === "monochrome") return res;
+
+  const pool = sanitizePaletteForCategory(palette, effectiveCategory);
+  if (!pool.length) return res;
+
+  const isAutoChromaticNeutral = item => {
+    if (!item) return false;
+    const s = Number(item.s) || 0;
+    const l = Number(item.l) || 0;
+    return isLightNeutralColor(item) || (isAuto && (s < 0.22 || l > 0.68));
+  };
+
+  const pickSlot = (h, s, l, idx) => {
+    if (effectiveCategory === "bordered") {
+      const isWhite = (Number(l) || 0) > 0.88 && (Number(s) || 0) < 0.2;
+      if (!isWhite) return { h, s, l };
+    } else {
+      const bad = isAuto ? isAutoChromaticNeutral({ h, s, l }) : isLightNeutralColor({ h, s, l });
+      if (!bad) return { h, s, l };
+    }
+    const candidate = pool[idx % pool.length] || pool[0];
+    return {
+      h: candidate.hue,
+      s: Math.max(0.25, candidate.s || 0.6),
+      l: Math.min(0.62, Math.max(0.24, candidate.l || 0.45))
+    };
+  };
+
+  const p = pickSlot(res.h, res.s, res.l, 0);
+  const secBad = effectiveCategory === "bordered"
+    ? ((Number(res.secondaryL) || 0) > 0.88 && (Number(res.secondaryS) || 0) < 0.2)
+    : (isAuto
+        ? isAutoChromaticNeutral({ h: res.secondaryH, s: res.secondaryS, l: res.secondaryL })
+        : isLightNeutralColor({ h: res.secondaryH, s: res.secondaryS, l: res.secondaryL }));
+  const s = secBad
+    ? (() => {
+        const alt = pool.find(item => circularHueDistance(item.hue, p.h) >= 25) || pool[1] || pool[0];
+        return {
+          h: alt.hue,
+          s: Math.max(0.25, alt.s || 0.6),
+          l: Math.min(0.62, Math.max(0.26, alt.l || 0.48))
+        };
+      })()
+    : { h: res.secondaryH, s: res.secondaryS, l: res.secondaryL };
+
+  const terBad = effectiveCategory === "bordered"
+    ? ((Number(res.tertiaryL) || 0) > 0.88 && (Number(res.tertiaryS) || 0) < 0.2)
+    : (isAuto
+        ? isAutoChromaticNeutral({ h: res.tertiaryH, s: res.tertiaryS, l: res.tertiaryL })
+        : isLightNeutralColor({ h: res.tertiaryH, s: res.tertiaryS, l: res.tertiaryL }));
+  const t = terBad
+    ? (() => {
+        const alt = pool.find(item => circularHueDistance(item.hue, p.h) >= 20 && circularHueDistance(item.hue, s.h) >= 20) || pool[2] || pool[0];
+        return {
+          h: alt.hue,
+          s: Math.max(0.22, alt.s || 0.55),
+          l: Math.min(0.64, Math.max(0.26, alt.l || 0.5))
+        };
+      })()
+    : { h: res.tertiaryH, s: res.tertiaryS, l: res.tertiaryL };
+
+  return {
+    ...res,
+    h: p.h, s: p.s, l: p.l,
+    secondaryH: s.h, secondaryS: s.s, secondaryL: s.l,
+    tertiaryH: t.h, tertiaryS: t.s, tertiaryL: t.l,
+    palette: pool
+  };
+}
+
 function openColorTool() {
   const existingModal = document.getElementById("color-tool-modal");
   if (existingModal) {
@@ -911,39 +1062,164 @@ function openColorTool() {
   };
   const activeTrack = typeof currentTrack !== "undefined" ? currentTrack : null;
   const prevAlbumOverride = typeof getAlbumColorOverride === "function" ? getAlbumColorOverride(activeTrack) : null;
+  const prevPack = prevAlbumOverride && prevAlbumOverride.params && typeof prevAlbumOverride.params === "object"
+    ? prevAlbumOverride.params
+    : {};
+
   let currentHue = prevHue;
   let currentSat = prevSat;
   let adaptiveActive = prevAdaptive;
   let activeSlot = "secondary";
   let mobileTab = "palette";
-  let categoryOverride = (prevAlbumOverride && prevAlbumOverride.category) || "auto";
+  let categoryOverride = (prevAlbumOverride && prevAlbumOverride.category) || prevPack.category || "auto";
   let coverParams = {
     ...defaultCoverParams,
-    ...(prevAlbumOverride && prevAlbumOverride.params ? prevAlbumOverride.params : {})
+    ...prevPack
   };
   let directSlotHues = {
-    primary: (prevAlbumOverride && prevAlbumOverride.directHues && prevAlbumOverride.directHues.primary) ?? null,
-    secondary: (prevAlbumOverride && prevAlbumOverride.directHues && prevAlbumOverride.directHues.secondary) ?? null,
-    tertiary: (prevAlbumOverride && prevAlbumOverride.directHues && prevAlbumOverride.directHues.tertiary) ?? null
+    primary: (prevAlbumOverride && prevAlbumOverride.directHues && prevAlbumOverride.directHues.primary) ?? (prevPack.directHues && prevPack.directHues.primary) ?? null,
+    secondary: (prevAlbumOverride && prevAlbumOverride.directHues && prevAlbumOverride.directHues.secondary) ?? (prevPack.directHues && prevPack.directHues.secondary) ?? null,
+    tertiary: (prevAlbumOverride && prevAlbumOverride.directHues && prevAlbumOverride.directHues.tertiary) ?? (prevPack.directHues && prevPack.directHues.tertiary) ?? null
   };
   let lockedSlots = {
-    primary: (prevAlbumOverride && prevAlbumOverride.lockedSlots && prevAlbumOverride.lockedSlots.primary) || null,
-    secondary: (prevAlbumOverride && prevAlbumOverride.lockedSlots && prevAlbumOverride.lockedSlots.secondary) || null,
-    tertiary: (prevAlbumOverride && prevAlbumOverride.lockedSlots && prevAlbumOverride.lockedSlots.tertiary) || null
+    primary: (prevAlbumOverride && prevAlbumOverride.lockedSlots && prevAlbumOverride.lockedSlots.primary) || (prevPack.lockedSlots && prevPack.lockedSlots.primary) || null,
+    secondary: (prevAlbumOverride && prevAlbumOverride.lockedSlots && prevAlbumOverride.lockedSlots.secondary) || (prevPack.lockedSlots && prevPack.lockedSlots.secondary) || null,
+    tertiary: (prevAlbumOverride && prevAlbumOverride.lockedSlots && prevAlbumOverride.lockedSlots.tertiary) || (prevPack.lockedSlots && prevPack.lockedSlots.tertiary) || null
   };
-  let customColors = Array.isArray(prevAlbumOverride && prevAlbumOverride.customColors) && prevAlbumOverride.customColors.length === 3
-    ? [...prevAlbumOverride.customColors]
-    : ["#1db954", "#6e7882", "#8a94a6"];
+  const rawCustom = (Array.isArray(prevAlbumOverride && prevAlbumOverride.customColors) && prevAlbumOverride.customColors.length === 3)
+    ? prevAlbumOverride.customColors
+    : (Array.isArray(prevPack.customColors) && prevPack.customColors.length === 3 ? prevPack.customColors : ["#1db954", "#6e7882", "#8a94a6"]);
+  let customColors = [...rawCustom];
   let slotCustomAssignments = {
-    primary: (prevAlbumOverride && prevAlbumOverride.slotCustomAssignments && prevAlbumOverride.slotCustomAssignments.primary) ?? null,
-    secondary: (prevAlbumOverride && prevAlbumOverride.slotCustomAssignments && prevAlbumOverride.slotCustomAssignments.secondary) ?? null,
-    tertiary: (prevAlbumOverride && prevAlbumOverride.slotCustomAssignments && prevAlbumOverride.slotCustomAssignments.tertiary) ?? null
+    primary: (prevAlbumOverride && prevAlbumOverride.slotCustomAssignments && prevAlbumOverride.slotCustomAssignments.primary) ?? (prevPack.slotCustomAssignments && prevPack.slotCustomAssignments.primary) ?? null,
+    secondary: (prevAlbumOverride && prevAlbumOverride.slotCustomAssignments && prevAlbumOverride.slotCustomAssignments.secondary) ?? (prevPack.slotCustomAssignments && prevPack.slotCustomAssignments.secondary) ?? null,
+    tertiary: (prevAlbumOverride && prevAlbumOverride.slotCustomAssignments && prevAlbumOverride.slotCustomAssignments.tertiary) ?? (prevPack.slotCustomAssignments && prevPack.slotCustomAssignments.tertiary) ?? null
   };
   let lastComputedSlots = { primary: null, secondary: null, tertiary: null };
   let lastSeenTrackKey = activeTrack ? (activeTrack.uri || activeTrack.image || "") : "";
+  let initialPreviewApplied = false;
+
+  const buildFullSnapshot = () => buildFullColorParamsSnapshot({
+    category: categoryOverride,
+    params: coverParams,
+    directHues: directSlotHues,
+    lockedSlots,
+    customColors,
+    slotCustomAssignments,
+    theme: { hue: currentHue, sat: currentSat, adaptive: adaptiveActive }
+  });
+
+  const hydrateFromState = (sourceObj) => {
+    const src = sourceObj && typeof sourceObj === "object" ? sourceObj : {};
+    const p = src.params && typeof src.params === "object" ? src.params : src;
+    categoryOverride = src.category || p.category || "auto";
+    coverParams = { ...defaultCoverParams, ...p };
+    const dh = src.directHues || p.directHues || {};
+    directSlotHues = {
+      primary: dh.primary ?? null,
+      secondary: dh.secondary ?? null,
+      tertiary: dh.tertiary ?? null
+    };
+    const ls = src.lockedSlots || p.lockedSlots || {};
+    lockedSlots = {
+      primary: ls.primary || null,
+      secondary: ls.secondary || null,
+      tertiary: ls.tertiary || null
+    };
+    const cc = Array.isArray(src.customColors) && src.customColors.length === 3
+      ? src.customColors
+      : (Array.isArray(p.customColors) && p.customColors.length === 3 ? p.customColors : ["#1db954", "#6e7882", "#8a94a6"]);
+    customColors = [...cc];
+    const sa = src.slotCustomAssignments || p.slotCustomAssignments || {};
+    slotCustomAssignments = {
+      primary: sa.primary ?? null,
+      secondary: sa.secondary ?? null,
+      tertiary: sa.tertiary ?? null
+    };
+  };
 
   const isMobile = () => window.matchMedia("(max-width: 640px)").matches;
-  const isLightNeutral = item => item && (item.l || 0) > 0.72 && (item.s || 0) < 0.35;
+  const isLightNeutral = item => {
+    if (!item) return false;
+    const s = Number(item.s) || 0;
+    const l = Number(item.l) || 0;
+    return (l > 0.72 && s < 0.35) || (l > 0.85 && s < 0.45) || s < 0.14;
+  };
+  const isBorderWhite = item => item && (Number(item.l) || 0) > 0.88 && (Number(item.s) || 0) < 0.2;
+
+  const sanitizePaletteForCategory = (palette, cat) => {
+    const list = Array.isArray(palette) ? palette : [];
+    if (cat === "monochrome") return list;
+    if (cat === "bordered") {
+      const nonWhite = list.filter(item => !isBorderWhite(item));
+      return nonWhite.length ? nonWhite : list;
+    }
+    const chromatic = list.filter(item => !isLightNeutral(item));
+    return chromatic.length ? chromatic : list;
+  };
+
+  const sanitizeResultForCategory = (res, palette, cat) => {
+    if (!res || cat === "monochrome") return res;
+    const isAuto = cat === "auto";
+    const effectiveCat = isAuto
+      ? (res.category === "monochrome" ? "analogous" : (res.category || "analogous"))
+      : cat;
+    if (effectiveCat === "monochrome") return res;
+    const pool = sanitizePaletteForCategory(palette, effectiveCat);
+    if (!pool.length) return res;
+
+    const isAutoBad = item => isLightNeutral(item) || (isAuto && ((Number(item.s) || 0) < 0.22 || (Number(item.l) || 0) > 0.68));
+
+    const pickSlot = (h, s, l, idx) => {
+      const bad = effectiveCat === "bordered"
+        ? isBorderWhite({ s, l })
+        : (isAuto ? isAutoBad({ h, s, l }) : isLightNeutral({ h, s, l }));
+      if (!bad) return { h, s, l };
+      const cand = pool[idx % pool.length] || pool[0];
+      return {
+        h: cand.hue,
+        s: Math.max(0.25, cand.s || 0.6),
+        l: Math.min(0.62, Math.max(0.24, cand.l || 0.45))
+      };
+    };
+
+    const p = pickSlot(res.h, res.s, res.l, 0);
+    const secBad = effectiveCat === "bordered"
+      ? isBorderWhite({ s: res.secondaryS, l: res.secondaryL })
+      : (isAuto ? isAutoBad({ h: res.secondaryH, s: res.secondaryS, l: res.secondaryL }) : isLightNeutral({ h: res.secondaryH, s: res.secondaryS, l: res.secondaryL }));
+    const s = secBad
+      ? (() => {
+          const alt = pool.find(item => circularHueDistance(item.hue, p.h) >= 25) || pool[1] || pool[0];
+          return {
+            h: alt.hue,
+            s: Math.max(0.25, alt.s || 0.6),
+            l: Math.min(0.62, Math.max(0.26, alt.l || 0.48))
+          };
+        })()
+      : { h: res.secondaryH, s: res.secondaryS, l: res.secondaryL };
+
+    const terBad = effectiveCat === "bordered"
+      ? isBorderWhite({ s: res.tertiaryS, l: res.tertiaryL })
+      : (isAuto ? isAutoBad({ h: res.tertiaryH, s: res.tertiaryS, l: res.tertiaryL }) : isLightNeutral({ h: res.tertiaryH, s: res.tertiaryS, l: res.tertiaryL }));
+    const t = terBad
+      ? (() => {
+          const alt = pool.find(item => circularHueDistance(item.hue, p.h) >= 20 && circularHueDistance(item.hue, s.h) >= 20) || pool[2] || pool[0];
+          return {
+            h: alt.hue,
+            s: Math.max(0.22, alt.s || 0.55),
+            l: Math.min(0.64, Math.max(0.26, alt.l || 0.5))
+          };
+        })()
+      : { h: res.tertiaryH, s: res.tertiaryS, l: res.tertiaryL };
+
+    return {
+      ...res,
+      h: p.h, s: p.s, l: p.l,
+      secondaryH: s.h, secondaryS: s.s, secondaryL: s.l,
+      tertiaryH: t.h, tertiaryS: t.s, tertiaryL: t.l,
+      palette: pool
+    };
+  };
 
   const expandPaletteToTen = (palette, res) => {
     const base = Array.isArray(palette) ? [...palette] : [];
@@ -1078,27 +1354,8 @@ function openColorTool() {
     if (nextKey !== lastSeenTrackKey) {
       lastSeenTrackKey = nextKey;
       const nextOv = typeof getAlbumColorOverride === "function" ? getAlbumColorOverride(currentTrack) : null;
-      categoryOverride = (nextOv && nextOv.category) || "auto";
+      hydrateFromState(nextOv || {});
       paintScopeRow();
-      coverParams = { ...defaultCoverParams, ...(nextOv && nextOv.params ? nextOv.params : {}) };
-      directSlotHues = {
-        primary: (nextOv && nextOv.directHues && nextOv.directHues.primary) ?? null,
-        secondary: (nextOv && nextOv.directHues && nextOv.directHues.secondary) ?? null,
-        tertiary: (nextOv && nextOv.directHues && nextOv.directHues.tertiary) ?? null
-      };
-      lockedSlots = {
-        primary: (nextOv && nextOv.lockedSlots && nextOv.lockedSlots.primary) || null,
-        secondary: (nextOv && nextOv.lockedSlots && nextOv.lockedSlots.secondary) || null,
-        tertiary: (nextOv && nextOv.lockedSlots && nextOv.lockedSlots.tertiary) || null
-      };
-      customColors = Array.isArray(nextOv && nextOv.customColors) && nextOv.customColors.length === 3
-        ? [...nextOv.customColors]
-        : ["#1db954", "#6e7882", "#8a94a6"];
-      slotCustomAssignments = {
-        primary: (nextOv && nextOv.slotCustomAssignments && nextOv.slotCustomAssignments.primary) ?? null,
-        secondary: (nextOv && nextOv.slotCustomAssignments && nextOv.slotCustomAssignments.secondary) ?? null,
-        tertiary: (nextOv && nextOv.slotCustomAssignments && nextOv.slotCustomAssignments.tertiary) ?? null
-      };
       for (const [k, obj] of Object.entries(paramInputs)) {
         const val = coverParams[k];
         obj.input.value = String(val === null ? obj.input.min : val);
@@ -1268,13 +1525,8 @@ function openColorTool() {
   clearAlbumBtn.addEventListener("click", () => {
     if (!currentTrack || typeof writeAlbumColorOverride !== "function") return;
     writeAlbumColorOverride(currentTrack, null);
-    categoryOverride = "auto";
+    hydrateFromState({ category: "auto", params: defaultCoverParams });
     paintScopeRow();
-    coverParams = { ...defaultCoverParams };
-    directSlotHues = { primary: null, secondary: null, tertiary: null };
-    lockedSlots = { primary: null, secondary: null, tertiary: null };
-    customColors = ["#1db954", "#6e7882", "#8a94a6"];
-    slotCustomAssignments = { primary: null, secondary: null, tertiary: null };
     for (const [k, obj] of Object.entries(paramInputs)) {
       const defVal = defaultCoverParams[k];
       obj.input.value = String(defVal === null ? obj.input.min : defVal);
@@ -1339,7 +1591,8 @@ function openColorTool() {
 
   const paintScopeButtonSwatches = async imgUrl => {
     const resolveForCat = async cat => {
-      const r = await extractHueFromImageUrl(imgUrl, { ...defaultCoverParams, categoryOverride: cat });
+      const rawRes = await extractHueFromImageUrl(imgUrl, { ...defaultCoverParams, categoryOverride: cat });
+      const r = sanitizeResultForCategory(rawRes, rawRes.palette, cat);
       return {
         p: hslToRgb(r.h, Math.max(0, r.s), clampLeadLightness(r.l, r.h, Math.max(0, r.s), 0.42)),
         s: hslToRgb(r.secondaryH, Math.max(0, r.secondaryS), clampLeadLightness(r.secondaryL, r.secondaryH, Math.max(0, r.secondaryS), 0.52)),
@@ -1623,26 +1876,24 @@ function openColorTool() {
     try {
       const parsed = JSON.parse(pasteInput.value.trim());
       if (!parsed || typeof parsed !== "object") throw new Error("Invalid JSON");
-      const nextParams = parsed.all && typeof parsed.all === "object"
-        ? parsed.all
-        : (parsed.params && typeof parsed.params === "object" ? parsed.params : parsed);
-      coverParams = { ...defaultCoverParams, ...nextParams };
-      if (parsed.category) {
-        categoryOverride = parsed.category;
-        paintScopeRow();
+      const base = parsed.all && typeof parsed.all === "object"
+        ? { ...parsed, params: parsed.all }
+        : (parsed.params && typeof parsed.params === "object" ? parsed : { params: parsed });
+      hydrateFromState(base);
+      if (base.theme && typeof base.theme === "object") {
+        if (typeof base.theme.hue === "number") {
+          currentHue = base.theme.hue;
+          sliderWrap.input.value = String(currentHue);
+          sliderWrap.valSpan.textContent = String(currentHue);
+        }
+        if (typeof base.theme.sat === "number") {
+          currentSat = base.theme.sat;
+          satWrap.input.value = String(currentSat);
+          satWrap.valSpan.textContent = String(currentSat);
+        }
+        if (typeof base.theme.adaptive === "boolean") adaptiveActive = base.theme.adaptive;
       }
-      if (parsed.directHues && typeof parsed.directHues === "object") {
-        directSlotHues = { ...directSlotHues, ...parsed.directHues };
-      }
-      if (parsed.lockedSlots && typeof parsed.lockedSlots === "object") {
-        lockedSlots = { ...lockedSlots, ...parsed.lockedSlots };
-      }
-      if (Array.isArray(parsed.customColors) && parsed.customColors.length === 3) {
-        customColors = [...parsed.customColors];
-      }
-      if (parsed.slotCustomAssignments && typeof parsed.slotCustomAssignments === "object") {
-        slotCustomAssignments = { ...slotCustomAssignments, ...parsed.slotCustomAssignments };
-      }
+      paintScopeRow();
       for (const [k, obj] of Object.entries(paramInputs)) {
         const val = coverParams[k];
         obj.input.value = String(val === null ? obj.input.min : val);
@@ -1651,15 +1902,12 @@ function openColorTool() {
       paintBeigeBtn();
       paintLockBtn();
       paintCustomColorsRow();
-      if (!adaptiveActive) {
-        adaptiveActive = true;
-        adaptiveToggle.classList.add("modalButtonPrimaryactive");
-        adaptiveToggle.innerHTML = '<i class="fa-solid fa-toggle-on"></i><span>ON</span>';
-        sliderWrap.input.disabled = true;
-        satWrap.input.disabled = true;
-      }
+      adaptiveToggle.classList.toggle("modalButtonPrimaryactive", adaptiveActive);
+      adaptiveToggle.innerHTML = adaptiveActive ? '<i class="fa-solid fa-toggle-on"></i><span>ON</span>' : '<i class="fa-solid fa-toggle-off"></i><span>OFF</span>';
+      sliderWrap.input.disabled = adaptiveActive;
+      satWrap.input.disabled = adaptiveActive;
       await syncCoverLivePreview();
-      if (typeof setFeedback === "function") setFeedback("Applied pasted params", false);
+      if (typeof setFeedback === "function") setFeedback("Applied full params JSON", false);
     } catch (err) {
       if (typeof setFeedback === "function") setFeedback("Invalid params JSON: " + err.message, true);
     }
@@ -1686,19 +1934,8 @@ function openColorTool() {
   };
 
   copyParamsBtn.addEventListener("click", () => {
-    const slotKeys = paramDefs[activeSlot].map(d => d.key);
-    const activeObj = Object.fromEntries(slotKeys.map(k => [k, coverParams[k]]));
-    if (activeSlot === "tertiary") activeObj.includeLightBeige = coverParams.includeLightBeige;
-    copyText(JSON.stringify({
-      [activeSlot]: activeObj,
-      category: categoryOverride,
-      directHues: directSlotHues,
-      lockedSlots,
-      customColors,
-      slotCustomAssignments,
-      all: coverParams
-    }, null, 2));
-    if (typeof setFeedback === "function") setFeedback("Copied " + activeSlot + " cover parameters", false);
+    copyText(JSON.stringify(buildFullSnapshot(), null, 2));
+    if (typeof setFeedback === "function") setFeedback("Copied full params JSON", false);
   });
 
   setDefaultBtn.addEventListener("click", () => {
@@ -1836,29 +2073,18 @@ function openColorTool() {
     const imgUrl = getCoverUrl();
     let res = await extractHueFromImageUrl(imgUrl, { ...coverParams, categoryOverride });
     const palette = Array.isArray(res.palette) ? res.palette : [];
-    const filteredPalette = (categoryOverride === "analogous" || categoryOverride === "highContrast")
-      ? palette.filter(item => !isLightNeutral(item))
-      : palette;
-    const pool = filteredPalette.length ? filteredPalette : palette;
     const hasExplicitSlot = Boolean(
       directSlotHues.primary !== null || directSlotHues.secondary !== null || directSlotHues.tertiary !== null ||
       lockedSlots.primary || lockedSlots.secondary || lockedSlots.tertiary ||
       slotCustomAssignments.primary !== null || slotCustomAssignments.secondary !== null || slotCustomAssignments.tertiary !== null
     );
 
-    if (!hasExplicitSlot && (categoryOverride === "analogous" || categoryOverride === "highContrast") && pool[0]) {
-      if (isLightNeutral({ h: res.h, s: res.s, l: res.l })) {
-        res = { ...res, h: pool[0].hue, s: pool[0].s, l: pool[0].l };
-      }
-      if (isLightNeutral({ h: res.secondaryH, s: res.secondaryS, l: res.secondaryL })) {
-        const alt = pool[1] || pool[0];
-        res = { ...res, secondaryH: alt.hue, secondaryS: alt.s, secondaryL: alt.l };
-      }
-      if (isLightNeutral({ h: res.tertiaryH, s: res.tertiaryS, l: res.tertiaryL })) {
-        const alt = pool[2] || pool[0];
-        res = { ...res, tertiaryH: alt.hue, tertiaryS: alt.s, tertiaryL: alt.l };
-      }
+    if (!hasExplicitSlot) {
+      res = sanitizeResultForCategory(res, palette, categoryOverride);
     }
+    const pool = Array.isArray(res.palette) && res.palette.length
+      ? res.palette
+      : sanitizePaletteForCategory(palette, categoryOverride);
 
     res = applySlotDirectHue(res, "primary", pool);
     res = applySlotDirectHue(res, "secondary", pool);
@@ -1888,11 +2114,12 @@ function openColorTool() {
     paintScopeButtonSwatches(imgUrl);
     renderPaletteSwatches(pool, res);
 
-    if (adaptiveActive) {
+    if (adaptiveActive && initialPreviewApplied) {
       applyHue(res.h, res.s, res.l);
       applySecondaryHue(res.secondaryH, res.secondaryS, res.secondaryL);
       applyTertiaryHue(res.tertiaryH, res.tertiaryS, res.tertiaryL);
     }
+    initialPreviewApplied = true;
   };
 
   priTab.addEventListener("click", () => { activeSlot = "primary"; paintSlotTabs(); syncCoverLivePreview(); });
@@ -1952,30 +2179,18 @@ function openColorTool() {
     sliderWrap.valSpan.textContent = "141";
     satWrap.input.value = "0.73";
     satWrap.valSpan.textContent = "0.73";
-    categoryOverride = "auto";
+    hydrateFromState({ category: "auto", params: defaultCoverParams });
     paintScopeRow();
-    coverParams = { ...defaultCoverParams };
-    directSlotHues = { primary: null, secondary: null, tertiary: null };
-    lockedSlots = { primary: null, secondary: null, tertiary: null };
-    customColors = ["#1db954", "#6e7882", "#8a94a6"];
-    slotCustomAssignments = { primary: null, secondary: null, tertiary: null };
     paintLockBtn();
     paintCustomColorsRow();
-    if (currentTrack && typeof writeAlbumColorOverride === "function") {
-      writeAlbumColorOverride(currentTrack, {
-        category: "auto",
-        params: { ...defaultCoverParams },
-        directHues: { primary: null, secondary: null, tertiary: null },
-        lockedSlots: { primary: null, secondary: null, tertiary: null },
-        customColors: [...customColors],
-        slotCustomAssignments: { primary: null, secondary: null, tertiary: null }
-      });
-    }
     paintBeigeBtn();
     for (const [k, obj] of Object.entries(paramInputs)) {
       const defVal = defaultCoverParams[k];
       obj.input.value = String(defVal === null ? obj.input.min : defVal);
       obj.valSpan.textContent = defVal === null ? "AUTO" : String(defVal);
+    }
+    if (currentTrack && typeof writeAlbumColorOverride === "function") {
+      writeAlbumColorOverride(currentTrack, null);
     }
     if (adaptiveActive) {
       syncCoverLivePreview();
@@ -2004,44 +2219,30 @@ function openColorTool() {
         if (typeof setFeedback === "function") setFeedback("No Wix cover params found", true);
         return;
       }
-      categoryOverride = remote.category || "auto";
+      const parsedRemoteParams = typeof remote.params === "string"
+        ? JSON.parse(remote.params || "{}")
+        : (remote.params || {});
+      hydrateFromState({ ...remote, params: parsedRemoteParams });
       paintScopeRow();
-      coverParams = { ...defaultCoverParams, ...(remote.params || {}) };
-      directSlotHues = {
-        primary: (remote.directHues && remote.directHues.primary) ?? null,
-        secondary: (remote.directHues && remote.directHues.secondary) ?? null,
-        tertiary: (remote.directHues && remote.directHues.tertiary) ?? null
-      };
-      lockedSlots = {
-        primary: (remote.lockedSlots && remote.lockedSlots.primary) || null,
-        secondary: (remote.lockedSlots && remote.lockedSlots.secondary) || null,
-        tertiary: (remote.lockedSlots && remote.lockedSlots.tertiary) || null
-      };
-      customColors = Array.isArray(remote.customColors) && remote.customColors.length === 3
-        ? [...remote.customColors]
-        : customColors;
-      slotCustomAssignments = {
-        primary: (remote.slotCustomAssignments && remote.slotCustomAssignments.primary) ?? null,
-        secondary: (remote.slotCustomAssignments && remote.slotCustomAssignments.secondary) ?? null,
-        tertiary: (remote.slotCustomAssignments && remote.slotCustomAssignments.tertiary) ?? null
-      };
       paintLockBtn();
       paintCustomColorsRow();
+      paintBeigeBtn();
       for (const [k, obj] of Object.entries(paramInputs)) {
         const val = coverParams[k];
         obj.input.value = String(val === null ? obj.input.min : val);
         obj.valSpan.textContent = val === null ? "AUTO" : String(val);
       }
-      paintBeigeBtn();
       syncAlbumLabel();
+      const snap = buildFullSnapshot();
       const map = readAlbumColorOverrides();
       map[key] = {
         category: categoryOverride,
-        params: { ...coverParams },
-        directHues: { ...directSlotHues },
-        lockedSlots: { ...lockedSlots },
-        customColors: [...customColors],
-        slotCustomAssignments: { ...slotCustomAssignments }
+        params: snap,
+        directHues: snap.directHues,
+        lockedSlots: snap.lockedSlots,
+        customColors: snap.customColors,
+        slotCustomAssignments: snap.slotCustomAssignments,
+        updatedAt: Number(remote.updatedAt) || Date.now()
       };
       localStorage.setItem(ALBUM_COLOR_OVERRIDES_KEY, JSON.stringify(map));
       if (!adaptiveActive) {
@@ -2052,7 +2253,7 @@ function openColorTool() {
         satWrap.input.disabled = true;
       }
       await syncCoverLivePreview();
-      if (typeof setFeedback === "function") setFeedback("Synced cover params from Wix", false);
+      if (typeof setFeedback === "function") setFeedback("Synced full cover params from Wix", false);
     } catch (err) {
       if (typeof setFeedback === "function") setFeedback(err.message, true);
     } finally {
@@ -2078,13 +2279,14 @@ function openColorTool() {
     localStorage.setItem("sp_theme_sat", String(currentSat));
     localStorage.setItem("sp_adaptive_color", adaptiveActive ? "1" : "0");
     if (currentTrack && typeof writeAlbumColorOverride === "function") {
+      const snap = buildFullSnapshot();
       writeAlbumColorOverride(currentTrack, {
         category: categoryOverride,
-        params: { ...coverParams },
-        directHues: { ...directSlotHues },
-        lockedSlots: { ...lockedSlots },
-        customColors: [...customColors],
-        slotCustomAssignments: { ...slotCustomAssignments }
+        params: snap,
+        directHues: snap.directHues,
+        lockedSlots: snap.lockedSlots,
+        customColors: snap.customColors,
+        slotCustomAssignments: snap.slotCustomAssignments
       });
     }
     if (!adaptiveActive) {
