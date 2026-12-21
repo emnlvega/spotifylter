@@ -303,13 +303,6 @@ function applyAdaptiveColor(track) {
   }
 }
 
-function resolveCoverColorParams(customParams = null) {
-  const hardcoded = getHardcodedCoverColorParams();
-  return {
-    ...hardcoded,
-    ...(customParams || {})
-  };
-}
 
 function clampLeadLightness(l, h = 0, sat = 0.73, defL = 0.45) {
   const base = Number.isFinite(l) ? l : defL;
@@ -3338,6 +3331,22 @@ function onPointerUp() {
   dragPointerId = null;
 }
 
+function refreshSyncBadges(names) {
+  const list = Array.isArray(names) && names.length ? names : Object.keys(PLAYLISTS);
+  for (const name of list) {
+    const entry = PLAYLISTS[name];
+    const cached = cache[name];
+    if (!entry || !cached) continue;
+    const snap = window.wixSnapshotMap && entry.id ? window.wixSnapshotMap[entry.id] : null;
+    if (snap) cached.snapshotId = snap;
+    cached.dirty = false;
+    cached.pendingSync = false;
+  }
+  writeCache();
+  renderGrid("target");
+  renderSourceGrid();
+}
+
 function renderGrid(gridKey = "target") {
   const isSource = gridKey === "source";
   const gridEl = isSource ? document.getElementById("source-grid") : el.grid;
@@ -3397,7 +3406,14 @@ function renderGrid(gridKey = "target") {
     }
 
     const cachedEntry = cache[name];
-    const isWixSynced = cachedEntry && cachedEntry.tracks && cachedEntry.tracks.length > 0 && !cachedEntry.partial;
+    const snap = window.wixSnapshotMap && entry.id ? window.wixSnapshotMap[entry.id] : null;
+    const isWixSynced = Boolean(
+      cachedEntry &&
+      !cachedEntry.partial &&
+      ((Array.isArray(cachedEntry.tracks) && cachedEntry.tracks.length > 0) ||
+        (snap && cachedEntry.snapshot_id === snap) ||
+        cachedEntry.loadedAt > 0)
+    );
     if (isWixSynced && !entry.local) {
       const syncedBadge = document.createElement("span");
       syncedBadge.className = "local-badge";
@@ -3506,6 +3522,11 @@ function renderGrid(gridKey = "target") {
                   setFeedback("synced " + name, false);
                 } else {
                   setFeedback("synced " + name + " (unchanged)", false);
+                }
+                if (cache[name] && !cache[name].ratingList && !cache[name].local) {
+                  cache[name].partial = false;
+                  cache[name].loadedAt = cache[name].loadedAt || Date.now();
+                  writeCache();
                 }
                 renderGrid("target");
                 renderTracks();
@@ -3913,6 +3934,175 @@ function scrollMainTrackListToCurrent() {
   setTimeout(runScroll, 120);
 }
 
+let _syncEditButtonsState = null;
+
+function syncEditButtonsState() {
+  if (typeof _syncEditButtonsState === "function") {
+    _syncEditButtonsState();
+  }
+}
+
+function clearPlaylistLocalState() {
+  const prefixes = [
+    "sp_cache",
+    "sp_playlists",
+    "sp_playlist_index",
+    "sp_rating_lists",
+    "sp_ratings",
+    "sp_hidden",
+    "sp_ops",
+    "sp_snap_check_",
+    "sp_source_order",
+    "sp_grid_order",
+    "sp_source_hidden",
+    "sp_grid_hidden"
+  ];
+  for (let i = localStorage.length - 1; i >= 0; i--) {
+    const key = localStorage.key(i);
+    if (!key) continue;
+    if (prefixes.some(p => key === p || key.startsWith(p))) {
+      localStorage.removeItem(key);
+    }
+  }
+  for (const k of Object.keys(cache)) delete cache[k];
+  if (typeof ratingListsCache === "object" && ratingListsCache) {
+    for (const k of Object.keys(ratingListsCache)) delete ratingListsCache[k];
+  }
+  pendingQueue.length = 0;
+  if (window._hiddenSets) window._hiddenSets = {};
+  if (window._uriTrackMap) window._uriTrackMap.clear();
+  _lastDisplayKey = "";
+  _lastDisplayResult = [];
+  _trackIndexCache = { name: "", uri: "", index: -1 };
+  paintPendingButton();
+}
+
+async function flushPlaylistsFromWix() {
+  if (OFFLINE) {
+    setFeedback("ERROR offline mode", true);
+    return;
+  }
+  const token = await getToken();
+  if (!token) {
+    setFeedback("ERROR no token", true);
+    return;
+  }
+  setStatus("Flushing playlists from Wix...");
+  clearPlaylistLocalState();
+  try {
+    try {
+      const lpRes = await fetch(LOCAL_PLAYLISTS_URL + "?accessToken=" + encodeURIComponent(token));
+      if (lpRes.ok) {
+        const lpJson = await lpRes.json().catch(() => ({}));
+        const items = Array.isArray(lpJson.items) ? lpJson.items : [];
+        for (const it of items) {
+          if (!it || !it.playlistId) continue;
+          const name = it.label || it.playlistId;
+          const tracks = Array.isArray(it.tracks) ? it.tracks : [];
+          PLAYLISTS[name] = { id: it.playlistId, label: name, image: it.image || null, local: true };
+          if (!SOURCE_CANDIDATES.includes(name)) SOURCE_CANDIDATES.push(name);
+          cache[name] = {
+            id: it.playlistId,
+            label: name,
+            image: it.image || null,
+            loadedAt: Number(it.loadedAt) || Date.now(),
+            total: tracks.length,
+            tracks,
+            local: true
+          };
+        }
+      }
+    } catch (_) {}
+
+    await syncAllPlaylistsFromWix(token);
+    const byId = {};
+    for (const [name, entry] of Object.entries(PLAYLISTS)) {
+      if (entry && entry.id && !entry.local && !entry.ratingList) byId[entry.id] = name;
+    }
+    const idxRes = await fetch(PLAYLIST_DATA_INDEX_URL + "?accessToken=" + encodeURIComponent(token));
+    if (idxRes.ok) {
+      const idxJson = await idxRes.json().catch(() => ({}));
+      const items = Array.isArray(idxJson.items) ? idxJson.items : [];
+      window.wixSnapshotMap = {};
+      for (const item of items) {
+        if (item.playlistId && item.snapshotId) window.wixSnapshotMap[item.playlistId] = item.snapshotId;
+        const name = byId[item.playlistId];
+        if (name) await applyPlaylistFromWix(name, token);
+      }
+    }
+
+    await loadPendingFromWix(token);
+
+    const opsRes = await fetch(OPS_URL + "?accessToken=" + encodeURIComponent(token) + "&since=" + encodeURIComponent(new Date(0).toISOString()));
+    if (opsRes.ok) {
+      const opsJson = await opsRes.json().catch(() => ({}));
+      const opsItems = Array.isArray(opsJson.items) ? opsJson.items : [];
+      let newest = "";
+      const seen = new Set();
+      for (const op of opsItems) {
+        if (!op || !op.playlistId) continue;
+        if (op.opId) {
+          if (seen.has(op.opId)) continue;
+          seen.add(op.opId);
+        }
+        const name = playlistNameById(op.playlistId);
+        if (!name) continue;
+        let entry = cache[name];
+        if (!entry) {
+          entry = {
+            id: op.playlistId,
+            label: name,
+            image: PLAYLISTS[name] ? PLAYLISTS[name].image || null : null,
+            loadedAt: 0,
+            tracks: [],
+            partial: Boolean(PLAYLISTS[name] && PLAYLISTS[name].local ? false : true)
+          };
+          cache[name] = entry;
+        }
+        if (!Array.isArray(entry.tracks)) entry.tracks = [];
+        if (op.action === "remove") {
+          entry.tracks = entry.tracks.filter(t => t && t.uri !== op.trackUri);
+        } else if (op.action === "add") {
+          let track = null;
+          if (op.trackJson) {
+            try { track = JSON.parse(op.trackJson); } catch (_) { track = null; }
+          }
+          if (!track) track = lookupTrack(op.trackUri);
+          if (!track) track = { uri: op.trackUri, name: op.trackUri, artists: "", durationMs: 0, image: null };
+          if (!entry.tracks.some(t => sameRecording(t, track))) entry.tracks.push(track);
+        }
+        const opTime = Date.parse(op.createdAt);
+        if (Number.isFinite(opTime)) {
+          entry.loadedAt = Math.max(Number(entry.loadedAt) || 0, opTime);
+        }
+        if (op.createdAt && op.createdAt > newest) newest = op.createdAt;
+      }
+      if (newest) localStorage.setItem(OPS_CURSOR_KEY, newest);
+    }
+
+    await syncPull(token);
+    await syncRatingsPull(token);
+    hydrateRatingListsState();
+    writeCache();
+
+    const active = sourceName();
+    if (active && !cache[active] && !getRatingListEntry(active) && PLAYLISTS[active] && !PLAYLISTS[active].local) {
+      await resolvePlaylistData(active, token);
+    }
+
+    renderSourceGrid();
+    renderGrid("target");
+    renderTracks();
+    highlightTracks();
+    markGridHasTrack();
+    setStatus("");
+    setFeedback("Flushed and synced from Wix", false);
+  } catch (err) {
+    setStatus("");
+    setFeedback(err.message, true);
+  }
+}
+
 function buildSourcesBar() {
   const bar = document.createElement("div");
   bar.className = "sources-bar";
@@ -3933,9 +4123,17 @@ function buildSourcesBar() {
   editBtn.type = "button";
   editBtn.className = "outline-btn-scndry";
 
+  const flushBtn = document.createElement("button");
+  flushBtn.type = "button";
+  flushBtn.className = "outline-btn-trtry";
+  flushBtn.innerHTML = '<i class="fa-solid fa-arrows-rotate"></i>';
+  flushBtn.title = "Flush local playlist cache and reload from Wix";
+
   const paintEdit = () => {
+    const active = reorderMode || showHiddenGrid;
     editBtn.style.display = sourcesCollapsed ? "none" : "inline-flex";
-    editBtn.classList.toggle("on", reorderMode || showHiddenGrid);
+    flushBtn.style.display = sourcesCollapsed ? "none" : "inline-flex";
+    editBtn.classList.toggle("on", active);
     editBtn.innerHTML = '<i class="fa-solid fa-pen"></i>';
     editBtn.title = reorderMode ? "Exit edit mode" : "Edit sources";
   };
@@ -3962,12 +4160,23 @@ function buildSourcesBar() {
   editBtn.addEventListener("click", () => {
     reorderMode = !reorderMode;
     showHiddenGrid = reorderMode;
-    paintEdit();
-    paintTargetBar();
+    syncEditButtonsState();
+    renderGrid("source");
+    renderGrid("target");
     applyRatingGridVisibility();
   });
 
-  bar.append(label, collapse, editBtn);
+  flushBtn.addEventListener("click", async () => {
+    flushBtn.disabled = true;
+    try {
+      await flushPlaylistsFromWix();
+    } finally {
+      flushBtn.disabled = false;
+    }
+  });
+
+  bar.append(label, collapse, editBtn, flushBtn);
+  bar._paintEdit = paintEdit;
   return bar;
 }
 
@@ -4004,7 +4213,7 @@ function buildTargetBar() {
   paintHidden();
   hiddenBtn.addEventListener("click", () => {
     showHiddenGrid = !showHiddenGrid;
-    paintHidden();
+    syncEditButtonsState();
     renderGrid("target");
     renderGrid("source");
   });
@@ -4013,7 +4222,8 @@ function buildTargetBar() {
   reorderBtn.type = "button";
   reorderBtn.className = "outline-btn-scndry";
   const paintReorder = () => {
-    reorderBtn.classList.toggle("on", reorderMode || showHiddenGrid);
+    const active = reorderMode || showHiddenGrid;
+    reorderBtn.classList.toggle("on", active);
     reorderBtn.innerHTML = '<i class="fa-solid fa-pen"></i><span>' + (reorderMode ? "Done" : "Edit") + '</span>';
     reorderBtn.title = reorderMode ? "Exit edit mode" : "Edit playlists";
   };
@@ -4021,9 +4231,24 @@ function buildTargetBar() {
   reorderBtn.addEventListener("click", () => {
     reorderMode = !reorderMode;
     showHiddenGrid = reorderMode;
-    paintReorder();
-    paintHidden();
+    syncEditButtonsState();
+    renderGrid("target");
+    renderGrid("source");
     applyRatingGridVisibility();
+  });
+
+  const flushBtn = document.createElement("button");
+  flushBtn.type = "button";
+  flushBtn.className = "outline-btn-trtry";
+  flushBtn.innerHTML = '<i class="fa-solid fa-arrows-rotate"></i><span>Flush</span>';
+  flushBtn.title = "Flush local playlist cache and reload from Wix";
+  flushBtn.addEventListener("click", async () => {
+    flushBtn.disabled = true;
+    try {
+      await flushPlaylistsFromWix();
+    } finally {
+      flushBtn.disabled = false;
+    }
   });
 
   const gridZoom = document.createElement("div");
@@ -4067,11 +4292,18 @@ function buildTargetBar() {
   pendingBtn.addEventListener("click", () => replayPending());
   const right = document.createElement("div");
   right.className = "target-right";
-  right.append(reorderBtn, gridZoom);
+  right.append(reorderBtn, flushBtn, gridZoom);
   right.appendChild(pendingBtn);
   bottom.appendChild(right);
 
   el.grid.parentElement.insertBefore(bottom, el.grid.nextSibling);
+
+  _syncEditButtonsState = () => {
+    paintReorder();
+    paintHidden();
+    const srcBar = document.querySelector("#source-container .sources-bar");
+    if (srcBar && typeof srcBar._paintEdit === "function") srcBar._paintEdit();
+  };
 
   return paintHidden;
 }
