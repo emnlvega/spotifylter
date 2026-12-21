@@ -3297,25 +3297,25 @@ body.pip-body {
   min-width: 25px;
   padding: 0;
   border-radius: 100%;
-  background: var(--prmry3rad);
-  border: 2px solid color-mix(in srgb, var(--trtry1) 35%, transparent);
+  background: var(--surface-2);
+  border: 0px solid var(--surface-2);;
   cursor: pointer;
 }
 
 .np-rating-dot.active.rating-1 {
-  background: var(--tertiaryGrad);
-  border-color: var(--trtry1);
-  opacity: 1;
-}
-
-.np-rating-dot.active.rating-2 {
-  background: var(--primaryGrad);
+  background: var(--prmry1);
   border-color: var(--prmry1);
   opacity: 1;
 }
 
+.np-rating-dot.active.rating-2 {
+  background: var(--trtry1);
+  border-color: var(--trtry1);
+  opacity: 1;
+}
+
 .np-rating-dot.active.rating-3 {
-  background: var(--secondaryGrad);
+  background: var(--scndry1);
   border-color: var(--scndry1);
   opacity: 1;
 }
@@ -3327,9 +3327,9 @@ body.pip-body {
 .np-rating-pill:has(.np-rating-dot.active.rating-2) .np-rating-dot[data-rating="1"]:hover,
 .np-rating-pill:has(.np-rating-dot.active.rating-3) .np-rating-dot[data-rating="1"]:hover {
   border-radius: 100%;
-  background: var(--prmry3rad);
-  border-color: var(--trtry1);
-  border: 2px solid color-mix(in srgb, var(--trtry1) 100%, transparent);
+  background: var(--prmry1);
+  border-color: var(--prmry1);
+  border: 0px solid color-mix(in srgb, var(--prmry1) 100%, transparent);
   opacity: 1;
 }
 
@@ -3340,9 +3340,9 @@ body.pip-body {
 .np-rating-pill:has(.np-rating-dot.active.rating-2) .np-rating-dot[data-rating="2"]:hover,
 .np-rating-pill:has(.np-rating-dot.active.rating-3) .np-rating-dot[data-rating="2"]:hover {
   border-radius: 100%;
-  background: var(--prmry3rad);
-  border-color: var(--prmry1);
-  border: 2px solid color-mix(in srgb, var(--prmry1) 100%, transparent);
+  background: var(--prmry1);
+  border-color: var(--trtry1);
+  border: 0px solid color-mix(in srgb, var(--trtry1) 100%, transparent);
   opacity: 1;
 }
 
@@ -3351,9 +3351,9 @@ body.pip-body {
 .np-rating-pill:has(.np-rating-dot.active.rating-2) .np-rating-dot[data-rating="3"]:hover,
 .np-rating-pill:has(.np-rating-dot.active.rating-3) .np-rating-dot[data-rating="3"]:hover {
   border-radius: 100%;
-  background: var(--prmry3rad);
+  background: var(--prmry1);
   border-color: var(--scndry1);
-  border: 2px solid color-mix(in srgb, var(--scndry1) 100%, transparent);
+  border: 0px solid color-mix(in srgb, var(--scndry1) 100%, transparent);
   opacity: 1;
 }
 
@@ -3361,53 +3361,53 @@ body.pip-body {
   font-size: 30px;
   font-weight: 700;
   line-height: 1;
-  color: var(--prmry1);
+  color: var(--prmry2);
   opacity: 1;
   user-select: none;
   pointer-events: none;
 }
 
 .np-rating-pill[data-score="2"] .np-rating-slash {
-  color: var(--scndry1);
+  color: var(--trtry2);
 }
 
 .np-rating-pill[data-score="3"] .np-rating-slash {
-  color: var(--trtry1);
+  color: var(--scndry2);
 }
 
 .np-rating-pill:has(.np-rating-dot[data-rating="1"]:hover) .np-rating-slash {
-  color: var(--prmry1);
+  color: var(--prmry2);
 }
 
 .np-rating-pill:has(.np-rating-dot[data-rating="2"]:hover) .np-rating-slash {
-  color: var(--scndry1);
+  color: var(--trtry2);
 }
 
 .np-rating-pill:has(.np-rating-dot[data-rating="3"]:hover) .np-rating-slash {
-  color: var(--trtry1);
+  color: var(--scndry2);
 }
 
 @media (hover: none), (pointer: coarse), (max-width: 720px) {
   html.no-touch-hover .np-rating-dot:hover,
   html.no-touch-hover .np-rating-pill .np-rating-dot:hover {
-    background: var(--prmry3rad) !important;
+    background: var(--prmry1) !important;
     border-color: color-mix(in srgb, var(--trtry1) 35%, transparent) !important;
     border-radius: 100% !important;
     opacity: 1 !important;
   }
 
   html.no-touch-hover .np-rating-dot.active.rating-1:hover {
-    background: var(--tertiaryGrad) !important;
-    border-color: var(--trtry1) !important;
-  }
-
-  html.no-touch-hover .np-rating-dot.active.rating-2:hover {
-    background: var(--primaryGrad) !important;
+    background: var(--prmry1) !important;
     border-color: var(--prmry1) !important;
   }
 
+  html.no-touch-hover .np-rating-dot.active.rating-2:hover {
+    background: var(--trtry1) !important;
+    border-color: var(--trtry1) !important;
+  }
+
   html.no-touch-hover .np-rating-dot.active.rating-3:hover {
-    background: var(--secondaryGrad) !important;
+    background: var(--scndry1) !important;
     border-color: var(--scndry1) !important;
   }
 }

@@ -315,8 +315,8 @@ function clampLeadLightness(l, h = 0, sat = 0.73, defL = 0.45) {
   const base = Number.isFinite(l) ? l : defL;
   const isYellowBand = h >= 35 && h <= 85;
   const brightHue = h >= 40 && h <= 195;
-  const maxL = isYellowBand ? 0.42 : (brightHue ? 0.54 : (sat > 0.65 ? 0.64 : 0.70));
-  return Math.min(maxL, Math.max(0.24, base));
+  const maxL = isYellowBand ? 0.86 : (brightHue ? 0.72 : (sat > 0.65 ? 0.74 : 0.78));
+  return Math.min(maxL, Math.max(0.14, base));
 }
 
 const COVER_COLOR_PRIMARY_RAW = `{
@@ -947,7 +947,7 @@ function isLightNeutralColor(item) {
   if (!item) return false;
   const s = Number(item.s) || 0;
   const l = Number(item.l) || 0;
-  return (l > 0.72 && s < 0.35) || (l > 0.85 && s < 0.45) || s < 0.14;
+  return (l > 0.90 && s < 0.22) || (l > 0.95 && s < 0.35) || s < 0.08;
 }
 
 function sanitizePaletteForCategory(palette, category) {
@@ -1035,6 +1035,27 @@ function sanitizeResultForCategory(res, palette, category) {
     tertiaryH: t.h, tertiaryS: t.s, tertiaryL: t.l,
     palette: pool
   };
+}
+
+async function syncAlbumColorForTrack(track) {
+  const key = typeof albumOverrideKey === "function" ? albumOverrideKey(track) : "";
+  if (!key) return null;
+  const remote = await fetchWixAlbumColorOverride(key);
+  if (!remote) return null;
+  const parsedRemoteParams = typeof remote.params === "string"
+    ? JSON.parse(remote.params || "{}")
+    : (remote.params || {});
+  const normalized = normalizeAlbumColorOverride(
+    { ...remote, params: parsedRemoteParams },
+    remote.updatedAt
+  );
+  const map = readAlbumColorOverrides();
+  map[key] = normalized;
+  localStorage.setItem(ALBUM_COLOR_OVERRIDES_KEY, JSON.stringify(map));
+  if (localStorage.getItem("sp_adaptive_color") === "1" && track) {
+    applyAdaptiveColor(track);
+  }
+  return normalized;
 }
 
 function openColorTool() {
@@ -1143,7 +1164,7 @@ function openColorTool() {
     if (!item) return false;
     const s = Number(item.s) || 0;
     const l = Number(item.l) || 0;
-    return (l > 0.72 && s < 0.35) || (l > 0.85 && s < 0.45) || s < 0.14;
+    return (l > 0.90 && s < 0.22) || (l > 0.95 && s < 0.35) || s < 0.08;
   };
   const isBorderWhite = item => item && (Number(item.l) || 0) > 0.88 && (Number(item.s) || 0) < 0.2;
 
@@ -1168,7 +1189,7 @@ function openColorTool() {
     const pool = sanitizePaletteForCategory(palette, effectiveCat);
     if (!pool.length) return res;
 
-    const isAutoBad = item => isLightNeutral(item) || (isAuto && ((Number(item.s) || 0) < 0.22 || (Number(item.l) || 0) > 0.68));
+    const isAutoBad = item => isLightNeutral(item) || (isAuto && ((Number(item.s) || 0) < 0.12 || (Number(item.l) || 0) > 0.92));
 
     const pickSlot = (h, s, l, idx) => {
       const bad = effectiveCat === "bordered"
@@ -1178,8 +1199,8 @@ function openColorTool() {
       const cand = pool[idx % pool.length] || pool[0];
       return {
         h: cand.hue,
-        s: Math.max(0.25, cand.s || 0.6),
-        l: Math.min(0.62, Math.max(0.24, cand.l || 0.45))
+        s: Math.max(0.18, cand.s || 0.5),
+        l: Math.min(0.86, Math.max(0.16, cand.l || 0.5))
       };
     };
 
@@ -1192,8 +1213,8 @@ function openColorTool() {
           const alt = pool.find(item => circularHueDistance(item.hue, p.h) >= 25) || pool[1] || pool[0];
           return {
             h: alt.hue,
-            s: Math.max(0.25, alt.s || 0.6),
-            l: Math.min(0.62, Math.max(0.26, alt.l || 0.48))
+            s: Math.max(0.18, alt.s || 0.5),
+            l: Math.min(0.86, Math.max(0.16, alt.l || 0.5))
           };
         })()
       : { h: res.secondaryH, s: res.secondaryS, l: res.secondaryL };
@@ -1206,8 +1227,8 @@ function openColorTool() {
           const alt = pool.find(item => circularHueDistance(item.hue, p.h) >= 20 && circularHueDistance(item.hue, s.h) >= 20) || pool[2] || pool[0];
           return {
             h: alt.hue,
-            s: Math.max(0.22, alt.s || 0.55),
-            l: Math.min(0.64, Math.max(0.26, alt.l || 0.5))
+            s: Math.max(0.18, alt.s || 0.5),
+            l: Math.min(0.86, Math.max(0.16, alt.l || 0.5))
           };
         })()
       : { h: res.tertiaryH, s: res.tertiaryS, l: res.tertiaryL };
@@ -1231,7 +1252,7 @@ function openColorTool() {
     for (const s of seeds) {
       if (base.length >= 10) break;
       if (!base.some(b => circularHueDistance(b.hue, s.hue) < 12)) {
-        base.push({ hue: s.hue, s: s.s, l: s.l, rgb: hslToRgb(s.hue, Math.max(0.08, s.s || 0.6), Math.max(0.14, Math.min(0.86, s.l || 0.5))) });
+        base.push({ hue: s.hue, s: s.s, l: s.l, rgb: hslToRgb(s.hue, Math.max(0, s.s || 0.6), Math.max(0.06, Math.min(0.94, s.l || 0.5))) });
       }
     }
     const sources = base.length ? base : seeds;
@@ -1239,15 +1260,15 @@ function openColorTool() {
     while (base.length < 10 && sources.length) {
       const ref = sources[i % sources.length];
       const deltaL = (i % 2 === 0 ? 1 : -1) * (0.08 + Math.floor(i / 2) * 0.06);
-      const nextL = Math.max(0.16, Math.min(0.84, (ref.l || 0.5) + deltaL));
-      const nextS = Math.max(0.08, Math.min(0.95, ref.s || 0.5));
+      const nextL = Math.max(0.08, Math.min(0.92, (ref.l || 0.5) + deltaL));
+      const nextS = Math.max(0, Math.min(1, ref.s || 0.5));
       base.push({ hue: ref.hue, s: nextS, l: nextL, rgb: hslToRgb(ref.hue, nextS, nextL) });
       i++;
     }
     return base.slice(0, 10);
   };
 
-  const makeStepperSlider = (labelText, min, max, step, initialVal, onChange) => {
+  const makeStepperSlider = (labelText, min, max, step, initialVal, resetVal, onChange) => {
     const wrap = document.createElement("label");
     wrap.className = "tool-label";
     wrap.style.cssText = "margin:0;display:flex;flex-direction:column;gap:3px;font-size:11px;";
@@ -1259,7 +1280,7 @@ function openColorTool() {
     valSpan.style.color = "var(--prmry1)";
     valSpan.textContent = initialVal === null ? "AUTO" : String(initialVal);
     const row = document.createElement("div");
-    row.style.cssText = "display:flex;align-items:center;gap:6px;";
+    row.style.cssText = "display:flex;align-items:center;gap:5px;";
     const input = document.createElement("input");
     input.type = "range";
     input.min = String(min);
@@ -1272,6 +1293,12 @@ function openColorTool() {
     minusBtn.className = "modalButtonTertiary";
     minusBtn.textContent = "-";
     minusBtn.style.cssText = "width:24px;height:24px;padding:0;font-family:monospace;font-weight:700;flex-shrink:0;";
+    const eqBtn = document.createElement("button");
+    eqBtn.type = "button";
+    eqBtn.className = "modalButtonTertiary";
+    eqBtn.textContent = "=";
+    eqBtn.title = "Reset to default";
+    eqBtn.style.cssText = "width:24px;height:24px;padding:0;font-family:monospace;font-weight:700;flex-shrink:0;";
     const plusBtn = document.createElement("button");
     plusBtn.type = "button";
     plusBtn.className = "modalButtonTertiary";
@@ -1285,9 +1312,14 @@ function openColorTool() {
     };
     input.addEventListener("input", () => onChange(Number(input.value)));
     minusBtn.addEventListener("click", () => stepBy(-Number(step)));
+    eqBtn.addEventListener("click", () => {
+      const target = resetVal === null || resetVal === undefined ? 0 : resetVal;
+      input.value = String(target);
+      onChange(Number(target));
+    });
     plusBtn.addEventListener("click", () => stepBy(Number(step)));
     topLine.append(nameSpan, valSpan);
-    row.append(input, minusBtn, plusBtn);
+    row.append(input, minusBtn, eqBtn, plusBtn);
     wrap.append(topLine, row);
     return { wrap, input, valSpan };
   };
@@ -1321,13 +1353,13 @@ function openColorTool() {
   panel.style.maxWidth = "560px";
   panel.style.width = "min(560px, 94vw)";
   panel.style.maxHeight = "92vh";
-  panel.style.backgroundColor = "rgba(10, 13, 18, 0.55)";
-  panel.style.backgroundImage = "linear-gradient(rgba(10, 13, 18, 0.45), rgba(10, 13, 18, 0.58)), var(--backgroundGrad4)";
+  panel.style.backgroundColor = "rgba(10, 13, 18, 0.80)";
+  panel.style.backgroundImage = "linear-gradient(rgba(10, 13, 18, 0.68), rgba(10, 13, 18, 0.82)), var(--backgroundGrad4)";
   panel.style.boxShadow = "none";
 
   const head = document.createElement("div");
   head.className = "tool-head";
-  head.style.cssText = "padding-bottom:10px;border-bottom:1px solid color-mix(in srgb,var(--prmry1) 35%,var(--line));gap:10px;";
+  head.style.cssText = "position:sticky;top:0;z-index:20;background:rgba(10, 13, 18, 0.96);padding-bottom:10px;border-bottom:1px solid color-mix(in srgb,var(--prmry1) 35%,var(--line));gap:10px;";
   const titleWrap = document.createElement("div");
   titleWrap.style.cssText = "display:flex;align-items:center;gap:8px;min-width:0;";
   const h3 = document.createElement("h3");
@@ -1430,6 +1462,19 @@ function openColorTool() {
     const mobile = isMobile();
     mobileTabs.style.display = mobile ? "grid" : "none";
     hint.style.display = mobile ? "none" : "";
+    head.style.position = "sticky";
+    head.style.top = "0";
+    head.style.zIndex = "20";
+    head.style.background = mobile ? "rgba(10, 13, 18, 0.98)" : "rgba(10, 13, 18, 0.96)";
+    if (mobile) {
+      mobileTabs.style.cssText = "display:grid;grid-template-columns:repeat(3,1fr);gap:6px;position:sticky;top:40px;z-index:19;background:rgba(10, 13, 18, 0.98);padding:4px 0;";
+    } else {
+      mobileTabs.style.position = "";
+      mobileTabs.style.top = "";
+      mobileTabs.style.zIndex = "";
+      mobileTabs.style.background = "";
+      mobileTabs.style.padding = "";
+    }
     if (typeof confirmBtn !== "undefined" && typeof resetBtn !== "undefined" && typeof syncBtn !== "undefined") {
       if (mobile) {
         if (syncBtn.parentElement !== headRight) headRight.insertBefore(syncBtn, close);
@@ -1594,9 +1639,9 @@ function openColorTool() {
       const rawRes = await extractHueFromImageUrl(imgUrl, { ...defaultCoverParams, categoryOverride: cat });
       const r = sanitizeResultForCategory(rawRes, rawRes.palette, cat);
       return {
-        p: hslToRgb(r.h, Math.max(0, r.s), clampLeadLightness(r.l, r.h, Math.max(0, r.s), 0.42)),
-        s: hslToRgb(r.secondaryH, Math.max(0, r.secondaryS), clampLeadLightness(r.secondaryL, r.secondaryH, Math.max(0, r.secondaryS), 0.52)),
-        t: hslToRgb(r.tertiaryH, Math.max(0, r.tertiaryS), clampLeadLightness(r.tertiaryL, r.tertiaryH, Math.max(0, r.tertiaryS), 0.54))
+        p: hslToRgb(r.h, Math.max(0, r.s), Math.max(0.05, Math.min(0.95, r.l))),
+        s: hslToRgb(r.secondaryH, Math.max(0, r.secondaryS), Math.max(0.05, Math.min(0.95, r.secondaryL))),
+        t: hslToRgb(r.tertiaryH, Math.max(0, r.tertiaryS), Math.max(0.05, Math.min(0.95, r.tertiaryL)))
       };
     };
     const [autoC, anaC, hcC, brdC, monoC] = await Promise.all([
@@ -1820,24 +1865,24 @@ function openColorTool() {
 
   const paramDefs = {
     primary: [
-      { key: "primaryColorRank", label: "Color Slot Rank", min: 1, max: 10, step: 1 },
-      { key: "primaryHueOffset", label: "Hue Nudge", min: -90, max: 90, step: 5 },
-      { key: "primarySatBlend", label: "Sat Push", min: 0, max: 1, step: 0.05 },
-      { key: "primaryLightOffset", label: "Lightness", min: -0.35, max: 0.35, step: 0.02 }
+      { key: "primaryColorRank", label: "Color Slot Rank", min: 1, max: 10, step: 1, reset: 1 },
+      { key: "primaryHueOffset", label: "Hue Nudge", min: -90, max: 90, step: 5, reset: 0 },
+      { key: "primarySatBlend", label: "Saturation", min: 0, max: 1, step: 0.02, reset: 0.5 },
+      { key: "primaryLightOffset", label: "Lightness", min: -0.60, max: 0.60, step: 0.02, reset: 0 }
     ],
     secondary: [
-      { key: "secondaryColorRank", label: "Color Slot Rank", min: 1, max: 10, step: 1 },
-      { key: "minSecondaryGap", label: "Min Hue Gap vs Primary", min: 0, max: 180, step: 5 },
-      { key: "secondaryLowSatThreshold", label: "Neutral Sat Cutoff", min: 0, max: 0.6, step: 0.02 },
-      { key: "secondaryHueOffset", label: "Hue Nudge", min: -90, max: 90, step: 5 },
-      { key: "secondarySatBlend", label: "Sat Push", min: 0, max: 1, step: 0.05 },
-      { key: "secondaryLightOffset", label: "Lightness", min: -0.35, max: 0.35, step: 0.02 }
+      { key: "secondaryColorRank", label: "Color Slot Rank", min: 1, max: 10, step: 1, reset: 5 },
+      { key: "minSecondaryGap", label: "Min Hue Gap vs Primary", min: 0, max: 180, step: 5, reset: 60 },
+      { key: "secondaryLowSatThreshold", label: "Neutral Sat Cutoff", min: 0, max: 0.6, step: 0.02, reset: 0.12 },
+      { key: "secondaryHueOffset", label: "Hue Nudge", min: -90, max: 90, step: 5, reset: 0 },
+      { key: "secondarySatBlend", label: "Saturation", min: 0, max: 1, step: 0.02, reset: 0.7 },
+      { key: "secondaryLightOffset", label: "Lightness", min: -0.60, max: 0.60, step: 0.02, reset: 0 }
     ],
     tertiary: [
-      { key: "tertiaryColorRank", label: "Color Slot Rank", min: 1, max: 10, step: 1 },
-      { key: "tertiaryHueOffset", label: "Hue Nudge", min: -90, max: 90, step: 5 },
-      { key: "tertiarySatBlend", label: "Sat Push", min: 0, max: 1, step: 0.05 },
-      { key: "tertiaryLightOffset", label: "Lightness", min: -0.35, max: 0.35, step: 0.02 }
+      { key: "tertiaryColorRank", label: "Color Slot Rank", min: 1, max: 10, step: 1, reset: 2 },
+      { key: "tertiaryHueOffset", label: "Hue Nudge", min: -90, max: 90, step: 5, reset: 0 },
+      { key: "tertiarySatBlend", label: "Saturation", min: 0, max: 1, step: 0.02, reset: 0.5 },
+      { key: "tertiaryLightOffset", label: "Lightness", min: -0.60, max: 0.60, step: 0.02, reset: 0 }
     ]
   };
 
@@ -1847,7 +1892,7 @@ function openColorTool() {
     for (const def of paramDefs[slotKey]) {
       if (addedKeys.has(def.key)) continue;
       addedKeys.add(def.key);
-      const stepper = makeStepperSlider(def.label, def.min, def.max, def.step, coverParams[def.key], nextVal => {
+      const stepper = makeStepperSlider(def.label, def.min, def.max, def.step, coverParams[def.key], def.reset, nextVal => {
         coverParams[def.key] = nextVal;
         if (def.key === "primaryColorRank") { directSlotHues.primary = null; lockedSlots.primary = null; }
         if (def.key === "secondaryColorRank") { directSlotHues.secondary = null; lockedSlots.secondary = null; }
@@ -1989,12 +2034,20 @@ function openColorTool() {
   };
 
   const applySlotDirectHue = (res, slot, pool) => {
+    const cfg = slotConfig[slot];
+    const satVal = Math.max(0, Math.min(1, Number(coverParams[cfg.satKey])));
+    const hasSatOverride = Number.isFinite(satVal);
+    const lightOffset = Number(coverParams[cfg.lightKey]) || 0;
+
     const locked = lockedSlots[slot];
     if (locked && typeof locked.h === "number") {
-      if (slot === "primary") return { ...res, h: locked.h, s: locked.s, l: locked.l };
-      if (slot === "secondary") return { ...res, secondaryH: locked.h, secondaryS: locked.s, secondaryL: locked.l };
-      return { ...res, tertiaryH: locked.h, tertiaryS: locked.s, tertiaryL: locked.l };
+      const finalS = hasSatOverride ? satVal : locked.s;
+      const finalL = Math.max(0.03, Math.min(0.97, locked.l + lightOffset));
+      if (slot === "primary") return { ...res, h: locked.h, s: finalS, l: finalL };
+      if (slot === "secondary") return { ...res, secondaryH: locked.h, secondaryS: finalS, secondaryL: finalL };
+      return { ...res, tertiaryH: locked.h, tertiaryS: finalS, tertiaryL: finalL };
     }
+
     const assignedIdx = slotCustomAssignments[slot];
     let pickedHue = directSlotHues[slot];
     if (typeof assignedIdx === "number" && customColors[assignedIdx]) {
@@ -2004,17 +2057,33 @@ function openColorTool() {
       const b = parseInt(hex.slice(5, 7), 16) / 255;
       pickedHue = Math.round(rgbToHslNormalized(r, g, b).h);
     }
-    const cfg = slotConfig[slot];
-    const lightOffset = Number(coverParams[cfg.lightKey]) || 0;
+
     if (pickedHue === null || pickedHue === undefined) {
-      if (slot === "primary") return { ...res, l: Math.max(0.08, Math.min(0.92, res.l + lightOffset)) };
-      if (slot === "secondary") return { ...res, secondaryL: Math.max(0.08, Math.min(0.92, res.secondaryL + lightOffset)) };
-      return { ...res, tertiaryL: Math.max(0.08, Math.min(0.92, res.tertiaryL + lightOffset)) };
+      if (slot === "primary") {
+        return {
+          ...res,
+          s: hasSatOverride ? satVal : res.s,
+          l: Math.max(0.03, Math.min(0.97, res.l + lightOffset))
+        };
+      }
+      if (slot === "secondary") {
+        return {
+          ...res,
+          secondaryS: hasSatOverride ? satVal : res.secondaryS,
+          secondaryL: Math.max(0.03, Math.min(0.97, res.secondaryL + lightOffset))
+        };
+      }
+      return {
+        ...res,
+        tertiaryS: hasSatOverride ? satVal : res.tertiaryS,
+        tertiaryL: Math.max(0.03, Math.min(0.97, res.tertiaryL + lightOffset))
+      };
     }
+
     const match = pickNearestHueBin(pickedHue, pool, 20) || { hue: pickedHue, s: 0.72, l: 0.5 };
     const blendedHue = (((match.hue + (Number(coverParams[cfg.offsetKey]) || 0)) % 360) + 360) % 360;
-    const blendedSat = Math.max(0.14, Math.min(1, (match.s || 0.72) + ((Number(coverParams[cfg.satKey]) || 0.5) - 0.5) * 0.6));
-    const blendedLight = Math.max(0.08, Math.min(0.92, clampLeadLightness(match.l || 0.5, blendedHue, blendedSat, 0.5) + lightOffset));
+    const blendedSat = hasSatOverride ? satVal : (match.s || 0.72);
+    const blendedLight = Math.max(0.03, Math.min(0.97, (match.l || 0.5) + lightOffset));
     if (slot === "primary") return { ...res, h: blendedHue, s: blendedSat, l: blendedLight };
     if (slot === "secondary") return { ...res, secondaryH: blendedHue, secondaryS: blendedSat, secondaryL: blendedLight };
     return { ...res, tertiaryH: blendedHue, tertiaryS: blendedSat, tertiaryL: blendedLight };
@@ -2039,7 +2108,7 @@ function openColorTool() {
         ? "display:flex;align-items:center;gap:3px;padding:4px 4px;font-family:monospace;font-size:9px;font-weight:700;border-radius:4px;border:1px solid rgba(255,255,255,0.85);background:rgba(255,255,255,0.5);color:#0b0d0f;cursor:pointer;min-width:0;"
         : "display:flex;align-items:center;gap:3px;padding:4px 4px;font-family:monospace;font-size:9px;font-weight:700;border-radius:4px;border:1px solid rgba(255,255,255,0.22);background:rgba(0,0,0,0.5);color:#ffffff;cursor:pointer;min-width:0;";
       const dot = document.createElement("span");
-      const rawRgb = item.rgb || hslToRgb(item.hue, Math.max(0.12, item.s || 0.6), Math.max(0.14, Math.min(0.86, item.l || 0.5)));
+      const rawRgb = item.rgb || hslToRgb(item.hue, Math.max(0, item.s || 0.6), Math.max(0.06, Math.min(0.94, item.l || 0.5)));
       dot.style.cssText = `width:10px;height:10px;border-radius:2px;background:${rawRgb};border:1px solid rgba(255,255,255,0.35);flex-shrink:0;`;
       const txt = document.createElement("span");
       txt.textContent = `#${rank}`;
@@ -2096,9 +2165,9 @@ function openColorTool() {
       tertiary: { h: res.tertiaryH, s: res.tertiaryS, l: res.tertiaryL }
     };
 
-    const pRgb = hslToRgb(res.h, Math.max(0, res.s), clampLeadLightness(res.l, res.h, Math.max(0, res.s), 0.42));
-    const sRgb = hslToRgb(res.secondaryH, Math.max(0, res.secondaryS), clampLeadLightness(res.secondaryL, res.secondaryH, Math.max(0, res.secondaryS), 0.52));
-    const tRgb = hslToRgb(res.tertiaryH, Math.max(0, res.tertiaryS), clampLeadLightness(res.tertiaryL, res.tertiaryH, Math.max(0, res.tertiaryS), 0.54));
+    const pRgb = hslToRgb(res.h, Math.max(0, Math.min(1, res.s)), Math.max(0.03, Math.min(0.97, res.l)));
+    const sRgb = hslToRgb(res.secondaryH, Math.max(0, Math.min(1, res.secondaryS)), Math.max(0.03, Math.min(0.97, res.secondaryL)));
+    const tRgb = hslToRgb(res.tertiaryH, Math.max(0, Math.min(1, res.tertiaryS)), Math.max(0.03, Math.min(0.97, res.tertiaryL)));
 
     priSwatch.chip.style.background = pRgb;
     priSwatch.val.textContent = `H:${Math.round(res.h)} S:${res.s.toFixed(2)} L:${res.l.toFixed(2)}`;
@@ -2146,7 +2215,7 @@ function openColorTool() {
   adaptiveRow.append(adaptiveLabel, adaptiveToggle);
   panel.append(adaptiveRow, selectorBox);
 
-  const sliderWrap = makeStepperSlider("Hue Slider", 0, 360, 1, currentHue, nextVal => {
+  const sliderWrap = makeStepperSlider("Hue Slider", 0, 360, 1, currentHue, 141, nextVal => {
     if (adaptiveActive) return;
     currentHue = nextVal;
     sliderWrap.valSpan.textContent = String(currentHue);
@@ -2155,7 +2224,7 @@ function openColorTool() {
   sliderWrap.input.disabled = adaptiveActive;
   panel.appendChild(sliderWrap.wrap);
 
-  const satWrap = makeStepperSlider("Saturation Slider", 0, 1, 0.05, currentSat, nextVal => {
+  const satWrap = makeStepperSlider("Saturation Slider", 0, 1, 0.02, currentSat, 0.73, nextVal => {
     if (adaptiveActive) return;
     currentSat = nextVal;
     satWrap.valSpan.textContent = String(currentSat);

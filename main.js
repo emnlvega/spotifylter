@@ -96,6 +96,9 @@ async function onPlayerState(state) {
     el.artists.textContent = currentTrack.artists;
     bindImg(el.art, currentTrack.image);
     applyAdaptiveColor(currentTrack);
+    if (typeof syncAlbumColorForTrack === "function") {
+      syncAlbumColorForTrack(currentTrack);
+    }
     highlightTracks();
     markGridHasTrack();
     if (pendingSeek && currentTrack) {
