@@ -3865,7 +3865,7 @@ body.pip-body {
 
 .modalButtonSecondary {
   background: var(--scndry1);
-  color: var(--scndry2);
+  color: var(--white);
   border:0px solid var(--prmry1);
   box-shadow: none;
   min-width: 72px;
@@ -3890,7 +3890,7 @@ body.pip-body {
 
 .modalButtonPrimary {
   background: var(--prmry1);
-  color: var(--prmry4);
+  color: var(--white);
   border: 0px solid var(--prmry1);
   box-shadow: none;
   min-width: 72px;
@@ -3916,7 +3916,7 @@ body.pip-body {
 
 .modalButtonTertiary {
   background: var(--trtry3);
-  color: var(--trtry1);
+  color: var(--white);
   border: 0px solid var(--prmry1);
   box-shadow: none;
   min-width: 72px;
@@ -4177,4 +4177,29 @@ body.pip-body {
 .mobile-tab-btn.active {
   background: var(--btnGradprimaryON);
   color: var(--white);
+}
+
+.badgePrimary,
+.badgeSecondary,
+.badgeTertiary {
+  font-size: 7px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 2px 7px;
+  border-radius: var(--r-sm);
+  border: 0 solid transparent;
+  background: var(--badge-bg);
+  color: var(--white);
+}
+
+.badgePrimary {
+  --badge-bg: var(--btnGradprimaryON);
+}
+
+.badgeSecondary {
+  --badge-bg: var(--btnGradsecondaryON);
+}
+
+.badgeTertiary {
+  --badge-bg: var(--btnGradtertiaryON);
 }

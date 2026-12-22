@@ -1,4 +1,4 @@
-const VERSION_NUMBER = "v1.38c"
+const VERSION_NUMBER = "v1.38d"
 let OFFLINE = localStorage.getItem("sp_offline") === "1";
 const CLIENT_ID = "ERROR";
 const ACCESS_TOKEN = "ERROR";

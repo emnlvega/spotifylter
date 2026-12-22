@@ -1089,7 +1089,10 @@ function createToolModalSurface({ id, title, hint, badgeText, accentVar = "var(-
   if (badgeText) {
     const badge = document.createElement("span");
     badge.textContent = badgeText;
-    badge.style.cssText = `font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;padding:2px 7px;border-radius:var(--r-sm);background:var(--prmry3rad);color:${accentVar};border:1px solid color-mix(in srgb,${accentVar} 45%,transparent);`;
+    const badgeClass = accentVar.includes("scndry")
+      ? "badgeSecondary"
+      : (accentVar.includes("trtry") ? "badgeTertiary" : "badgePrimary");
+    badge.className = badgeClass;
     titleWrap.appendChild(badge);
   }
 
@@ -3834,9 +3837,9 @@ function renderGrid(gridKey = "target") {
 
     if (isSource && entry.local) {
       const badge = document.createElement("span");
-      badge.className = "local-badge";
+      badge.className = "local-badge badgeSecondary";
       badge.textContent = "local";
-      badge.style.cssText = "position:absolute;bottom:26px;left:6px;z-index:2;font-size:9px;background:var(--scndry1);color:var(--bg);padding:1px 5px;border-radius:4px;letter-spacing:0.04em;";
+      badge.style.cssText = "position:absolute;bottom:26px;left:6px;z-index:2;font-size:7px;padding:1px 5px;border-radius:4px;letter-spacing:0.04em;";
       btn.appendChild(badge);
     }
 
@@ -3851,9 +3854,9 @@ function renderGrid(gridKey = "target") {
     );
     if (isWixSynced && !entry.local) {
       const syncedBadge = document.createElement("span");
-      syncedBadge.className = "local-badge";
+      syncedBadge.className = "local-badge badgePrimary";
       syncedBadge.textContent = "synced";
-      syncedBadge.style.cssText = "position:absolute;bottom:26px;left:6px;z-index:2;font-size:9px;background:rgba(10,13,18,0.85);color:var(--muted);padding:1px 5px;border-radius:4px;letter-spacing:0.04em;";
+      syncedBadge.style.cssText = "position:absolute;bottom:26px;left:6px;z-index:2;font-size:7px;padding:1px 5px;border-radius:4px;letter-spacing:0.04em;";
       btn.appendChild(syncedBadge);
     }
 
@@ -4119,9 +4122,9 @@ function renderGrid(gridKey = "target") {
 
     if (isSource && name === playingSrc) {
       const playingBadge = document.createElement("span");
-      playingBadge.className = "local-badge";
+      playingBadge.className = "local-badge badgeTertiary";
       playingBadge.textContent = "playing";
-      playingBadge.style.cssText = "position:absolute;bottom:6px;right:6px;z-index:2;font-size:9px;background:var(--trtry1);color:var(--bg);padding:1px 5px;border-radius:4px;letter-spacing:0.04em;";
+      playingBadge.style.cssText = "position:absolute;bottom:6px;right:6px;z-index:2;font-size:7px;padding:1px 5px;border-radius:4px;letter-spacing:0.04em;";
       btn.appendChild(playingBadge);
     }
 
