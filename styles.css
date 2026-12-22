@@ -1254,7 +1254,7 @@ input[type="range"]::-moz-range-thumb {
   gap: 6px;
   padding: 14px 8px;
   background: var(--btnGradtertiaryOFF);
-  border: 1px solid var(--trtry3);
+  border: 0px solid var(--trtry3);
   border-radius: var(--r-sm);
   font-size: 11px;
   text-align: center;
@@ -1262,7 +1262,7 @@ input[type="range"]::-moz-range-thumb {
 
 .tool-tile:hover {
   background: var(--btnGradtertiaryOFF);
-  border: 1px solid var(--trtry3);
+  border: 0px solid var(--trtry3);
 }
 
 .tool-tile:hover i {
@@ -3948,7 +3948,7 @@ body.pip-body {
   gap: 6px;
   padding: 14px 8px;
   background: var(--btnGradprimaryON);
-  border: 1px solid var(--prmry1);
+  border: 0px solid var(--prmry1);
   border-radius: var(--r-sm);
   font-size: 11px;
   text-align: center;
