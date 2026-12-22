@@ -1,4 +1,4 @@
-const VERSION_NUMBER = "v1.38d"
+const VERSION_NUMBER = "v1.38e"
 let OFFLINE = localStorage.getItem("sp_offline") === "1";
 const CLIENT_ID = "ERROR";
 const ACCESS_TOKEN = "ERROR";
@@ -7,6 +7,7 @@ const HIERARCHY_URL = "https://emnlvega.wixsite.com/my-site-2/_functions/hierarc
 const OPS_URL = "https://emnlvega.wixsite.com/my-site-2/_functions/ops";
 const HOLD_URL = "https://emnlvega.wixsite.com/my-site-2/_functions/hold";
 const OPS_CURSOR_KEY = "sp_ops_cursor";
+let _wixAlbumColorOverrides = {};
 const SCOPES = [
   "streaming",
   "user-read-email",

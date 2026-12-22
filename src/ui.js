@@ -190,17 +190,16 @@ async function syncAlbumColorsFromWix(token) {
     const res = await fetch(ALBUM_COLORS_URL + "?accessToken=" + encodeURIComponent(authToken));
     const json = await res.json().catch(() => ({}));
     if (!res.ok || json.error || !Array.isArray(json.items)) return;
-    const localMap = readAlbumColorOverrides();
-    const merged = { ...localMap };
+    const nextMap = {};
     for (const item of json.items) {
       if (!item || !item.albumKey) continue;
       const incoming = normalizeAlbumColorOverride(item, item.updatedAt);
-      const existing = localMap[item.albumKey] ? normalizeAlbumColorOverride(localMap[item.albumKey], localMap[item.albumKey].updatedAt) : null;
+      const existing = nextMap[item.albumKey];
       if (!existing || incoming.updatedAt >= existing.updatedAt) {
-        merged[item.albumKey] = incoming;
+        nextMap[item.albumKey] = incoming;
       }
     }
-    localStorage.setItem(ALBUM_COLOR_OVERRIDES_KEY, JSON.stringify(merged));
+    _wixAlbumColorOverrides = nextMap;
     if (currentTrack && localStorage.getItem("sp_adaptive_color") === "1") {
       applyAdaptiveColor(currentTrack);
     }
@@ -234,15 +233,13 @@ async function pushAlbumColorOverrideToWix(key, overrideData) {
 function writeAlbumColorOverride(track, overrideData) {
   const key = albumOverrideKey(track);
   if (!key) return "";
-  const map = readAlbumColorOverrides();
   let payload = null;
   if (!overrideData) {
-    delete map[key];
+    delete _wixAlbumColorOverrides[key];
   } else {
     payload = normalizeAlbumColorOverride({ ...overrideData, updatedAt: Date.now() }, Date.now());
-    map[key] = payload;
+    _wixAlbumColorOverrides[key] = payload;
   }
-  localStorage.setItem(ALBUM_COLOR_OVERRIDES_KEY, JSON.stringify(map));
   pushAlbumColorOverrideToWix(key, payload);
   return key;
 }
@@ -250,8 +247,7 @@ function writeAlbumColorOverride(track, overrideData) {
 function getAlbumColorOverride(track) {
   const key = albumOverrideKey(track);
   if (!key) return null;
-  const map = readAlbumColorOverrides();
-  const entry = map[key];
+  const entry = _wixAlbumColorOverrides[key];
   return entry && typeof entry === "object" ? entry : null;
 }
 
@@ -1267,36 +1263,27 @@ async function syncAlbumColorForTrack(track) {
   const key = typeof albumOverrideKey === "function" ? albumOverrideKey(track) : "";
   if (!key) return null;
   const remote = await fetchWixAlbumColorOverride(key);
-  if (!remote) return null;
-  const normalized = normalizeAlbumColorOverride(remote, remote.updatedAt);
-  const map = readAlbumColorOverrides();
-  const local = map[key] ? normalizeAlbumColorOverride(map[key], map[key].updatedAt) : null;
-  if (!local || normalized.updatedAt >= local.updatedAt) {
-    map[key] = normalized;
-    localStorage.setItem(ALBUM_COLOR_OVERRIDES_KEY, JSON.stringify(map));
+  if (!remote) {
+    delete _wixAlbumColorOverrides[key];
+    if (localStorage.getItem("sp_adaptive_color") === "1" && track) {
+      applyAdaptiveColor(track);
+    }
+    return null;
   }
+  const normalized = normalizeAlbumColorOverride(remote, remote.updatedAt);
+  _wixAlbumColorOverrides[key] = normalized;
   if (localStorage.getItem("sp_adaptive_color") === "1" && track) {
     applyAdaptiveColor(track);
   }
-  return map[key];
+  return _wixAlbumColorOverrides[key];
 }
 
 async function clearAlbumColorOverrideEverywhere(track) {
   const key = typeof albumOverrideKey === "function" ? albumOverrideKey(track) : "";
   if (!key) return;
+  delete _wixAlbumColorOverrides[key];
   if (typeof writeAlbumColorOverride === "function") {
     writeAlbumColorOverride(track, null);
-  }
-  if (typeof ALBUM_COLOR_OVERRIDES_KEY === "string") {
-    try {
-      const map = typeof readAlbumColorOverrides === "function"
-        ? readAlbumColorOverrides()
-        : JSON.parse(localStorage.getItem(ALBUM_COLOR_OVERRIDES_KEY) || "{}");
-      if (map && typeof map === "object" && key in map) {
-        delete map[key];
-        localStorage.setItem(ALBUM_COLOR_OVERRIDES_KEY, JSON.stringify(map));
-      }
-    } catch (_) {}
   }
   if (typeof deleteWixAlbumColorOverride === "function") {
     try {
@@ -1644,7 +1631,7 @@ function openColorTool() {
   head.append(titleWrap, headRight);
   panel.appendChild(head);
 
-  const trackWatchTimer = setInterval(() => {
+  const trackWatchTimer = setInterval(async () => {
     if (!overlay.isConnected) {
       clearInterval(trackWatchTimer);
       return;
@@ -1653,6 +1640,7 @@ function openColorTool() {
     if (nextKey !== lastSeenTrackKey) {
       lastSeenTrackKey = nextKey;
       sessionOverrideCleared = false;
+      await syncAlbumColorForTrack(currentTrack);
       const nextOv = typeof getAlbumColorOverride === "function" ? getAlbumColorOverride(currentTrack) : null;
       hydrateFromState(nextOv || {});
       paintScopeRow();
@@ -2681,9 +2669,7 @@ function openColorTool() {
     }
     const key = typeof albumOverrideKey === "function" ? albumOverrideKey(currentTrack) : "";
     if (key) {
-      const map = readAlbumColorOverrides();
-      delete map[key];
-      localStorage.setItem(ALBUM_COLOR_OVERRIDES_KEY, JSON.stringify(map));
+      delete _wixAlbumColorOverrides[key];
     }
     adaptiveActive = true;
     adaptiveToggle.classList.add("modalButtonPrimaryactive");
@@ -2691,7 +2677,7 @@ function openColorTool() {
     sliderWrap.input.disabled = true;
     satWrap.input.disabled = true;
     await syncCoverLivePreview();
-    if (typeof setFeedback === "function") setFeedback("Reset local song colors to auto (Wix kept)", false);
+    if (typeof setFeedback === "function") setFeedback("Reset session song colors to auto (Wix kept)", false);
   });
 
   const syncBtn = document.createElement("button");
@@ -2728,8 +2714,7 @@ function openColorTool() {
       }
       syncAlbumLabel();
       const snap = buildFullSnapshot();
-      const map = readAlbumColorOverrides();
-      map[key] = {
+      _wixAlbumColorOverrides[key] = {
         category: categoryOverride,
         params: snap,
         directHues: snap.directHues,
@@ -2738,7 +2723,6 @@ function openColorTool() {
         slotCustomAssignments: snap.slotCustomAssignments,
         updatedAt: Number(remote.updatedAt) || Date.now()
       };
-      localStorage.setItem(ALBUM_COLOR_OVERRIDES_KEY, JSON.stringify(map));
       if (!adaptiveActive) {
         adaptiveActive = true;
         adaptiveToggle.classList.add("modalButtonPrimaryactive");
