@@ -281,9 +281,6 @@ function applyAdaptiveColor(track) {
       if (category !== "monochrome" && !hasDirectJson) {
         workingRes = sanitizeResultForCategory(res, rawPalette, category);
       }
-      const palette = Array.isArray(workingRes.palette) && workingRes.palette.length
-        ? workingRes.palette
-        : rawPalette;
 
       const applySlot = (slot, defH, defS, defL, satKey, offsetKey, lightKey) => {
         const lightOffset = Number(mergedParams[lightKey]) || 0;
@@ -296,16 +293,20 @@ function applyAdaptiveColor(track) {
           };
         }
         const assignedIdx = slotAssignments[slot];
-        let picked = direct[slot];
+        const satRaw = Number(mergedParams[satKey]);
+        const hasSat = Number.isFinite(satRaw);
         if (typeof assignedIdx === "number" && customColors[assignedIdx]) {
           const hex = customColors[assignedIdx];
           const r = parseInt(hex.slice(1, 3), 16) / 255;
           const g = parseInt(hex.slice(3, 5), 16) / 255;
           const b = parseInt(hex.slice(5, 7), 16) / 255;
-          picked = Math.round(rgbToHslNormalized(r, g, b).h);
+          const customHsl = rgbToHslNormalized(r, g, b);
+          const h = (((Math.round(customHsl.h) + (Number(mergedParams[offsetKey]) || 0)) % 360) + 360) % 360;
+          const s = hasSat ? satRaw : customHsl.s;
+          const l = Math.max(0.03, Math.min(0.97, 0.5 + lightOffset));
+          return { h, s, l };
         }
-        const satRaw = Number(mergedParams[satKey]);
-        const hasSat = Number.isFinite(satRaw);
+        const picked = direct[slot];
         const h = picked !== null && picked !== undefined
           ? (((picked + (Number(mergedParams[offsetKey]) || 0)) % 360) + 360) % 360
           : defH;
@@ -1356,6 +1357,14 @@ function openColorTool() {
     return (recents.length && recents[0].image) || null;
   };
 
+  const parseHexHsl = hex => {
+    if (!hex || typeof hex !== "string" || !hex.startsWith("#") || hex.length < 7) return null;
+    const r = parseInt(hex.slice(1, 3), 16) / 255;
+    const g = parseInt(hex.slice(3, 5), 16) / 255;
+    const b = parseInt(hex.slice(5, 7), 16) / 255;
+    return rgbToHslNormalized(r, g, b);
+  };
+
   const { overlay, box: panel } = createToolOverlayShell("620px", "var(--backgroundGrad4)", "var(--prmry1)");
   overlay.id = "color-tool-modal";
   overlay.style.background = "transparent";
@@ -1782,6 +1791,42 @@ function openColorTool() {
   customTopRight.append(lockSlotBtn, clearCustomColorBtn);
   customTop.append(customColorLabel, customTopRight);
 
+  const syncSlotToPickedColor = (slot, hex) => {
+    const hsl = parseHexHsl(hex);
+    if (!hsl) return;
+    const cfg = slotConfig[slot];
+    const targetH = Math.round(hsl.h);
+    const targetS = Number(hsl.s.toFixed(2));
+    const targetL = Number(hsl.l.toFixed(2));
+    const baseL = 0.5;
+    const lightOffset = Number(Math.max(-0.60, Math.min(0.60, targetL - baseL)).toFixed(2));
+
+    coverParams[cfg.satKey] = targetS;
+    coverParams[cfg.lightKey] = lightOffset;
+    coverParams[cfg.offsetKey] = 0;
+
+    if (paramInputs[cfg.satKey]) {
+      paramInputs[cfg.satKey].input.value = String(targetS);
+      paramInputs[cfg.satKey].valSpan.textContent = String(targetS);
+    }
+    if (paramInputs[cfg.lightKey]) {
+      paramInputs[cfg.lightKey].input.value = String(lightOffset);
+      paramInputs[cfg.lightKey].valSpan.textContent = String(lightOffset);
+    }
+    if (paramInputs[cfg.offsetKey]) {
+      paramInputs[cfg.offsetKey].input.value = "0";
+      paramInputs[cfg.offsetKey].valSpan.textContent = "0";
+    }
+
+    if (categoryOverride === "monochrome") {
+      categoryOverride = "auto";
+      paintScopeRow();
+    }
+
+    directSlotHues[slot] = targetH;
+    lockedSlots[slot] = null;
+  };
+
   const customSlotsGrid = document.createElement("div");
   customSlotsGrid.style.cssText = "display:grid;grid-template-columns:repeat(3,1fr);gap:6px;";
   const customSlotRefs = [];
@@ -1809,7 +1854,7 @@ function openColorTool() {
     input.addEventListener("input", () => {
       customColors[i] = input.value;
       if (slotCustomAssignments[activeSlot] === i) {
-        lockedSlots[activeSlot] = null;
+        syncSlotToPickedColor(activeSlot, input.value);
         paintLockBtn();
         syncCoverLivePreview();
       }
@@ -1817,7 +1862,7 @@ function openColorTool() {
     });
     useBtn.addEventListener("click", () => {
       slotCustomAssignments[activeSlot] = i;
-      lockedSlots[activeSlot] = null;
+      syncSlotToPickedColor(activeSlot, customColors[i]);
       if (!adaptiveActive) {
         adaptiveActive = true;
         adaptiveToggle.classList.add("modalButtonPrimaryactive");
@@ -1916,10 +1961,11 @@ function openColorTool() {
       addedKeys.add(def.key);
       const stepper = makeStepperSlider(def.label, def.min, def.max, def.step, coverParams[def.key], def.reset, nextVal => {
         coverParams[def.key] = nextVal;
-        if (def.key === "primaryColorRank") { directSlotHues.primary = null; lockedSlots.primary = null; }
-        if (def.key === "secondaryColorRank") { directSlotHues.secondary = null; lockedSlots.secondary = null; }
-        if (def.key === "tertiaryColorRank") { directSlotHues.tertiary = null; lockedSlots.tertiary = null; }
+        if (def.key === "primaryColorRank") { directSlotHues.primary = null; lockedSlots.primary = null; slotCustomAssignments.primary = null; }
+        if (def.key === "secondaryColorRank") { directSlotHues.secondary = null; lockedSlots.secondary = null; slotCustomAssignments.secondary = null; }
+        if (def.key === "tertiaryColorRank") { directSlotHues.tertiary = null; lockedSlots.tertiary = null; slotCustomAssignments.tertiary = null; }
         paintLockBtn();
+        paintCustomColorsRow();
         stepper.valSpan.textContent = String(coverParams[def.key]);
         syncCoverLivePreview();
       });
@@ -2117,15 +2163,20 @@ function openColorTool() {
     }
 
     const assignedIdx = slotCustomAssignments[slot];
-    let pickedHue = directSlotHues[slot];
-    if (typeof assignedIdx === "number" && customColors[assignedIdx]) {
-      const hex = customColors[assignedIdx];
-      const r = parseInt(hex.slice(1, 3), 16) / 255;
-      const g = parseInt(hex.slice(3, 5), 16) / 255;
-      const b = parseInt(hex.slice(5, 7), 16) / 255;
-      pickedHue = Math.round(rgbToHslNormalized(r, g, b).h);
+    const customHsl = (typeof assignedIdx === "number" && customColors[assignedIdx])
+      ? parseHexHsl(customColors[assignedIdx])
+      : null;
+
+    if (customHsl) {
+      const blendedHue = (((Math.round(customHsl.h) + (Number(coverParams[cfg.offsetKey]) || 0)) % 360) + 360) % 360;
+      const blendedSat = hasSatOverride ? satVal : customHsl.s;
+      const blendedLight = Math.max(0.03, Math.min(0.97, 0.5 + lightOffset));
+      if (slot === "primary") return { ...res, h: blendedHue, s: blendedSat, l: blendedLight };
+      if (slot === "secondary") return { ...res, secondaryH: blendedHue, secondaryS: blendedSat, secondaryL: blendedLight };
+      return { ...res, tertiaryH: blendedHue, tertiaryS: blendedSat, tertiaryL: blendedLight };
     }
 
+    const pickedHue = directSlotHues[slot];
     if (pickedHue === null || pickedHue === undefined) {
       if (slot === "primary") {
         return {
