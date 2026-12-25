@@ -57,7 +57,8 @@ async function onPlayerState(state) {
   const prevUri = prev && prev.track_window && prev.track_window.current_track
     ? prev.track_window.current_track.uri
     : null;
-  if (sdkTrack && sdkTrack.uri !== prevUri) {
+  const trackChanged = Boolean(sdkTrack && sdkTrack.uri !== prevUri);
+  if (trackChanged) {
     previewAbort = true;
     previewRunning = false;
     closeVersionsPanel();
@@ -95,9 +96,17 @@ async function onPlayerState(state) {
     el.title.textContent = currentTrack.name;
     el.artists.textContent = currentTrack.artists;
     bindImg(el.art, currentTrack.image);
-    applyAdaptiveColor(currentTrack);
-    if (typeof syncAlbumColorForTrack === "function") {
-      syncAlbumColorForTrack(currentTrack);
+    if (trackChanged) {
+      const seq = ++_adaptiveColorSeq;
+      const cachedOverride = findWixAlbumColorOverride(currentTrack);
+      if (cachedOverride) {
+        applyAdaptiveColor(currentTrack, seq);
+      }
+      if (typeof syncAlbumColorForTrack === "function") {
+        await syncAlbumColorForTrack(currentTrack);
+      } else {
+        applyAdaptiveColor(currentTrack, seq);
+      }
     }
     highlightTracks();
     markGridHasTrack();
@@ -115,7 +124,7 @@ async function onPlayerState(state) {
   markGridHasTrack();
   paintVersionsButton();
   refreshNpPanel();
-  if (sdkTrack && sdkTrack.uri !== prevUri) {
+  if (trackChanged) {
     evictInactiveCacheTracks();
   }
 }
