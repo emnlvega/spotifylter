@@ -910,12 +910,21 @@ async function removeTrack(track, name, token) {
   const id = PLAYLISTS[name] && PLAYLISTS[name].id;
   if (!id) throw new Error("ERROR no playlist id");
   const entry = cache[name];
-  const stored = entry && entry.tracks ? entry.tracks.find(t => sameRecording(t, track)) : null;
+  const stored = entry && Array.isArray(entry.tracks)
+    ? entry.tracks.find(t => sameRecording(t, track))
+    : null;
   const uri = stored ? stored.uri : track.uri;
 
   if (apiHoldUntil() > Date.now()) {
     await queuePending({ playlistId: id, trackUri: uri, action: "remove", track }, token);
     applyPendingLocally(name, track, "remove");
+    if (entry) {
+      if (Array.isArray(entry._evictedUris)) {
+        entry._evictedUris = entry._evictedUris.filter(u => u !== uri && u !== track.uri);
+      }
+      delete entry._uriSet;
+      delete entry._uriSetTimestamp;
+    }
     return;
   }
 
@@ -925,16 +934,23 @@ async function removeTrack(track, name, token) {
     body: JSON.stringify({ items: [{ uri }] })
   });
 
-
   if (!res.ok && res.status !== 200 && res.status !== 404) {
     throw new Error("ERROR remove " + name + " " + res.status);
   }
 
-  if (entry && entry.tracks) {
-    entry.tracks = entry.tracks.filter(t => !sameRecording(t, track));
+  if (entry) {
+    if (Array.isArray(entry.tracks)) {
+      entry.tracks = entry.tracks.filter(t => !sameRecording(t, track) && t.uri !== uri);
+    }
+    if (Array.isArray(entry._evictedUris)) {
+      entry._evictedUris = entry._evictedUris.filter(u => u !== uri && u !== track.uri);
+    }
+    delete entry._uriSet;
+    delete entry._uriSetTimestamp;
     entry.loadedAt = Date.now();
     scheduleWriteCache();
   }
+
   pushOp({ playlistId: id, trackUri: uri, action: "remove" }).catch(err => setFeedback(err.message, true));
 }
 
@@ -1012,20 +1028,32 @@ async function onAdd(name, btn) {
   }
 
   const track = currentTrack;
-  const cascading = hierarchyOn();
+  const discoverOnly = typeof hierarchyDiscoverWeeklyOnly === "function"
+    ? hierarchyDiscoverWeeklyOnly()
+    : true;
+  const matchesDiscover = typeof isNowPlayingLocalDiscoverWeekly === "function"
+    ? isNowPlayingLocalDiscoverWeekly()
+    : false;
+  const cascading = hierarchyOn() && (!discoverOnly || matchesDiscover);
   const targets = cascading ? [name, ...resolveHierarchy(name)] : [name];
+
   const entry = cache[name];
-  const already = entry && entry.tracks && entry.tracks.some(t => sameRecording(t, track));
+  const inTracks = Boolean(entry && Array.isArray(entry.tracks) && entry.tracks.some(t => sameRecording(t, track)));
+  const inEvicted = Boolean(entry && Array.isArray(entry._evictedUris) && entry._evictedUris.includes(track.uri));
+  const inUriSet = Boolean(entry && entry._uriSet instanceof Set && entry._uriSet.has(track.uri));
+  const markedInDom = Boolean(btn && btn.classList.contains("has-track"));
+  const already = inTracks || inEvicted || inUriSet || markedInDom;
+
   let resumeAfter = false;
   let playback = null;
 
-  btn.classList.add("pending");
+  if (btn) btn.classList.add("pending");
 
   try {
     const token = await getToken();
 
-    const stateFresh = lastState && lastState.timestamp && (Date.now() - lastState.timestamp < 15000);
-    if (cascading && !already) {
+    if (!already && cascading) {
+      const stateFresh = lastState && lastState.timestamp && (Date.now() - lastState.timestamp < 15000);
       playback = stateFresh && lastState.device
         ? { paused: Boolean(lastState.paused), device: lastState.device }
         : await fetchPlaybackState(token);
@@ -1038,15 +1066,30 @@ async function onAdd(name, btn) {
             headers: { Authorization: `Bearer ${token}` }
           }
         );
-
         resumeAfter = pauseRes.ok || pauseRes.status === 204;
       }
     }
 
-    btn.classList.remove("pending");
+    if (btn) btn.classList.remove("pending");
 
     if (already) {
       await removeTrack(track, name, token);
+
+      const curEntry = cache[name];
+      if (curEntry) {
+        if (Array.isArray(curEntry.tracks)) {
+          curEntry.tracks = curEntry.tracks.filter(t => !sameRecording(t, track) && t.uri !== track.uri);
+        }
+        if (Array.isArray(curEntry._evictedUris)) {
+          curEntry._evictedUris = curEntry._evictedUris.filter(u => u !== track.uri);
+        }
+        delete curEntry._uriSet;
+        delete curEntry._uriSetTimestamp;
+        curEntry.loadedAt = Date.now();
+        scheduleWriteCache(true);
+      }
+
+      if (btn) btn.classList.remove("has-track");
       setFeedback("removed from " + name, false);
       renderTracks();
       highlightTracks();
@@ -1056,11 +1099,31 @@ async function onAdd(name, btn) {
 
       for (const target of targets) {
         try {
-          totalAdded += await addTrack(track, target, token);
+          const added = await addTrack(track, target, token);
+          totalAdded += added;
+          const tEntry = cache[target];
+          if (tEntry) {
+            if (!Array.isArray(tEntry.tracks)) tEntry.tracks = [];
+            if (!tEntry.tracks.some(t => sameRecording(t, track) || t.uri === track.uri)) {
+              tEntry.tracks.push(track);
+            }
+            if (Array.isArray(tEntry._evictedUris) && !tEntry._evictedUris.includes(track.uri)) {
+              tEntry._evictedUris.push(track.uri);
+            }
+            delete tEntry._uriSet;
+            delete tEntry._uriSetTimestamp;
+            tEntry.loadedAt = Date.now();
+            tEntry.total = Math.max(Number(tEntry.total) || 0, tEntry.tracks.length);
+            if (tEntry.tracks.length > 0 && !PLAYLISTS[target]?.local && !PLAYLISTS[target]?.ratingList) {
+              tEntry.partial = false;
+            }
+          }
         } catch (err) {
           errors.push(target + ": " + err.message);
         }
       }
+
+      scheduleWriteCache(true);
 
       if (errors.length) {
         setFeedback("partial " + errors.join(" · "), true);
@@ -1076,23 +1139,29 @@ async function onAdd(name, btn) {
         } catch (_) {}
       }
 
-      btn.classList.add("ok");
-      setTimeout(() => btn.classList.remove("ok"), 1200);
+      if (btn) {
+        btn.classList.add("has-track", "ok");
+        setTimeout(() => btn.classList.remove("ok"), 1200);
+      }
     }
 
-    renderGrid();
+    renderGrid("target");
+    if (typeof markGridHasTrack === "function") markGridHasTrack();
   } catch (err) {
-    btn.classList.remove("pending");
-    btn.classList.add("err");
+    if (btn) {
+      btn.classList.remove("pending");
+      btn.classList.add("err");
+    }
     setFeedback(err.message, true);
   } finally {
     if (resumeAfter && playback && playback.device && playback.device.id) {
       try {
+        const freshToken = await getToken();
         await fetch(
           "https://api.spotify.com/v1/me/player/play?device_id=" + encodeURIComponent(playback.device.id),
           {
             method: "PUT",
-            headers: { Authorization: `Bearer ${await getToken()}` }
+            headers: { Authorization: `Bearer ${freshToken}` }
           }
         );
       } catch (_) {}

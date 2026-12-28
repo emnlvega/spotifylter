@@ -29,6 +29,9 @@
   --primary5: rgb(7, 20, 14);
   --scndry5: rgb(11, 13, 15);
   --trtry5: rgb(11, 13, 15);
+  --primaryTEXT: rgb(255, 255, 255);
+  --scndryTEXT: rgb(255, 255, 255);
+  --trtryTEXT: rgb(255, 255, 255);
   --tertiaryGrad: linear-gradient(135deg, var(--trtry1), var(--trtry2));
   --prmry3rad: linear-gradient(135deg, var(--surface-2), var(--bg));
   --prmry3rad2: linear-gradient(135deg, var(--bg), var(--surface-2));
@@ -44,12 +47,12 @@
   var(--surface);
   --backgroundGrad5: linear-gradient(90deg, var(--trtry4), color-mix(in srgb, var(--surface) 50%, transparent), var(--trtry4)),
     var(--surface);
-  --btnGradprimaryON: linear-gradient(90deg, var(--prmry2), var(--prmry3));
-  --btnGradprimaryOFF: linear-gradient(135deg, var(--primary5), var(--prmry3));
-  --btnGradsecondaryON: linear-gradient(90deg, var(--scndry1), var(--scndry3));
-  --btnGradsecondaryOFF: linear-gradient(135deg, var(--scndry5), var(--scndry2));
+  --btnGradprimaryON: linear-gradient(90deg, var(--prmry1), var(--prmry2));
+  --btnGradprimaryOFF: linear-gradient(135deg, var(--prmry3), var(--prmry2));
+  --btnGradsecondaryON: linear-gradient(90deg, var(--scndry1), var(--scndry2));
+  --btnGradsecondaryOFF: linear-gradient(135deg, var(--scndry3), var(--scndry2));
   --btnGradtertiaryON: linear-gradient(90deg, var(--trtry1), var(--trtry2));
-  --btnGradtertiaryOFF: linear-gradient(135deg, var(--trtry5), var(--trtry2));
+  --btnGradtertiaryOFF: linear-gradient(135deg, var(--trtry3), var(--trtry2));
   color-scheme: dark;
 }
 
@@ -601,7 +604,7 @@ select:focus, input:focus, textarea:focus {
 
 .playBtn {
   background: var(--primaryGrad);
-  color: var(--white);
+  color: var(--primaryTEXT);
   width: 72px;
 }
 .playBtn:hover,
@@ -614,7 +617,7 @@ select:focus, input:focus, textarea:focus {
 
 #player-view .np-toggle {
   background: var(--primaryGrad);
-  color: var(--white);
+  color: var(--primaryTEXT);
   width: 72px;
 }
 
@@ -1017,7 +1020,7 @@ input[type="range"]::-moz-range-thumb {
 
 #player-view .np-shuffle.active {
   background: var(--secondaryGrad);
-  color: var(--white);
+  color: var(--scndryTEXT);
 }
 
 #source-select {
@@ -1277,13 +1280,13 @@ input[type="range"]::-moz-range-thumb {
 .tool-tile.active,
 .tool-tile.is-open {
   background: var(--white);
-  color: var(--trtry3);
+  color: var(--white);
   border: 1px solid var(--trtry3);
 }
 
 .tool-tile.active i,
 .tool-tile.is-open i {
-  color: var(--trtry3);
+  color: var(--white);
 }
 .tool-panel {
   margin: 12px 0;
@@ -1668,14 +1671,15 @@ body.auth-mode #auth-box {
   height: 28px;
   padding: 0;
   border-radius: 50%;
-  background: var(--trtry1);
-  border: 1px solid var(--trtry1);
-  color: var(--bg);
+  background: var(--btnGradtertiaryON);
+  border: 0px solid var(--trtry1);
+  color: var(--trtryTEXT);
   font-size: 15px;
 }
 .sources-collapse:hover {
-  border-color: var(--white);
+  border: 0px solid var(--trtry1);
   background: var(--white);
+  color: var(--trtry1);
 }
 .target-toggle {
   display: inline-flex;
@@ -1754,7 +1758,7 @@ body.auth-mode #auth-box {
   gap: 8px;
   background: var(--btnGradprimaryOFF);
   padding: 8px 16px;
-  color: var(--primary5);
+  color: var(--prmry4);
   border: 0px solid transparent; 
   border-radius: var(--r-sm);
   font-size: 13px;
@@ -1781,7 +1785,7 @@ body.auth-mode #auth-box {
   gap: 8px;
   background: var(--btnGradsecondaryOFF);
   padding: 8px 16px;
-  color: var(--scndry5);
+  color: var(--scndry4);
   border: 0px solid transparent; 
   border-radius: var(--r-sm);
   font-size: 13px;
@@ -3220,7 +3224,7 @@ body.pip-body {
   gap: 8px;
   background: var(--btnGradprimaryON);
   padding: 8px 16px;
-  color: var(--prmry4);
+  color: var(--primaryTEXT);
   border: 0px solid transparent; 
   border-radius: var(--r-sm);
   font-size: 13px;
@@ -3259,7 +3263,7 @@ body.pip-body {
   padding: 4px 8px;
   background: transparent;
   border: 0px solid var(--trtry4);
-  color: var(--text);
+  color: var(--primaryTEXT);
   font-size: 11px;
   line-height: 1.2;
   cursor: pointer;
@@ -3495,7 +3499,7 @@ body.pip-body {
   gap: 8px;
   background: var(--btnGradtertiaryOFF);
   padding: 8px 16px;
-  color: var(--trtry5);
+  color: var(--trtry4);
   border: 0px solid transparent; 
   border-radius: var(--r-sm);
   font-size: 13px;
@@ -3541,7 +3545,7 @@ body.pip-body {
 
 #player-view .playerBtn3.active {
   background: var(--tertiaryGrad);
-  color: var(--white);
+  color: var(--trtryTEXT);
 }
 
 
@@ -3865,7 +3869,7 @@ body.pip-body {
 
 .modalButtonSecondary {
   background: var(--scndry1);
-  color: var(--white);
+  color: var(--scndryTEXT);
   border:0px solid var(--prmry1);
   box-shadow: none;
   min-width: 72px;
@@ -3890,7 +3894,7 @@ body.pip-body {
 
 .modalButtonPrimary {
   background: var(--prmry1);
-  color: var(--white);
+  color: var(--primaryTEXT);
   border: 0px solid var(--prmry1);
   box-shadow: none;
   min-width: 72px;
@@ -3916,7 +3920,7 @@ body.pip-body {
 
 .modalButtonTertiary {
   background: var(--trtry3);
-  color: var(--white);
+  color: var(--trtryTEXT);
   border: 0px solid var(--prmry1);
   box-shadow: none;
   min-width: 72px;

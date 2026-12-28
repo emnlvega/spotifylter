@@ -992,28 +992,30 @@ function applyHue(h, s = 0.73, l = 0.42) {
   const leadL = l;
 
   if (sat === 0) {
-    const prmry1Rgb = hslToRgb(0, 0, leadL);
-    const prmry2Rgb = hslToRgb(0, 0, leadL - 0.10);
+    const prmry1L = leadL * 1.15;
+    const prmry1Rgb = hslToRgb(0, 0, prmry1L);
+    const prmry2Rgb = hslToRgb(0, 0, prmry1L * 0.72);
     root.style.setProperty("--prmry1", prmry1Rgb);
     root.style.setProperty("--prmry2", prmry2Rgb);
-    root.style.setProperty("--prmry3", hslToRgb(0, 0, 0.18));
-    root.style.setProperty("--prmry4", hslToRgb(0, 0, 0.08));
+    root.style.setProperty("--prmry3", hslToRgb(0, 0, prmry1L * 0.48));
+    root.style.setProperty("--prmry4", hslToRgb(0, 0, prmry1L * 0.24));
     root.style.setProperty("--line", hslToRgb(0, 0, 0.22));
     root.style.setProperty("--muted", hslToRgb(0, 0, 0.50));
-    root.style.setProperty("--primary5", hslToRgb(0, 0, 0.03));
+    root.style.setProperty("--primary5", hslToRgb(0, 0, prmry1L * 0.12));
     refreshArtAuraColors({ prmry1: prmry1Rgb, prmry2: prmry2Rgb });
     return;
   }
 
-  const prmry1Rgb = hslToRgb(h, sat, leadL);
-  const prmry2Rgb = hslToRgb(h, sat * 0.95, leadL - 0.08);
+  const prmry1L = leadL * 1.15;
+  const prmry1Rgb = hslToRgb(h, sat, prmry1L);
+  const prmry2Rgb = hslToRgb(h, sat * 0.90, prmry1L * 0.72);
   root.style.setProperty("--prmry1", prmry1Rgb);
   root.style.setProperty("--prmry2", prmry2Rgb);
-  root.style.setProperty("--prmry3", hslToRgb(h, sat * 0.85, 0.24));
-  root.style.setProperty("--prmry4", hslToRgb(h, sat * 0.65, 0.10));
+  root.style.setProperty("--prmry3", hslToRgb(h, sat * 0.80, prmry1L * 0.48));
+  root.style.setProperty("--prmry4", hslToRgb(h, sat * 0.70, prmry1L * 0.24));
   root.style.setProperty("--line", hslToRgb(h, sat * 0.4, 0.13));
   root.style.setProperty("--muted", hslToRgb(h, sat * 0.55, 0.48));
-  root.style.setProperty("--primary5", hslToRgb(h, sat * 0.50, 0.04));
+  root.style.setProperty("--primary5", hslToRgb(h, sat * 0.60, prmry1L * 0.12));
   refreshArtAuraColors({ prmry1: prmry1Rgb, prmry2: prmry2Rgb });
 }
 
@@ -2923,6 +2925,70 @@ function openTrackContextMenu(x, y, track) {
     refreshNpPanel();
   });
   menu.appendChild(tog);
+
+  const meta = PLAYLISTS[name];
+  if (meta && meta.local) {
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.innerHTML = '<i class="fa-solid fa-trash"></i><span>Delete from playlist</span>';
+    delBtn.addEventListener("click", async ev => {
+      ev.stopPropagation();
+      menu.remove();
+      if (typeof ensureSourceTracksInMemory === "function") {
+        await ensureSourceTracksInMemory(name, "");
+      }
+      const entry = cache[name] || {
+        id: meta.id,
+        label: meta.label || name,
+        image: meta.image || null,
+        tracks: [],
+        local: true
+      };
+      const prevTracks = Array.isArray(entry.tracks) ? entry.tracks : [];
+      const nextTracks = prevTracks.filter(t => t && t.uri !== track.uri);
+      const image = nextTracks.find(t => t && t.image) ? nextTracks.find(t => t && t.image).image : (entry.image || meta.image || null);
+      PLAYLISTS[name] = { ...meta, image, local: true };
+      cache[name] = {
+        ...entry,
+        id: meta.id,
+        label: meta.label || name,
+        image,
+        loadedAt: Date.now(),
+        total: nextTracks.length,
+        tracks: nextTracks,
+        local: true
+      };
+      writeCache();
+      renderTracks();
+      renderSourceGrid();
+      refreshNpPanel();
+      if (!OFFLINE && typeof LOCAL_PLAYLISTS_URL === "string" && LOCAL_PLAYLISTS_URL && typeof getToken === "function") {
+        try {
+          const token = await getToken();
+          if (token) {
+            const wixRes = await fetch(LOCAL_PLAYLISTS_URL, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                accessToken: token,
+                playlistId: meta.id,
+                label: meta.label || name,
+                image,
+                tracks: nextTracks
+              })
+            });
+            if (!wixRes.ok) throw new Error("ERROR wix save " + wixRes.status);
+          }
+        } catch (err) {
+          setFeedback(err.message, true);
+          return;
+        }
+      }
+      setFeedback("deleted from " + name, false);
+    });
+    menu.appendChild(delBtn);
+  }
+
   document.body.appendChild(menu);
   const rect = menu.getBoundingClientRect();
   const left = Math.min(x, window.innerWidth - rect.width - 8);
@@ -3636,8 +3702,6 @@ function markGridHasTrack() {
   const cur = currentTrack && currentTrack.uri;
   if (!cur || !el || !el.grid) return;
 
-  const diskCache = typeof readCache === "function" ? readCache() : null;
-
   for (const btn of el.grid.children) {
     const name = btn.dataset.name;
     const entry = cache[name];
@@ -3645,14 +3709,12 @@ function markGridHasTrack() {
 
     if (entry && Array.isArray(entry.tracks) && entry.tracks.length) {
       if (!(entry._uriSet instanceof Set) || entry._uriSetTimestamp !== entry.tracks.length) {
-        entry._uriSet = new Set(entry.tracks.map(t => t.uri));
+        entry._uriSet = new Set(entry.tracks.map(t => t && t.uri).filter(Boolean));
         entry._uriSetTimestamp = entry.tracks.length;
       }
-      has = entry._uriSet.has(cur);
+      has = entry._uriSet.has(cur) || entry.tracks.some(t => sameRecording(t, currentTrack));
     } else if (entry && Array.isArray(entry._evictedUris)) {
       has = entry._evictedUris.includes(cur);
-    } else if (diskCache && diskCache[name] && Array.isArray(diskCache[name].tracks)) {
-      has = diskCache[name].tracks.some(t => t && t.uri === cur);
     }
 
     btn.classList.toggle("has-track", Boolean(has));
@@ -4136,7 +4198,16 @@ function applyRatingCovers() {
   }
 }
 
+function getIsoWeekNumber(date = new Date()) {
+  const utcDate = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const dayNum = utcDate.getUTCDay() || 7;
+  utcDate.setUTCDate(utcDate.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(utcDate.getUTCFullYear(), 0, 1));
+  return Math.ceil((((utcDate - yearStart) / 86400000) + 1) / 7);
+}
+
 async function openManualPlaylist(token) {
+  const isMobile = typeof window !== "undefined" && window.matchMedia && window.matchMedia("(max-width: 720px)").matches;
   const { overlay, box } = createToolOverlayShell("520px", "var(--backgroundGrad4)", "var(--prmry1)");
   overlay.style.background = "transparent";
   overlay.style.backdropFilter = "none";
@@ -4155,11 +4226,60 @@ async function openManualPlaylist(token) {
   closeBtn.innerHTML = '<i class="fa-solid fa-xmark"></i>';
   head.append(title, closeBtn);
 
+  const modeRow = document.createElement("div");
+  modeRow.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:8px;";
+  const createModeBtn = document.createElement("button");
+  createModeBtn.type = "button";
+  createModeBtn.textContent = "Create";
+  const addModeBtn = document.createElement("button");
+  addModeBtn.type = "button";
+  addModeBtn.textContent = "Add";
+  modeRow.append(createModeBtn, addModeBtn);
+
+  let mode = "create";
+  let previousCustomName = "Manual " + new Date().toISOString().slice(0, 10);
+
   const nameInput = document.createElement("input");
   nameInput.type = "text";
   nameInput.placeholder = "Playlist name";
-  nameInput.value = "Manual " + new Date().toISOString().slice(0, 10);
+  nameInput.value = previousCustomName;
   nameInput.style.cssText = "width:100%;background:var(--prmry3rad);color:var(--text);border:1px solid color-mix(in srgb,var(--prmry1) 35%,var(--line));border-radius:var(--r-sm);padding:8px 10px;font-size:13px;outline:none;box-sizing:border-box;";
+
+  const discoverRow = document.createElement("label");
+  discoverRow.style.cssText = "display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--prmry3rad);border:1px solid color-mix(in srgb,var(--prmry1) 30%,var(--line));border-radius:var(--r-sm);font-size:12px;font-weight:700;cursor:pointer;";
+  const discoverCheck = document.createElement("input");
+  discoverCheck.type = "checkbox";
+  discoverCheck.style.accentColor = "var(--prmry1)";
+  const discoverText = document.createElement("span");
+  const weekNum = getIsoWeekNumber();
+  discoverText.textContent = `Discover Weekly ${weekNum}`;
+  discoverRow.append(discoverCheck, discoverText);
+
+  discoverCheck.addEventListener("change", () => {
+    if (discoverCheck.checked) {
+      previousCustomName = nameInput.value;
+      nameInput.value = `Discover Weekly ${weekNum}`;
+    } else {
+      nameInput.value = previousCustomName || ("Manual " + new Date().toISOString().slice(0, 10));
+    }
+  });
+
+  const localSelectWrap = document.createElement("div");
+  localSelectWrap.style.cssText = "display:none;flex-direction:column;gap:4px;";
+  const localSelectLabel = document.createElement("label");
+  localSelectLabel.textContent = "Local playlist";
+  localSelectLabel.style.cssText = "font-size:12px;font-weight:700;color:var(--scndry1);";
+  const localSelect = document.createElement("select");
+  localSelect.style.cssText = "width:100%;background:var(--prmry3rad);color:var(--text);border:1px solid color-mix(in srgb,var(--scndry1) 40%,var(--line));border-radius:var(--r-sm);padding:8px 10px;font-size:13px;outline:none;box-sizing:border-box;";
+
+  const localNames = Object.keys(PLAYLISTS).filter(n => Boolean(PLAYLISTS[n] && PLAYLISTS[n].local));
+  for (const n of localNames) {
+    const opt = document.createElement("option");
+    opt.value = n;
+    opt.textContent = (cache[n] && cache[n].label) || PLAYLISTS[n].label || n;
+    localSelect.appendChild(opt);
+  }
+  localSelectWrap.append(localSelectLabel, localSelect);
 
   const localRow = document.createElement("label");
   localRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:var(--btnGradprimaryON);border:1px solid color-mix(in srgb,var(--prmry1) 40%,var(--line));border-radius:var(--r-sm);font-size:13px;font-weight:700;cursor:pointer;";
@@ -4184,9 +4304,213 @@ async function openManualPlaylist(token) {
   localRow.append(localText, localToggle);
 
   const area = document.createElement("textarea");
-  area.rows = 10;
+  area.rows = isMobile ? 3 : 4;
   area.placeholder = "https://open.spotify.com/track/...";
-  area.style.cssText = "width:100%;resize:vertical;background:var(--bg);color:var(--text);border:1px solid color-mix(in srgb,var(--scndry1) 35%,var(--line));border-radius:var(--r-sm);padding:8px;font-family:monospace;font-size:12px;outline:none;box-sizing:border-box;";
+  area.style.cssText = isMobile
+    ? "width:100%;min-height:56px;max-height:110px;resize:vertical;background:var(--prmry3rad);color:var(--text);border:0px solid color-mix(in srgb,var(--scndry1) 35%,var(--line));border-radius:var(--r-sm);padding:8px;font-family:monospace;font-size:11px;line-height:1.35;outline:none;box-sizing:border-box;flex-shrink:0;"
+    : "width:100%;min-height:72px;resize:vertical;background:var(--prmry3rad);color:var(--text);border:0px solid color-mix(in srgb,var(--scndry1) 35%,var(--line));border-radius:var(--r-sm);padding:10px;font-family:monospace;font-size:12px;line-height:1.45;outline:none;box-sizing:border-box;flex-shrink:0;";
+
+  const previewGrid = document.createElement("div");
+  previewGrid.className = "np-grid-list";
+  previewGrid.style.cssText = isMobile
+    ? "display:none;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));grid-auto-rows:max-content;align-content:start;gap:6px;flex:1 1 auto;min-height:88px;max-height:200px;overflow:auto;padding:6px;background:var(--prmry3rad);border:1px solid color-mix(in srgb,var(--prmry1) 35%,var(--line));border-radius:var(--r-sm);box-sizing:border-box;"
+    : "display:none;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));grid-auto-rows:max-content;align-content:start;gap:8px;flex:1 1 auto;min-height:120px;max-height:260px;overflow:auto;padding:8px;background:var(--prmry3rad);border:1px solid color-mix(in srgb,var(--prmry1) 35%,var(--line));border-radius:var(--r-sm);box-sizing:border-box;";
+
+  let previewToken = 0;
+  let previewTimer = null;
+  const resolvedCache = new Map();
+  const inflightById = new Map();
+
+  const formatArtists = t => {
+    if (!t) return "";
+    if (typeof t.artists === "string" && t.artists.trim()) return t.artists.trim();
+    if (Array.isArray(t.artists)) {
+      return t.artists.map(a => (typeof a === "string" ? a : (a && a.name) || "")).filter(Boolean).join(", ");
+    }
+    if (t.artist) return String(t.artist);
+    return "";
+  };
+
+  const findTrackFallback = uri => {
+    if (typeof findTrackByUri === "function") {
+      const hit = findTrackByUri(uri);
+      if (hit && hit.uri) return hit;
+    }
+    if (typeof cache !== "undefined" && cache && typeof cache === "object") {
+      for (const entry of Object.values(cache)) {
+        const list = entry && Array.isArray(entry.tracks) ? entry.tracks : [];
+        const match = list.find(t => t && t.uri === uri);
+        if (match) return match;
+      }
+    }
+    return null;
+  };
+
+  const removeLinkForId = targetId => {
+    const escaped = targetId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const lines = area.value.split(/\r?\n/);
+    const filteredLines = lines.filter(line => {
+      const idsInLine = typeof parseTrackIds === "function" ? parseTrackIds(line) : [];
+      if (idsInLine.includes(targetId)) {
+        const cleaned = line
+          .replace(new RegExp("https?://open\\.spotify\\.com/(?:intl-[a-z-]+/)?track/" + escaped + "(?:\\?[^\\s]*)?", "gi"), "")
+          .replace(new RegExp("spotify:track:" + escaped, "gi"), "")
+          .replace(/[,;\s]+/g, " ")
+          .trim();
+        return Boolean(cleaned);
+      }
+      return true;
+    });
+    area.value = filteredLines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+    renderPreviewGrid();
+  };
+
+  const ensureResolvedTracks = async ids => {
+    const uniqueIds = [...new Set(ids)];
+    const resolvedList = uniqueIds.map(id => {
+      if (resolvedCache.has(id)) return resolvedCache.get(id);
+      const hit = findTrackFallback("spotify:track:" + id);
+      if (hit && hit.uri) {
+        resolvedCache.set(id, hit);
+        return hit;
+      }
+      return null;
+    });
+
+    const pendingIds = uniqueIds.filter((_, idx) => !resolvedList[idx]);
+    if (pendingIds.length && typeof resolveTracksByIds === "function") {
+      const waiting = pendingIds.filter(id => inflightById.has(id));
+      const toFetch = pendingIds.filter(id => !inflightById.has(id));
+
+      if (toFetch.length) {
+        const activeToken = token || (!OFFLINE && typeof getToken === "function" ? await getToken() : "");
+        if (activeToken) {
+          const chunkSize = 50;
+          for (let i = 0; i < toFetch.length; i += chunkSize) {
+            const chunk = toFetch.slice(i, i + chunkSize);
+            const promise = (async () => {
+              const fetched = await resolveTracksByIds(chunk, activeToken);
+              const byId = new Map();
+              for (const r of (Array.isArray(fetched) ? fetched : [])) {
+                if (!r || !r.uri) continue;
+                const parts = r.uri.split(":");
+                const rid = parts[parts.length - 1];
+                byId.set(rid, r);
+                byId.set(r.uri, r);
+              }
+              for (const id of chunk) {
+                const found = byId.get(id) || byId.get("spotify:track:" + id) || null;
+                if (found) resolvedCache.set(id, found);
+              }
+            })().finally(() => chunk.forEach(id => inflightById.delete(id)));
+            chunk.forEach(id => inflightById.set(id, promise));
+          }
+        }
+      }
+
+      const promises = [...new Set([...waiting, ...toFetch].map(id => inflightById.get(id)).filter(Boolean))];
+      if (promises.length) {
+        await Promise.allSettled(promises);
+      }
+    }
+
+    return uniqueIds.map(id => resolvedCache.get(id) || {
+      uri: "spotify:track:" + id,
+      name: id,
+      artists: "",
+      durationMs: 0,
+      image: null
+    });
+  };
+
+  const renderPreviewGrid = async () => {
+    const seq = ++previewToken;
+    const rawIds = typeof parseTrackIds === "function" ? parseTrackIds(area.value) : [];
+    const ids = [...new Set(rawIds)];
+    if (!ids.length) {
+      previewGrid.innerHTML = "";
+      previewGrid.style.display = "none";
+      return;
+    }
+
+    previewGrid.style.display = "grid";
+    const tracks = await ensureResolvedTracks(ids);
+    if (seq !== previewToken) return;
+    previewGrid.innerHTML = "";
+
+    const buildCard = (id, uri, imageSrc, titleText, artistText) => {
+      const card = document.createElement("div");
+      card.className = "track";
+      card.dataset.uri = uri;
+      card.style.cssText = "position:relative;display:flex;flex-direction:column;width:100%;min-width:0;max-width:none;height:auto;min-height:0;align-self:start;margin:0;padding:4px;box-sizing:border-box;overflow:hidden;background:var(--surface);";
+
+      const delBadge = document.createElement("button");
+      delBadge.type = "button";
+      delBadge.className = "np-badge queue-remove-badge modalButtonTertiary";
+      delBadge.title = "Remove link";
+      delBadge.style.cssText = "position:absolute;top:0;right:0;left:auto;z-index:3;min-width:0;padding:2px 5px;border-radius:0 0 0 5px;cursor:pointer;";
+      delBadge.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+      delBadge.addEventListener("pointerdown", ev => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation();
+      });
+      delBadge.addEventListener("click", ev => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation();
+        removeLinkForId(id);
+      });
+
+      const img = document.createElement("img");
+      img.src = imageSrc;
+      img.alt = "";
+      img.loading = "lazy";
+      img.style.cssText = "width:100%;aspect-ratio:1/1;object-fit:cover;display:block;flex-shrink:0;";
+
+      const meta = document.createElement("div");
+      meta.className = "track-meta";
+      meta.style.cssText = "display:flex;flex-direction:column;gap:1px;min-width:0;max-width:100%;width:100%;overflow:hidden;padding-top:3px;";
+
+      const nameEl = document.createElement("div");
+      nameEl.className = "track-name";
+      nameEl.textContent = titleText;
+      nameEl.title = titleText;
+      nameEl.style.cssText = "margin:0;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25;font-size:11px;font-weight:600;color:var(--text);";
+
+      const artEl = document.createElement("div");
+      artEl.className = "track-artists";
+      artEl.textContent = artistText;
+      artEl.title = artistText;
+      artEl.style.cssText = "margin:0;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25;font-size:10px;color:var(--muted);";
+
+      meta.append(nameEl, artEl);
+      card.append(delBadge, img, meta);
+      return card;
+    };
+
+    const placeholderSrc = typeof PLACEHOLDER !== "undefined" ? PLACEHOLDER : "";
+    ids.forEach((id, idx) => {
+      const t = tracks[idx];
+      if (t && t.uri) {
+        previewGrid.appendChild(
+          buildCard(id, t.uri, t.image || placeholderSrc, t.name || id, formatArtists(t))
+        );
+      } else {
+        previewGrid.appendChild(
+          buildCard(id, "spotify:track:" + id, placeholderSrc, id, "")
+        );
+      }
+    });
+  };
+
+  const schedulePreviewGrid = () => {
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(renderPreviewGrid, 250);
+  };
+
+  area.addEventListener("input", schedulePreviewGrid);
+  area.addEventListener("paste", schedulePreviewGrid);
 
   const row = document.createElement("div");
   row.className = "tool-actions";
@@ -4194,36 +4518,133 @@ async function openManualPlaylist(token) {
   cancel.type = "button";
   cancel.className = "modalButtonSecondary";
   cancel.textContent = "Cancel";
-  const create = document.createElement("button");
-  create.type = "button";
-  create.className = "tool-create modalButtonPrimary";
-  create.textContent = "Create";
-  row.append(cancel, create);
+  const submitBtn = document.createElement("button");
+  submitBtn.type = "button";
+  submitBtn.className = "tool-create modalButtonPrimary";
+  submitBtn.textContent = "Create";
+  row.append(cancel, submitBtn);
 
-  box.append(head, nameInput, localRow, area, row);
+  const paintMode = () => {
+    const isAdd = mode === "add";
+    createModeBtn.className = isAdd ? "modalButtonSecondary" : "modalButtonPrimary modalButtonPrimaryactive";
+    addModeBtn.className = isAdd ? "modalButtonPrimary modalButtonPrimaryactive" : "modalButtonSecondary";
+    nameInput.style.display = isAdd ? "none" : "block";
+    discoverRow.style.display = isAdd ? "none" : "flex";
+    localRow.style.display = isAdd ? "none" : "flex";
+    localSelectWrap.style.display = isAdd ? "flex" : "none";
+    submitBtn.textContent = isAdd ? "Add" : "Create";
+    submitBtn.disabled = isAdd && localNames.length === 0;
+  };
+
+  createModeBtn.addEventListener("click", () => {
+    mode = "create";
+    paintMode();
+  });
+  addModeBtn.addEventListener("click", () => {
+    mode = "add";
+    paintMode();
+  });
+  paintMode();
+
+  box.append(head, modeRow, nameInput, discoverRow, localSelectWrap, localRow, area, previewGrid, row);
   document.body.appendChild(overlay);
 
-  const dismiss = () => overlay.remove();
+  const dismiss = () => {
+    clearTimeout(previewTimer);
+    previewToken++;
+    overlay.remove();
+  };
   closeBtn.addEventListener("click", dismiss);
   cancel.addEventListener("click", dismiss);
   overlay.addEventListener("click", e => { if (e.target === overlay) dismiss(); });
 
-  create.addEventListener("click", async () => {
-    const ids = parseTrackIds(area.value);
+  submitBtn.addEventListener("click", async () => {
+    clearTimeout(previewTimer);
+    previewToken++;
+    const parsedIds = typeof parseTrackIds === "function" ? parseTrackIds(area.value) : [];
+    const ids = [...new Set(parsedIds)];
     if (!ids.length) {
       setFeedback("ERROR no tracks", true);
       return;
     }
-    create.disabled = true;
-    create.textContent = "...";
+    submitBtn.disabled = true;
+    const prevLabel = submitBtn.textContent;
+    submitBtn.textContent = "...";
     try {
-      const baseName = nameInput.value.trim() || ("Manual " + new Date().toISOString().slice(0, 10));
+      const activeToken = token || (!OFFLINE && typeof getToken === "function" ? await getToken() : "");
+      const tracks = await ensureResolvedTracks(ids);
+
+      if (mode === "add") {
+        const targetName = localSelect.value;
+        if (!targetName || !PLAYLISTS[targetName] || !PLAYLISTS[targetName].local) {
+          throw new Error("ERROR no local playlist selected");
+        }
+        const meta = PLAYLISTS[targetName];
+        if (typeof ensureSourceTracksInMemory === "function") {
+          await ensureSourceTracksInMemory(targetName, activeToken);
+        }
+        const existingEntry = cache[targetName] || {
+          id: meta.id,
+          label: meta.label || targetName,
+          image: meta.image || null,
+          loadedAt: Date.now(),
+          tracks: [],
+          local: true
+        };
+        const currentTracks = Array.isArray(existingEntry.tracks) ? existingEntry.tracks.slice() : [];
+        const existingUris = new Set(currentTracks.map(t => t && t.uri).filter(Boolean));
+        const appended = [
+          ...currentTracks,
+          ...tracks.filter(t => t && t.uri && !existingUris.has(t.uri))
+        ];
+        const image = existingEntry.image || meta.image || (appended.find(t => t && t.image) || {}).image || null;
+
+        PLAYLISTS[targetName] = { ...meta, image, local: true };
+        cache[targetName] = {
+          ...existingEntry,
+          id: meta.id,
+          label: meta.label || targetName,
+          image,
+          loadedAt: Date.now(),
+          total: appended.length,
+          tracks: appended,
+          local: true
+        };
+        writeCache();
+
+        if (activeToken && typeof LOCAL_PLAYLISTS_URL === "string" && LOCAL_PLAYLISTS_URL) {
+          const wixRes = await fetch(LOCAL_PLAYLISTS_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              accessToken: activeToken,
+              playlistId: meta.id,
+              label: meta.label || targetName,
+              image,
+              tracks: appended
+            })
+          });
+          if (!wixRes.ok) throw new Error("ERROR wix save " + wixRes.status);
+          const wixJson = await wixRes.json().catch(() => ({}));
+          if (wixJson.error) throw new Error("ERROR wix save " + wixJson.error);
+        }
+
+        localStorage.setItem(SOURCE_KEY, targetName);
+        renderSourceGrid();
+        renderTracks();
+        dismiss();
+        setFeedback(`added ${tracks.length} to ${targetName}`, false);
+        return;
+      }
+
+      const baseName = discoverCheck.checked
+        ? `Discover Weekly ${weekNum}`
+        : (nameInput.value.trim() || ("Manual " + new Date().toISOString().slice(0, 10)));
+
       if (isLocal) {
         const name = "local: " + baseName;
         const playlistId = "local_" + Date.now();
-        const activeToken = token || (!OFFLINE ? await getToken() : "");
-        const tracks = await resolveTracksByIds(ids, activeToken);
-        const image = (tracks.find(t => t.image) || {}).image || null;
+        const image = (tracks.find(t => t && t.image) || {}).image || null;
         PLAYLISTS[name] = { id: playlistId, label: name, image, local: true };
         if (!SOURCE_CANDIDATES.includes(name)) SOURCE_CANDIDATES.push(name);
         cache[name] = {
@@ -4236,7 +4657,7 @@ async function openManualPlaylist(token) {
           local: true
         };
         writeCache();
-        if (activeToken) {
+        if (activeToken && typeof LOCAL_PLAYLISTS_URL === "string" && LOCAL_PLAYLISTS_URL) {
           const wixRes = await fetch(LOCAL_PLAYLISTS_URL, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -4255,13 +4676,14 @@ async function openManualPlaylist(token) {
         localStorage.setItem(SOURCE_KEY, name);
         renderSourceGrid();
         renderTracks();
-        overlay.remove();
+        dismiss();
         setFeedback("created " + name, false);
         return;
       }
+
       const plRes = await fetch("https://api.spotify.com/v1/me/playlists", {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        headers: { Authorization: `Bearer ${activeToken}`, "Content-Type": "application/json" },
         body: JSON.stringify({ name: baseName, public: false, description: "Pasted track links" })
       });
       if (!plRes.ok) throw new Error("ERROR create " + plRes.status);
@@ -4270,24 +4692,24 @@ async function openManualPlaylist(token) {
       for (let i = 0; i < uris.length; i += 100) {
         const addRes = await fetch(`https://api.spotify.com/v1/playlists/${pl.id}/items`, {
           method: "POST",
-          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          headers: { Authorization: `Bearer ${activeToken}`, "Content-Type": "application/json" },
           body: JSON.stringify({ uris: uris.slice(i, i + 100) })
         });
         if (!addRes.ok) throw new Error("ERROR add " + addRes.status);
       }
       PLAYLISTS[baseName] = { id: pl.id, label: baseName, image: null };
       SOURCE_CANDIDATES.push(baseName);
-      await loadPlaylist(baseName, token);
-      try { await syncPlaylistToWix(baseName, token); } catch (_) {}
+      await loadPlaylist(baseName, activeToken);
+      try { await syncPlaylistToWix(baseName, activeToken); } catch (_) {}
       clearPlaylistsCache();
       localStorage.setItem(SOURCE_KEY, baseName);
       renderSourceGrid();
       renderTracks();
-      overlay.remove();
+      dismiss();
       setFeedback("created " + baseName, false);
     } catch (err) {
-      create.disabled = false;
-      create.textContent = "Create";
+      submitBtn.disabled = false;
+      submitBtn.textContent = prevLabel;
       setFeedback(err.message, true);
     }
   });
@@ -5385,11 +5807,11 @@ async function renderToolsGrid() {
     if (t.id === "offline") {
       const paintOfflineTile = () => {
         btn.classList.toggle("active", OFFLINE);
-        btn.style.background = OFFLINE ? "var(--primaryGrad)" : "";
-        btn.style.color = OFFLINE ? "var(--bg)" : "";
-        btn.style.border = OFFLINE ? "1px solid var(--prmry1)" : "";
+        btn.style.background = OFFLINE ? "var(--white)" : "";
+        btn.style.color = OFFLINE ? "var(--prmry4)" : "";
+        btn.style.border = OFFLINE ? "1px solid var(--white)" : "";
         const icon = btn.querySelector("i");
-        if (icon) icon.style.color = OFFLINE ? "var(--bg)" : "";
+        if (icon) icon.style.color = OFFLINE ? "var(--prmry4)" : "";
       };
       paintOfflineTile();
       btn.title = OFFLINE ? "Offline mode: ON (click to go online)" : "Offline mode: OFF (click to go offline)";
@@ -5421,6 +5843,24 @@ async function renderToolsGrid() {
     grid.appendChild(btn);
   }
   syncActiveToolTile(activeTool);
+}
+
+function hierarchyDiscoverWeeklyOnly() {
+  const raw = localStorage.getItem("sp_hierarchy_discover_only");
+  return raw === null ? true : raw === "1";
+}
+
+function isNowPlayingLocalDiscoverWeekly() {
+  const src = typeof getPlaybackSource === "function"
+    ? getPlaybackSource()
+    : (typeof playbackSourceName !== "undefined" ? playbackSourceName : "");
+  const meta = PLAYLISTS && src ? PLAYLISTS[src] : null;
+  if (!meta || !meta.local) return false;
+  const normalized = String(meta.label || src || "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+  return normalized.includes("discover weekly");
 }
 
 function openHierarchyPanel() {
@@ -5468,6 +5908,21 @@ function openHierarchyPanel() {
   });
   toggleRow.append(toggleLabel, toggleBtn);
   panel.appendChild(toggleRow);
+
+  const discoverRow = document.createElement("label");
+  discoverRow.className = "hierarchy-option";
+  discoverRow.style.cssText = "padding:8px 10px;border-radius:var(--r-sm);background:var(--surface);border:1px solid color-mix(in srgb,var(--trtry1) 35%,var(--line));cursor:pointer;";
+  const discoverCb = document.createElement("input");
+  discoverCb.type = "checkbox";
+  discoverCb.checked = hierarchyDiscoverWeeklyOnly();
+  discoverCb.style.accentColor = "var(--trtry1)";
+  discoverCb.addEventListener("change", () => {
+    localStorage.setItem("sp_hierarchy_discover_only", discoverCb.checked ? "1" : "0");
+  });
+  const discoverSpan = document.createElement("span");
+  discoverSpan.textContent = "Aplicar solo para Discover Weekly";
+  discoverRow.append(discoverCb, discoverSpan);
+  panel.appendChild(discoverRow);
 
   const list = document.createElement("div");
   list.className = "hierarchy-list";
