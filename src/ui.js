@@ -2833,7 +2833,7 @@ function openTrackContextMenu(x, y, track) {
   addQ.innerHTML = '<i class="fa-solid fa-plus"></i><span>Add to queue</span>';
   addQ.addEventListener("click", ev => {
     ev.stopPropagation();
-    enqueueNext(track);
+    enqueueNext({ ...track, _queueKind: "manual" });
     menu.remove();
   });
   menu.appendChild(addQ);
@@ -3828,7 +3828,7 @@ function renderGrid(gridKey = "target") {
   if (!gridEl) return;
   gridEl.innerHTML = "";
   gridEl.style.touchAction = "pan-y";
-  const hidden = hiddenGrid(gridKey);
+  const hiddenNames = hiddenGrid(gridKey);
   const cur = currentTrack && currentTrack.uri;
   const playingSrc = getPlaybackSource();
   const orderedNames = isSource
@@ -3839,8 +3839,8 @@ function renderGrid(gridKey = "target") {
     const entry = PLAYLISTS[name] || cache[name];
     if (!entry) continue;
     if (!isSource && (!PLAYLISTS[name] || entry.extra)) continue;
-    const isHidden = hidden.includes(name);
-    if (isHidden && !showHiddenGrid) continue;
+    const isTileHidden = hiddenNames.includes(name);
+    if (isTileHidden && !showHiddenGrid) continue;
 
     const btn = document.createElement("button");
     btn.type = "button";
@@ -3853,7 +3853,7 @@ function renderGrid(gridKey = "target") {
     if (isSource && name === playingSrc) {
       btn.style.borderColor = "var(--trtry1)";
     }
-    if (isHidden) btn.classList.add("hidden-tile");
+    if (isTileHidden) btn.classList.add("hidden-tile");
 
     const img = document.createElement("img");
     img.alt = "";
@@ -3881,13 +3881,19 @@ function renderGrid(gridKey = "target") {
     }
 
     const cachedEntry = cache[name];
-    const snap = window.wixSnapshotMap && entry.id ? window.wixSnapshotMap[entry.id] : null;
+    const snap = (typeof getWixSnapshot === "function" ? getWixSnapshot(entry.id) : null)
+      || (window.wixSnapshotMap && entry.id ? window.wixSnapshotMap[entry.id] : null);
+    const cachedSnap = cachedEntry ? (cachedEntry.snapshot_id || cachedEntry.snapshotId || null) : null;
+    const hasCachedTracks = Boolean(
+      cachedEntry && (
+        (Array.isArray(cachedEntry.tracks) && cachedEntry.tracks.length > 0) ||
+        (Array.isArray(cachedEntry._evictedUris) && cachedEntry._evictedUris.length > 0)
+      )
+    );
     const isWixSynced = Boolean(
       cachedEntry &&
-      !cachedEntry.partial &&
-      ((Array.isArray(cachedEntry.tracks) && cachedEntry.tracks.length > 0) ||
-        (snap && cachedEntry.snapshot_id === snap) ||
-        cachedEntry.loadedAt > 0)
+      hasCachedTracks &&
+      (snap ? cachedSnap === snap : Boolean(cachedSnap || cachedEntry.loadedAt))
     );
     if (isWixSynced && !entry.local) {
       const syncedBadge = document.createElement("span");
@@ -3904,18 +3910,103 @@ function renderGrid(gridKey = "target") {
         ev.preventDefault();
       });
 
+      const createSyncButton = () => {
+        const sync = document.createElement("span");
+        sync.className = "grid-sync";
+        sync.setAttribute("role", "button");
+        sync.innerHTML = '<i class="fa-solid fa-rotate"></i>';
+        sync.title = "Sync this playlist";
+        if (isSource) {
+          sync.style.cssText = "position:absolute;top:6px;left:6px;right:auto;z-index:2;background:rgba(10,13,18,0.8);border:none;width:22px;height:22px;border-radius:4px;display:flex;align-items:center;justify-content:center;color:var(--text);cursor:pointer;";
+        }
+        sync.addEventListener("click", async ev => {
+          ev.stopPropagation();
+          if (sync.classList.contains("busy")) return;
+
+          let forceOverride = false;
+          const icon = sync.querySelector("i");
+          let spinAnim = null;
+
+          const startSyncSpin = () => {
+            sync.classList.add("busy");
+            if (icon && typeof icon.animate === "function") {
+              spinAnim = icon.animate(
+                [{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }],
+                { duration: 900, iterations: Infinity, easing: "linear" }
+              );
+            }
+          };
+
+          const stopSyncSpin = () => {
+            sync.classList.remove("busy");
+            if (spinAnim) {
+              spinAnim.cancel();
+              spinAnim = null;
+            }
+          };
+
+          const overrideWrap = document.createElement("label");
+          overrideWrap.id = "sp-sync-override";
+          overrideWrap.style.cssText = "display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;cursor:pointer;color:var(--text);";
+          const cb = document.createElement("input");
+          cb.type = "checkbox";
+          cb.style.accentColor = "var(--prmry1)";
+          cb.addEventListener("change", () => { forceOverride = cb.checked; });
+          const txt = document.createElement("span");
+          txt.textContent = "Override (sync even if unchanged)";
+          overrideWrap.append(cb, txt);
+
+          showAppDialog({
+            type: "change",
+            isQuestion: true,
+            title: "Sync Playlist",
+            text: "Do you want to sync " + name + " with Spotify now?",
+            extraContent: overrideWrap,
+            onConfirm: async () => {
+              const dialogOverrideCb = document.querySelector("#sp-sync-override input[type='checkbox']");
+              forceOverride = Boolean((dialogOverrideCb && dialogOverrideCb.checked) || cb.checked || forceOverride);
+              startSyncSpin();
+              try {
+                const token = await getToken();
+                const changed = await syncPlaylist(name, token, { force: forceOverride, override: forceOverride });
+                if (changed) {
+                  try { await commitPlaylist(name, token); } catch (_) {}
+                  setFeedback("synced " + name, false);
+                } else {
+                  setFeedback("synced " + name + " (unchanged)", false);
+                }
+                if (cache[name] && !cache[name].ratingList && !cache[name].local) {
+                  cache[name].partial = false;
+                  cache[name].loadedAt = cache[name].loadedAt || Date.now();
+                  writeCache();
+                }
+                renderGrid("target");
+                renderGrid("source");
+                renderTracks();
+              } catch (err) {
+                setFeedback(err.message, true);
+              } finally {
+                stopSyncSpin();
+              }
+            }
+          });
+        });
+        return sync;
+      };
+
       if (isSource && !entry.local) {
         const minus = document.createElement("span");
         minus.className = "grid-minus";
         minus.setAttribute("role", "button");
-        minus.textContent = isHidden ? "+" : "-";
-        minus.title = isHidden ? "Show playlist" : "Hide playlist";
+        minus.textContent = isTileHidden ? "+" : "-";
+        minus.title = isTileHidden ? "Show playlist" : "Hide playlist";
+        minus.style.cssText = "position:absolute;top:6px;right:6px;left:auto;z-index:2;background:rgba(10,13,18,0.8);border:none;width:22px;height:22px;border-radius:4px;display:flex;align-items:center;justify-content:center;color:var(--text);font-weight:bold;cursor:pointer;";
         minus.addEventListener("click", ev => {
           ev.stopPropagation();
-          hideGrid(name, !isHidden, "source");
+          hideGrid(name, !isTileHidden, "source");
           renderGrid("source");
         });
-        btn.appendChild(minus);
+        btn.append(minus, createSyncButton());
       }
 
       if (isSource && entry.local) {
@@ -3965,54 +4056,15 @@ function renderGrid(gridKey = "target") {
         const badge = document.createElement("span");
         badge.className = "grid-minus";
         badge.setAttribute("role", "button");
-        badge.textContent = isHidden ? "+" : "-";
-        badge.title = isHidden ? "Show playlist" : "Hide playlist";
+        badge.textContent = isTileHidden ? "+" : "-";
+        badge.title = isTileHidden ? "Show playlist" : "Hide playlist";
         badge.addEventListener("click", async ev => {
           ev.stopPropagation();
-          hideGrid(name, !isHidden, "target");
+          hideGrid(name, !isTileHidden, "target");
           renderGrid("target");
         });
 
-        const sync = document.createElement("span");
-        sync.className = "grid-sync";
-        sync.setAttribute("role", "button");
-        sync.innerHTML = '<i class="fa-solid fa-rotate"></i>';
-        sync.title = "Sync this playlist";
-        sync.addEventListener("click", async ev => {
-          ev.stopPropagation();
-          if (sync.classList.contains("busy")) return;
-
-          showAppDialog({
-            type: "change",
-            isQuestion: true,
-            title: "Sync Playlist",
-            text: "Do you want to sync " + name + " with Spotify now?",
-            onConfirm: async () => {
-              sync.classList.add("busy");
-              try {
-                const token = await getToken();
-                const changed = await syncPlaylist(name, token);
-                if (changed) {
-                  try { await commitPlaylist(name, token); } catch (_) {}
-                  setFeedback("synced " + name, false);
-                } else {
-                  setFeedback("synced " + name + " (unchanged)", false);
-                }
-                if (cache[name] && !cache[name].ratingList && !cache[name].local) {
-                  cache[name].partial = false;
-                  cache[name].loadedAt = cache[name].loadedAt || Date.now();
-                  writeCache();
-                }
-                renderGrid("target");
-                renderTracks();
-              } catch (err) {
-                setFeedback(err.message, true);
-              } finally {
-                sync.classList.remove("busy");
-              }
-            }
-          });
-        });
+        const sync = createSyncButton();
 
         if (entry.local) {
           sync.style.right = "58px";
@@ -4149,8 +4201,9 @@ function renderGrid(gridKey = "target") {
         selectSource(name, true);
       });
     } else {
-      const has = cur && cache[name] && cache[name].tracks && cache[name].tracks.some(t => sameRecording(t, currentTrack));
-      if (has) btn.classList.add("has-track");
+      const hasTracks = cur && cachedEntry && Array.isArray(cachedEntry.tracks) && cachedEntry.tracks.some(t => sameRecording(t, currentTrack));
+      const hasEvicted = cur && cachedEntry && Array.isArray(cachedEntry._evictedUris) && cachedEntry._evictedUris.includes(cur);
+      if (hasTracks || hasEvicted) btn.classList.add("has-track");
       btn.addEventListener("click", () => {
         if (reorderMode || btn.dataset.justDragged) return;
         onAdd(name, btn);
@@ -5002,10 +5055,19 @@ function buildSourcesBar() {
   });
 
   flushBtn.addEventListener("click", async () => {
+    if (flushBtn.disabled) return;
     flushBtn.disabled = true;
+    const icon = flushBtn.querySelector("i");
+    const spinAnim = icon && typeof icon.animate === "function"
+      ? icon.animate(
+          [{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }],
+          { duration: 900, iterations: Infinity, easing: "linear" }
+        )
+      : null;
     try {
       await flushPlaylistsFromWix();
     } finally {
+      if (spinAnim) spinAnim.cancel();
       flushBtn.disabled = false;
     }
   });

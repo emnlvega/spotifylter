@@ -487,6 +487,67 @@ function applyPendingLocally(name, track, action) {
   scheduleWriteCache();
 }
 
+async function syncPlaylistEntity(name, token, mode = "push") {
+  if (!name || !token) return false;
+  const key = `${mode}:${name}`;
+  if (wixSyncInFlight.has(key)) return wixSyncInFlight.get(key);
+  const task = (async () => {
+    if (mode === "pull") {
+      return applyPlaylistFromWix(name, token);
+    }
+    await syncPlaylistToWix(name, token);
+    return true;
+  })().finally(() => {
+    wixSyncInFlight.delete(key);
+  });
+  wixSyncInFlight.set(key, task);
+  return task;
+}
+
+const wixSyncTimers = new Map();
+const wixSyncInFlight = new Map();
+
+async function getPlaylistData(name, token, options = {}) {
+  const { forceWix = false } = options;
+  const localEntry = cache[name] || null;
+  const canQueryWix = Boolean(token) && (typeof apiHoldUntil !== "function" || apiHoldUntil() <= Date.now());
+
+  if (canQueryWix && typeof pullPlaylistFromWix === "function") {
+    try {
+      const remoteEntry = await pullPlaylistFromWix(name, token);
+      if (remoteEntry) {
+        cache[name] = remoteEntry;
+        scheduleWriteCache();
+        return remoteEntry;
+      }
+    } catch (err) {
+      if (!localEntry && !forceWix) throw err;
+      setFeedback(err.message, true);
+    }
+  }
+
+  if (localEntry) return localEntry;
+  return null;
+}
+
+
+function getSyncOptionsFromGrid() {
+  const overrideEl = document.querySelector("[data-sync-override], #syncOverride");
+  const override = Boolean(overrideEl?.checked);
+  return { force: override, override };
+}
+
+function scheduleWixSync(name, token, mode = "push", delay = 400) {
+  if (!name || !token) return;
+  const key = `${mode}:${name}`;
+  clearTimeout(wixSyncTimers.get(key));
+  const timer = setTimeout(() => {
+    wixSyncTimers.delete(key);
+    syncPlaylistEntity(name, token, mode).catch(err => setFeedback(err.message, true));
+  }, delay);
+  wixSyncTimers.set(key, timer);
+}
+
 async function addTrack(track, selectedName, token) {
   const entry = cache[selectedName];
   if (entry && entry.tracks && entry.tracks.some(t => sameRecording(t, track))) return 0;
@@ -520,8 +581,9 @@ async function addTrack(track, selectedName, token) {
   if (!cache[selectedName].tracks) cache[selectedName].tracks = [];
   cache[selectedName].tracks.push(track);
   cache[selectedName].loadedAt = Date.now();
-  scheduleWriteCache();
   pushOp({ playlistId, trackUri: track.uri, action: "add", track }).catch(err => setFeedback(err.message, true));
+  scheduleWixSync(selectedName, token, "push");
+  scheduleWriteCache();
   return 1;
 }
 
@@ -539,6 +601,7 @@ async function syncPlaylistToWix(name, token) {
   if (!entry || !entry.id || entry.ratingList) return;
   if (entry.partial) return;
   if (!entry.tracks || !entry.tracks.length) return;
+  if (entry._evictedUris && entry._evictedUris.length > entry.tracks.length) return;
   if (hasPending(entry.id)) {
     console.log("[data] push skip", name, "has pending queue");
     return;
@@ -661,7 +724,9 @@ async function resolvePlaylistData(name, token) {
   const weekMs = 7 * 24 * 60 * 60 * 1000;
   const checkKey = "sp_snap_check_" + entry.id;
   const lastCheck = Number(localStorage.getItem(checkKey) || 0);
-  const shouldCheckSnap = Boolean(local && local.snapshot_id) && (Date.now() - lastCheck >= weekMs);
+  const wixSnap = (typeof window !== "undefined" && window.wixSnapshotMap) ? window.wixSnapshotMap[entry.id] : null;
+  const snapMatchesWix = Boolean(local && local.snapshot_id && wixSnap && local.snapshot_id === wixSnap);
+  const shouldCheckSnap = Boolean(local && local.snapshot_id) && !snapMatchesWix && (Date.now() - lastCheck >= weekMs);
 
   let liveSnapshot = null;
   if (shouldCheckSnap && token) {
@@ -704,6 +769,11 @@ async function resolvePlaylistData(name, token) {
   } catch (_) {}
 
   if (wix) {
+    const localAt = Number(local && local.loadedAt) || 0;
+    const sameLocalSnap = Boolean(local && local.snapshot_id && wix.snapshot_id && local.snapshot_id === wix.snapshot_id);
+    if (localComplete && localAt > wixAt && (!wix.snapshot_id || sameLocalSnap)) {
+      return "local";
+    }
     cache[name] = {
       id: entry.id,
       label: wix.label || entry.label,
@@ -726,10 +796,49 @@ async function resolvePlaylistData(name, token) {
   return "none";
 }
 
-async function syncPlaylist(name, token) {
+function getWixSnapshot(playlistId) {
+  if (!playlistId) return null;
+  if (window.wixSnapshotMap && window.wixSnapshotMap[playlistId]) {
+    return window.wixSnapshotMap[playlistId];
+  }
+  for (const entry of Object.values(cache || {})) {
+    if (entry && entry.id === playlistId) {
+      return entry.snapshotId || entry.snapshot_id || null;
+    }
+  }
+  return null;
+}
+
+async function syncPlaylist(name, token, options = {}) {
+  const force = Boolean(options && (options.force || options.override));
   const entry = cache[name] || PLAYLISTS[name];
   if (entry && entry.local) return false;
   if (typeof OFFLINE !== "undefined" && OFFLINE) return false;
+  if (force) {
+    const playlistId = cache[name]?.id || entry?.id;
+    const endpoint = typeof SPOT_PLAYLISTS_URL !== "undefined" ? SPOT_PLAYLISTS_URL : PLAYLIST_DATA_URL;
+    if (playlistId && token && endpoint) {
+      await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          accessToken: token,
+          playlistId,
+          action: "delete"
+        })
+      }).catch(() => {});
+    }
+    delete cache[name];
+    if (typeof window !== "undefined" && window.wixSnapshotMap && playlistId) {
+      delete window.wixSnapshotMap[playlistId];
+    }
+    if (playlistId) {
+      localStorage.removeItem("sp_snap_check_" + playlistId);
+    }
+    if (typeof writeCache === "function") writeCache();
+    await loadPlaylist(name, token);
+    return true;
+  }
   const currentEntry = cache[name];
   if (!currentEntry || !currentEntry.id || !Array.isArray(currentEntry.tracks) || !currentEntry.tracks.length || currentEntry.partial) {
     await loadPlaylist(name, token);
@@ -751,13 +860,13 @@ async function syncPlaylist(name, token) {
   if (!metaRes.ok) throw new Error("ERROR meta " + name + " " + metaRes.status);
   const meta = await metaRes.json();
   localStorage.setItem(checkKey, String(Date.now()));
-
-  if (currentEntry.snapshot_id && meta.snapshot_id === currentEntry.snapshot_id) {
+  const remoteTotal = meta && meta.tracks && typeof meta.tracks.total === "number" ? meta.tracks.total : null;
+  const sameTotal = remoteTotal === null || currentEntry.tracks.length === remoteTotal;
+  if (currentEntry.snapshot_id && meta.snapshot_id === currentEntry.snapshot_id && sameTotal) {
     currentEntry.loadedAt = Date.now();
-    writeCache();
+    if (typeof writeCache === "function") writeCache();
     return false;
   }
-
   await loadPlaylist(name, token, meta);
   return true;
 }
@@ -915,16 +1024,25 @@ async function removeTrack(track, name, token) {
     : null;
   const uri = stored ? stored.uri : track.uri;
 
+  const purgeFromEntry = targetEntry => {
+    if (!targetEntry) return;
+    if (Array.isArray(targetEntry.tracks)) {
+      targetEntry.tracks = targetEntry.tracks.filter(
+        t => t && t.uri !== uri && t.uri !== track.uri && !sameRecording(t, track)
+      );
+    }
+    if (Array.isArray(targetEntry._evictedUris)) {
+      targetEntry._evictedUris = targetEntry._evictedUris.filter(u => u !== uri && u !== track.uri);
+    }
+    delete targetEntry._uriSet;
+    delete targetEntry._uriSetTimestamp;
+  };
+
   if (apiHoldUntil() > Date.now()) {
     await queuePending({ playlistId: id, trackUri: uri, action: "remove", track }, token);
     applyPendingLocally(name, track, "remove");
-    if (entry) {
-      if (Array.isArray(entry._evictedUris)) {
-        entry._evictedUris = entry._evictedUris.filter(u => u !== uri && u !== track.uri);
-      }
-      delete entry._uriSet;
-      delete entry._uriSetTimestamp;
-    }
+    purgeFromEntry(entry);
+    scheduleWriteCache(true);
     return;
   }
 
@@ -938,20 +1056,14 @@ async function removeTrack(track, name, token) {
     throw new Error("ERROR remove " + name + " " + res.status);
   }
 
-  if (entry) {
-    if (Array.isArray(entry.tracks)) {
-      entry.tracks = entry.tracks.filter(t => !sameRecording(t, track) && t.uri !== uri);
-    }
-    if (Array.isArray(entry._evictedUris)) {
-      entry._evictedUris = entry._evictedUris.filter(u => u !== uri && u !== track.uri);
-    }
-    delete entry._uriSet;
-    delete entry._uriSetTimestamp;
-    entry.loadedAt = Date.now();
-    scheduleWriteCache();
+  purgeFromEntry(cache[name]);
+  if (cache[name]) {
+    cache[name].loadedAt = Date.now();
   }
 
   pushOp({ playlistId: id, trackUri: uri, action: "remove" }).catch(err => setFeedback(err.message, true));
+  scheduleWixSync(name, token, "push");
+  scheduleWriteCache(true);
 }
 
 function hierarchyMap() {
@@ -1073,6 +1185,9 @@ async function onAdd(name, btn) {
     if (btn) btn.classList.remove("pending");
 
     if (already) {
+      if (typeof ensureSourceTracksInMemory === "function") {
+        await ensureSourceTracksInMemory(name, token);
+      }
       await removeTrack(track, name, token);
 
       const curEntry = cache[name];
@@ -1080,17 +1195,21 @@ async function onAdd(name, btn) {
         if (Array.isArray(curEntry.tracks)) {
           curEntry.tracks = curEntry.tracks.filter(t => !sameRecording(t, track) && t.uri !== track.uri);
         }
-        if (Array.isArray(curEntry._evictedUris)) {
-          curEntry._evictedUris = curEntry._evictedUris.filter(u => u !== track.uri);
-        }
+        curEntry._evictedUris = [];
         delete curEntry._uriSet;
         delete curEntry._uriSetTimestamp;
         curEntry.loadedAt = Date.now();
+        if (curEntry.tracks && curEntry.tracks.length > 0 && !PLAYLISTS[name]?.local && !PLAYLISTS[name]?.ratingList) {
+          curEntry.partial = false;
+        }
         scheduleWriteCache(true);
       }
 
       if (btn) btn.classList.remove("has-track");
       setFeedback("removed from " + name, false);
+      if (curEntry && !curEntry.partial) {
+        scheduleWixSync(name, token, "push");
+      }
       renderTracks();
       highlightTracks();
     } else {
@@ -1099,6 +1218,9 @@ async function onAdd(name, btn) {
 
       for (const target of targets) {
         try {
+          if (typeof ensureSourceTracksInMemory === "function") {
+            await ensureSourceTracksInMemory(target, token);
+          }
           const added = await addTrack(track, target, token);
           totalAdded += added;
           const tEntry = cache[target];
@@ -1114,9 +1236,13 @@ async function onAdd(name, btn) {
             delete tEntry._uriSetTimestamp;
             tEntry.loadedAt = Date.now();
             tEntry.total = Math.max(Number(tEntry.total) || 0, tEntry.tracks.length);
-            if (tEntry.tracks.length > 0 && !PLAYLISTS[target]?.local && !PLAYLISTS[target]?.ratingList) {
+            const hasUnevictedBase = !Array.isArray(tEntry._evictedUris) || tEntry._evictedUris.length <= 1;
+            if (tEntry.tracks.length > 0 && hasUnevictedBase && !PLAYLISTS[target]?.local && !PLAYLISTS[target]?.ratingList) {
               tEntry.partial = false;
             }
+          }
+          if (!cache[target]?.partial) {
+            scheduleWixSync(target, token, "push");
           }
         } catch (err) {
           errors.push(target + ": " + err.message);

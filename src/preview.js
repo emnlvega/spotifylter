@@ -1,11 +1,3 @@
-function getPreviewSegmentConfig() {
-  const count = Math.max(1, Math.min(20, Number(previewSegmentCount) || 5));
-  const gap = Math.max(0, Math.min(0.12, Number(previewSegmentGap) || 0));
-  const edges = Boolean(previewEdgeSegments);
-  const edgeSecs = Math.max(1, Number(previewSeconds) || 5);
-  return { count, gap, edges, edgeSecs };
-}
-
 
 function previewIndexToLetter(idx) {
   let n = Math.max(0, Number(idx) || 0);
@@ -15,17 +7,6 @@ function previewIndexToLetter(idx) {
     n = Math.floor(n / 26) - 1;
   } while (n >= 0);
   return out;
-}
-
-function getPreviewPartKeys() {
-  const { count } = getPreviewSegmentConfig();
-  return Array.from({ length: count }, (_, i) => previewIndexToLetter(i));
-}
-
-function getPreviewPartLabel(key) {
-  if (key === "START") return "IN";
-  if (key === "END") return "OUT";
-  return key;
 }
 
 function schedulePreviewAfterPlay(track) {
@@ -179,18 +160,6 @@ function syncPreviewSegmentUI() {
   }
 }
 
-function getActivePreviewKeys() {
-  const keys = getPreviewPartKeys();
-  const raw = String(previewPresets || "").split(",").filter(Boolean);
-  const valid = raw.filter(k => keys.includes(k));
-  if (valid.length) {
-    return keys.filter(k => valid.includes(k));
-  }
-  previewPresets = keys.join(",");
-  localStorage.setItem("sp_preview_presets", previewPresets);
-  return keys;
-}
-
 function activePresetAt(ms, durationMs) {
   if (!durationMs || durationMs <= 0) return getPreviewPartKeys()[0] || "A";
   const slices = getPreviewVisualSlices(durationMs);
@@ -237,7 +206,8 @@ function getPreviewSegmentConfig() {
   const count = Math.max(1, Math.min(20, parseInt(previewSegmentCount, 10) || 5));
   const gap = normalizePreviewGap(previewSegmentGap);
   const edges = Boolean(previewEdgeSegments);
-  return { count, gap, edges };
+  const edgeSecs = Math.max(1, Number(previewSeconds) || 5);
+  return { count, gap, edges, edgeSecs };
 }
 
 function getPreviewPartKeys() {
@@ -247,6 +217,8 @@ function getPreviewPartKeys() {
 }
 
 function getPreviewPartLabel(key) {
+  if (key === "START") return "IN";
+  if (key === "END") return "OUT";
   return String(key);
 }
 
@@ -278,14 +250,15 @@ function getPreviewCenters(count, gap) {
 function getPreviewVisualSlices(durationMs) {
   const dur = Math.max(1, Number(durationMs) || 0);
   const { count, gap } = getPreviewSegmentConfig();
+  const keys = getPreviewPartKeys();
   const centers = getPreviewCenters(count, gap);
   const points = [0, ...centers, 1];
   const slices = [];
   for (let i = 0; i < points.length - 1; i++) {
     const start = points[i];
     const end = points[i + 1];
-    const presetIdx = Math.min(count - 1, Math.max(0, i - (count === 5 ? 1 : 0)));
-    const key = previewIndexToLetter(presetIdx);
+    const keyIdx = Math.min(keys.length - 1, Math.max(0, count === 5 ? Math.max(0, i - 1) : i));
+    const key = keys[keyIdx];
     const seekMs = Math.floor(dur * centers[Math.min(i, centers.length - 1)]);
     slices.push({ key, preset: key, start, end, seekMs });
   }
@@ -700,15 +673,15 @@ async function runPreviewForCurrent(startFromBeginning = true) {
 
 function restartPreviewIfActive(resetPosition = true) {
   if (!previewMode || !currentTrack) return;
-  const isPlaying = Boolean(lastState && !lastState.paused);
-  if (!isPlaying) return;
   clearTimeout(offlinePreviewTimer);
   offlinePreviewTimer = null;
   previewAbort = true;
   previewRunning = false;
   resetPresets();
+  const expectedSeq = _playingChangeSeq;
+  const expectedUri = currentTrack.uri;
   setTimeout(() => {
-    if (!previewMode || !currentTrack) return;
+    if (!previewMode || !currentTrack || currentTrack.uri !== expectedUri || _playingChangeSeq !== expectedSeq) return;
     previewAbort = false;
     previewRunning = false;
     if (OFFLINE) runOfflinePreview(resetPosition);
@@ -820,84 +793,111 @@ function showPreviewSettings() {
   presetRow.appendChild(presetPill);
   rebuildPresetButtons();
 
-  const timeRow = document.createElement("div");
-  timeRow.className = "preview-setting-row";
-  const timeLabel = document.createElement("span");
-  timeLabel.textContent = "Time per preset";
-  const timeSlider = document.createElement("input");
-  timeSlider.type = "range";
-  timeSlider.min = "1";
-  timeSlider.max = "20";
-  timeSlider.step = "1";
-  timeSlider.value = String(Math.min(20, Math.max(1, Number(previewSeconds) || 10)));
-  const timeVal = document.createElement("span");
-  timeVal.className = "preview-setting-val";
-  timeVal.textContent = (Number(previewSeconds) || 10) + "s";
+  const makePreviewStepperSlider = (labelText, min, max, step, buttonStep, initialVal, formatVal, minVal, maxVal, onApply) => {
+    const row = document.createElement("div");
+    row.className = "preview-setting-row";
+    row.style.gap = "4px";
+    const label = document.createElement("span");
+    label.textContent = labelText;
+    label.style.flexShrink = "0";
+    const minusBtn = document.createElement("button");
+    minusBtn.type = "button";
+    minusBtn.className = "modalButtonPrimary";
+    minusBtn.textContent = "-";
+    minusBtn.style.cssText = "width:16px;min-width:16px;height:18px;padding:0;font-size:10px;font-family:monospace;font-weight:700;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;";
+    const slider = document.createElement("input");
+    slider.type = "range";
+    slider.min = String(min);
+    slider.max = String(max);
+    slider.step = String(step);
+    slider.value = String(initialVal);
+    slider.style.cssText = "flex:1 1 auto;min-width:48px;width:100%;";
+    const plusBtn = document.createElement("button");
+    plusBtn.type = "button";
+    plusBtn.className = "modalButtonPrimary";
+    plusBtn.textContent = "+";
+    plusBtn.style.cssText = "width:16px;min-width:16px;height:18px;padding:0;font-size:10px;font-family:monospace;font-weight:700;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;";
+    const valEl = document.createElement("span");
+    valEl.className = "preview-setting-val";
+    valEl.textContent = formatVal(initialVal);
+    const stepBy = delta => {
+      const next = Math.max(Number(min), Math.min(Number(max), Number(slider.value) + delta));
+      onApply(next);
+    };
+    slider.addEventListener("input", () => onApply(parseInt(slider.value, 10)));
+    minusBtn.addEventListener("click", () => stepBy(-buttonStep));
+    plusBtn.addEventListener("click", () => stepBy(buttonStep));
+    attachEditableVal(valEl, () => Number(slider.value), onApply, formatVal, minVal, maxVal);
+    row.append(label, minusBtn, slider, plusBtn, valEl);
+    return { row, slider, valEl };
+  };
 
   const applyTime = num => {
     previewSeconds = Math.max(1, num);
     localStorage.setItem("sp_preview_secs", String(previewSeconds));
-    timeVal.textContent = previewSeconds + "s";
-    if (previewSeconds <= 20) timeSlider.value = String(previewSeconds);
+    timeControl.valEl.textContent = previewSeconds + "s";
+    if (previewSeconds <= 20) timeControl.slider.value = String(previewSeconds);
     syncPreviewSegmentUI();
     restartPreviewIfActive(false);
   };
-  timeSlider.addEventListener("input", () => applyTime(parseInt(timeSlider.value, 10) || 10));
-  attachEditableVal(timeVal, () => Number(previewSeconds) || 10, applyTime, v => v + "s", 1);
-  timeRow.append(timeLabel, timeSlider, timeVal);
-
-  const countRow = document.createElement("div");
-  countRow.className = "preview-setting-row";
-  const countLabel = document.createElement("span");
-  countLabel.textContent = "Segments";
-  const countSlider = document.createElement("input");
-  countSlider.type = "range";
-  countSlider.min = "1";
-  countSlider.max = "20";
-  countSlider.step = "1";
-  countSlider.value = String(previewSegmentCount);
-  const countVal = document.createElement("span");
-  countVal.className = "preview-setting-val";
-  countVal.textContent = String(previewSegmentCount);
+  const timeControl = makePreviewStepperSlider(
+    "Time per preset",
+    1,
+    20,
+    1,
+    3,
+    Math.min(20, Math.max(1, Number(previewSeconds) || 10)),
+    v => v + "s",
+    1,
+    undefined,
+    num => applyTime(parseInt(num, 10) || 10)
+  );
+  if (Number(previewSeconds) > 20) timeControl.valEl.textContent = previewSeconds + "s";
 
   const applyCount = num => {
     previewSegmentCount = Math.max(1, Math.min(20, num));
     localStorage.setItem("sp_preview_segs", String(previewSegmentCount));
-    countVal.textContent = String(previewSegmentCount);
-    countSlider.value = String(previewSegmentCount);
+    countControl.valEl.textContent = String(previewSegmentCount);
+    countControl.slider.value = String(previewSegmentCount);
     previewPresets = getPreviewPartKeys().join(",");
     localStorage.setItem("sp_preview_presets", previewPresets);
     rebuildPresetButtons();
     syncPreviewSegmentUI();
     restartPreviewIfActive(true);
   };
-  countSlider.addEventListener("input", () => applyCount(parseInt(countSlider.value, 10) || 5));
-  attachEditableVal(countVal, () => previewSegmentCount, applyCount, v => String(v), 1, 20);
-
-  const gapRow = document.createElement("div");
-  gapRow.className = "preview-setting-row";
-  const gapLabel = document.createElement("span");
-  gapLabel.textContent = "Gap";
-  const gapSlider = document.createElement("input");
-  gapSlider.type = "range";
-  gapSlider.min = "-10";
-  gapSlider.max = "10";
-  gapSlider.step = "1";
-  gapSlider.value = String(normalizePreviewGap(previewSegmentGap));
-  const gapVal = document.createElement("span");
-  gapVal.className = "preview-setting-val";
-  gapVal.textContent = String(normalizePreviewGap(previewSegmentGap));
+  const countControl = makePreviewStepperSlider(
+    "Segments",
+    1,
+    20,
+    1,
+    1,
+    previewSegmentCount,
+    v => String(v),
+    1,
+    20,
+    num => applyCount(parseInt(num, 10) || 5)
+  );
 
   const applyGap = num => {
     previewSegmentGap = normalizePreviewGap(num);
     localStorage.setItem("sp_preview_gap", String(previewSegmentGap));
-    gapVal.textContent = String(previewSegmentGap);
-    gapSlider.value = String(previewSegmentGap);
+    gapControl.valEl.textContent = String(previewSegmentGap);
+    gapControl.slider.value = String(previewSegmentGap);
     syncPreviewSegmentUI();
     restartPreviewIfActive(false);
   };
-  gapSlider.addEventListener("input", () => applyGap(parseInt(gapSlider.value, 10) || 0));
-  attachEditableVal(gapVal, () => normalizePreviewGap(previewSegmentGap), applyGap, v => String(v), -10, 10);
+  const gapControl = makePreviewStepperSlider(
+    "Gap",
+    -10,
+    10,
+    1,
+    3,
+    normalizePreviewGap(previewSegmentGap),
+    v => String(v),
+    -10,
+    10,
+    num => applyGap(parseInt(num, 10) || 0)
+  );
 
   const edgesRow = document.createElement("div");
   edgesRow.className = "preview-setting-row";
@@ -934,12 +934,12 @@ function showPreviewSettings() {
     localStorage.setItem("sp_preview_gap", "0");
     localStorage.setItem("sp_preview_edges", "0");
     localStorage.setItem("sp_preview_presets", previewPresets);
-    timeSlider.value = "10";
-    timeVal.textContent = "10s";
-    countSlider.value = "5";
-    countVal.textContent = "5";
-    gapSlider.value = "0";
-    gapVal.textContent = "0";
+    timeControl.slider.value = "10";
+    timeControl.valEl.textContent = "10s";
+    countControl.slider.value = "5";
+    countControl.valEl.textContent = "5";
+    gapControl.slider.value = "0";
+    gapControl.valEl.textContent = "0";
     edgesToggle.classList.remove("modalButtonSecondaryactive");
     edgesToggle.textContent = "OFF";
     rebuildPresetButtons();
@@ -947,11 +947,9 @@ function showPreviewSettings() {
     restartPreviewIfActive(true);
   });
 
-  countRow.append(countLabel, countSlider, countVal);
-  gapRow.append(gapLabel, gapSlider, gapVal);
   edgesRow.append(edgesLabel, edgesToggle, resetBtn);
 
-  panel.append(closeBtn, presetRow, timeRow, countRow, gapRow, edgesRow);
+  panel.append(closeBtn, presetRow, timeControl.row, countControl.row, gapControl.row, edgesRow);
   center.appendChild(panel);
   const badge = document.querySelector("#np-preview-btn .np-preview-badge");
   if (badge) badge.classList.add("active");

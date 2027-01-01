@@ -36,7 +36,10 @@ function getRealQueueAnchorTrack() {
 function enqueueNext(track) {
   const entry = createManualQueueEntry(track);
   if (!entry) return;
-  manualQueue.unshift(entry);
+  if (window._removedQueueUris instanceof Set) {
+    window._removedQueueUris.delete(entry.uri);
+  }
+  manualQueue.push(entry);
   saveManualQueue();
   syncQueueViews();
   setFeedback("added to queue: " + entry.name, false);
@@ -1382,6 +1385,9 @@ async function playFromManualQueue(hide) {
     saveManualQueue();
     syncQueueViews();
     if (!candidate) continue;
+    if (window._removedQueueUris instanceof Set) {
+      window._removedQueueUris.delete(candidate.uri);
+    }
     try {
       currentTrack = candidate;
       updatePlayerBar(candidate);
@@ -2104,13 +2110,15 @@ function isUnplayable(err) {
 
 async function playAdjacent(dir, hide) {
   const now = Date.now();
-  if (now - _lastPlayAdjacentTime < 400) return;
+  if (now - _lastPlayAdjacentTime < 400 || window._playAdjacentInFlight) return;
   _lastPlayAdjacentTime = now;
+  window._playAdjacentInFlight = true;
 
-  changedPlayingNow();
-  if (dir === 1 && manualQueue.length) return playFromManualQueue(hide);
-  if (shuffleOn && dir === 1) return playNextShuffled(hide);
-  if (shuffleOn && dir === -1) {
+  try {
+    changedPlayingNow();
+    if (dir === 1 && manualQueue.length) return await playFromManualQueue(hide);
+    if (shuffleOn && dir === 1) return await playNextShuffled(hide);
+    if (shuffleOn && dir === -1) {
     const name = getPlaybackSource();
     const tracks = playableTracks(name);
     if (!tracks.length) return;
@@ -2220,39 +2228,42 @@ async function playAdjacent(dir, hide) {
   }
 
   if (shouldHide) {
-    setHidden(name, original.uri, true);
-    lastAutoHidden = { playlistName: name, track: original };
-  }
-
-  const token = !OFFLINE ? await getToken() : "";
-  try {
-    currentTrack = candidate;
-    setRealQueueAnchor(candidate);
-    updatePlayerBar(candidate);
-    await playFromGesture(candidate, token);
-    renderTracks();
-    highlightTracks();
-    syncQueueViews();
-    if (previewMode) {
-      previewAbort = true;
-      previewRunning = false;
-      const scheduledUri = candidate.uri;
-      const expectedSeq = _playingChangeSeq;
-      setTimeout(() => {
-        if (!previewMode || previewRunning || _playingChangeSeq !== expectedSeq) return;
-        if (!currentTrack || currentTrack.uri !== scheduledUri) return;
-        previewAbort = false;
-        if (OFFLINE) runOfflinePreview();
-        else runPreviewForCurrent();
-      }, 650);
+      setHidden(name, original.uri, true);
+      lastAutoHidden = { playlistName: name, track: original };
     }
-  } catch (err) {
-    currentTrack = original;
-    if (shouldHide) setHidden(name, original.uri, false);
-    updatePlayerBar(original);
-    renderTracks();
-    highlightTracks();
-    setFeedback(err.message, true);
+
+    const token = !OFFLINE ? await getToken() : "";
+    try {
+      currentTrack = candidate;
+      setRealQueueAnchor(candidate);
+      updatePlayerBar(candidate);
+      await playFromGesture(candidate, token);
+      renderTracks();
+      highlightTracks();
+      syncQueueViews();
+      if (previewMode) {
+        previewAbort = true;
+        previewRunning = false;
+        const scheduledUri = candidate.uri;
+        const expectedSeq = _playingChangeSeq;
+        setTimeout(() => {
+          if (!previewMode || previewRunning || _playingChangeSeq !== expectedSeq) return;
+          if (!currentTrack || currentTrack.uri !== scheduledUri) return;
+          previewAbort = false;
+          if (OFFLINE) runOfflinePreview();
+          else runPreviewForCurrent();
+        }, 650);
+      }
+    } catch (err) {
+      currentTrack = original;
+      if (shouldHide) setHidden(name, original.uri, false);
+      updatePlayerBar(original);
+      renderTracks();
+      highlightTracks();
+      setFeedback(err.message, true);
+    }
+  } finally {
+    window._playAdjacentInFlight = false;
   }
 }
 
@@ -3738,6 +3749,7 @@ async function playFirstInSource() {
     renderTracks();
     highlightTracks();
     markGridHasTrack();
+    if (typeof schedulePreviewAfterPlay === "function") schedulePreviewAfterPlay(candidate);
   } catch (err) {
     setFeedback(err.message, true);
   }

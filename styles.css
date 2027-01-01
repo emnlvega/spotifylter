@@ -4207,3 +4207,41 @@ body.pip-body {
 .badgeTertiary {
   --badge-bg: var(--btnGradtertiaryON);
 }
+
+#app-custom-dialog .app-dialog.tool-panel {
+  width: min(400px, 90vw);
+  margin: 0;
+  position: relative;
+}
+
+#app-custom-dialog .app-dialog .tool-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#app-custom-dialog .app-dialog h3 {
+  margin: 0;
+  padding-right: 34px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+#app-custom-dialog .app-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#app-custom-dialog .app-dialog-body p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--scndry1);
+  line-height: 1.45;
+}

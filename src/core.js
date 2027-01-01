@@ -1,4 +1,4 @@
-function showAppDialog({ type = "change", isQuestion = false, title = "", text = "", onConfirm = null, onCancel = null } = {}) {
+function showAppDialog({ type = "change", isQuestion = false, title = "", text = "", onConfirm = null, onCancel = null, extraContent = null } = {}) {
   const existing = document.getElementById("app-custom-dialog");
   if (existing) existing.remove();
 
@@ -16,15 +16,35 @@ function showAppDialog({ type = "change", isQuestion = false, title = "", text =
 
   const overlay = document.createElement("div");
   overlay.id = "app-custom-dialog";
-  overlay.style.cssText = "position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(10,13,18,0.8);display:flex;align-items:center;justify-content:center;z-index:9999;padding:16px;box-sizing:border-box;";
+  overlay.style.cssText = "position:fixed;inset:0;background:rgba(10,13,18,0.8);display:flex;align-items:center;justify-content:center;z-index:9999;padding:16px;";
 
   const box = document.createElement("div");
-  box.style.cssText = "background:var(--surface);border:1px solid " + borderColor + ";border-radius:var(--r-lg);width:min(400px,90vw);padding:20px;display:flex;flex-direction:column;gap:16px;box-shadow:0 8px 24px rgba(0,0,0,0.5);color:var(--text);position:relative;font-family:inherit;box-sizing:border-box;";
+  box.className = "tool-panel app-dialog";
+  box.style.setProperty("width", "min(400px, 90vw)", "important");
+  box.style.setProperty("margin", "0", "important");
+  box.style.setProperty("position", "relative", "important");
+  box.style.setProperty("overflow", "hidden", "important");
+  box.style.setProperty("contain", "none", "important");
+  box.style.setProperty("box-shadow", "0 16px 40px rgba(0,0,0,0.65)", "important");
+  box.style.setProperty("border-color", `color-mix(in srgb, ${borderColor} 60%, var(--line))`, "important");
+
+  const refPanel = document.getElementById("tools-panel") || document.querySelector(".tools-panel") || document.body;
+  const cs = getComputedStyle(refPanel);
+  const bgImg = cs.backgroundImage && cs.backgroundImage !== "none"
+    ? cs.backgroundImage
+    : "radial-gradient(circle at var(--x-0) var(--y-0),var(--bg) var(--s-start-0),transparent var(--s-end-0)),radial-gradient(circle at var(--x-1) var(--y-1),var(--bg) var(--s-start-1),transparent var(--s-end-1)),radial-gradient(circle at var(--x-2) var(--y-2),var(--prmry3) var(--s-start-2),transparent var(--s-end-2)),radial-gradient(circle at var(--x-3) var(--y-3),var(--prmry3) var(--s-start-3),transparent var(--s-end-3)),radial-gradient(circle at var(--x-4) var(--y-4),var(--scndry2) var(--s-start-4),transparent var(--s-end-4)),radial-gradient(circle at var(--x-5) var(--y-5),var(--prmry3) var(--s-start-5),transparent var(--s-end-5)),radial-gradient(circle at var(--x-6) var(--y-6),var(--trtry2) var(--s-start-6),transparent var(--s-end-6)),radial-gradient(circle at var(--x-7) var(--y-7),var(--scndry2) var(--s-start-7),transparent var(--s-end-7)),radial-gradient(circle at var(--x-8) var(--y-8),var(--prmry3) var(--s-start-8),transparent var(--s-end-8)),radial-gradient(circle at var(--x-9) var(--y-9),var(--prmry4) var(--s-start-9),transparent var(--s-end-9))";
+  box.style.setProperty("background-color", cs.backgroundColor && cs.backgroundColor !== "rgba(0, 0, 0, 0)" ? cs.backgroundColor : "var(--bg)", "important");
+  box.style.setProperty("background-image", bgImg, "important");
+  box.style.setProperty("background-size", cs.backgroundSize || "auto", "important");
+  box.style.setProperty("background-position", cs.backgroundPosition || "0% 0%", "important");
+  box.style.setProperty("background-repeat", cs.backgroundRepeat || "repeat", "important");
+  box.style.setProperty("background-attachment", "fixed", "important");
+  box.style.setProperty("background-blend-mode", cs.backgroundBlendMode || "normal", "important");
 
   const closeBtn = document.createElement("button");
   closeBtn.type = "button";
+  closeBtn.className = "tool-close modalButtonTertiary";
   closeBtn.innerHTML = '<i class="fa-solid fa-xmark"></i>';
-  closeBtn.style.cssText = "position:absolute;top:14px;right:14px;background:transparent;border:none;color:var(--muted);font-size:16px;cursor:pointer;padding:4px;";
   closeBtn.addEventListener("click", () => {
     overlay.remove();
     if (onCancel) onCancel();
@@ -32,20 +52,25 @@ function showAppDialog({ type = "change", isQuestion = false, title = "", text =
 
   const h3 = document.createElement("h3");
   h3.textContent = finalTitle;
-  h3.style.cssText = "margin:0;font-size:16px;font-weight:600;color:var(--text);padding-right:24px;";
+  h3.style.setProperty("border-bottom-color", `color-mix(in srgb, ${borderColor} 35%, var(--line))`, "important");
+
+  const body = document.createElement("div");
+  body.className = "app-dialog-body";
 
   const p = document.createElement("p");
   p.textContent = finalText;
-  p.style.cssText = "margin:0;font-size:13px;color:var(--muted);line-height:1.4;";
+  body.appendChild(p);
+
+  if (extraContent) body.appendChild(extraContent);
 
   const actions = document.createElement("div");
-  actions.style.cssText = "display:flex;gap:10px;justify-content:flex-end;margin-top:4px;";
+  actions.className = "tool-actions";
 
   if (isQuestion) {
     const cancelBtn = document.createElement("button");
     cancelBtn.type = "button";
+    cancelBtn.className = "modalButtonSecondary";
     cancelBtn.textContent = "Cancel";
-    cancelBtn.style.cssText = "background:var(--surface-2);color:var(--text);border:1px solid var(--line);padding:8px 16px;border-radius:var(--r-sm);font-size:13px;font-weight:500;cursor:pointer;";
     cancelBtn.addEventListener("click", () => {
       overlay.remove();
       if (onCancel) onCancel();
@@ -53,8 +78,12 @@ function showAppDialog({ type = "change", isQuestion = false, title = "", text =
 
     const confirmBtn = document.createElement("button");
     confirmBtn.type = "button";
+    confirmBtn.className = "tool-create modalButtonPrimary";
     confirmBtn.textContent = "Confirm";
-    confirmBtn.style.cssText = "background:" + (type === "delete" ? "var(--red)" : type === "add" ? "var(--prmry1)" : "var(--line)") + ";color:var(--white);border:none;padding:8px 16px;border-radius:var(--r-sm);font-size:13px;font-weight:500;cursor:pointer;";
+    if (type === "delete") {
+      confirmBtn.style.setProperty("background", "var(--red)", "important");
+      confirmBtn.style.setProperty("color", "var(--white)", "important");
+    }
     confirmBtn.addEventListener("click", () => {
       overlay.remove();
       if (onConfirm) onConfirm();
@@ -64,8 +93,8 @@ function showAppDialog({ type = "change", isQuestion = false, title = "", text =
   } else {
     const okBtn = document.createElement("button");
     okBtn.type = "button";
+    okBtn.className = "modalButtonSecondary";
     okBtn.textContent = "OK";
-    okBtn.style.cssText = "background:var(--surface-2);color:var(--text);border:1px solid var(--line);padding:8px 16px;border-radius:var(--r-sm);font-size:13px;font-weight:500;cursor:pointer;";
     okBtn.addEventListener("click", () => {
       overlay.remove();
       if (onConfirm) onConfirm();
@@ -73,7 +102,7 @@ function showAppDialog({ type = "change", isQuestion = false, title = "", text =
     actions.appendChild(okBtn);
   }
 
-  box.append(closeBtn, h3, p, actions);
+  box.append(closeBtn, h3, body, actions);
   overlay.appendChild(box);
   document.body.appendChild(overlay);
 
