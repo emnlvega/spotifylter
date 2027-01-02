@@ -3101,7 +3101,7 @@ function buildPlayer() {
   center.append(artWrap, titleRow, el.artists, progressWrap, el.time);
   const playingFrom = document.createElement("div");
   playingFrom.id = "np-playing-from";
-  playingFrom.style.cssText = "display:block;flex:0 0 14px;flex-shrink:0;width:100%;height:14px;min-height:14px;line-height:14px;font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--trtry1);text-align:center;margin:0 0 6px;";
+  playingFrom.style.cssText = "display:block;flex:0 0 14px;flex-shrink:0;width:100%;height:14px;min-height:14px;line-height:14px;font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--scndry1);text-align:center;margin:0 0 6px;";
   paintPlayingFromLabel();
   center.append(playingFrom, artWrap, titleRow, el.artists, progressWrap, el.time);
 

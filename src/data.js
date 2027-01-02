@@ -809,10 +809,53 @@ function getWixSnapshot(playlistId) {
   return null;
 }
 
+function applyRatingsFromWix(items) {
+  if (!Array.isArray(items)) return {};
+  const pending = readPendingRatings();
+  const map = {};
+  for (const row of items) {
+    if (!row || !row.trackUri) continue;
+    const val = Number(row.rating);
+    if (val === 2 || val === 3) map[row.trackUri] = val;
+  }
+  for (const [uri, r] of Object.entries(pending)) {
+    if (r === "delete" || Number(r) === 1) delete map[uri];
+    else if (Number(r) === 2 || Number(r) === 3) map[uri] = Number(r);
+  }
+  localStorage.setItem(RATINGS_KEY, JSON.stringify(map));
+  paintRatingPill();
+  return map;
+}
+
 async function syncPlaylist(name, token, options = {}) {
   const force = Boolean(options && (options.force || options.override));
   const entry = cache[name] || PLAYLISTS[name];
-  if (entry && entry.local) return false;
+  if (entry && entry.local) {
+    if (typeof OFFLINE !== "undefined" && OFFLINE) return false;
+    const authToken = token || (typeof getToken === "function" ? await getToken() : "");
+    if (!authToken || typeof LOCAL_PLAYLISTS_URL !== "string" || !LOCAL_PLAYLISTS_URL) return false;
+    const res = await fetch(LOCAL_PLAYLISTS_URL + "?accessToken=" + encodeURIComponent(authToken));
+    if (!res.ok) return false;
+    const json = await res.json().catch(() => ({}));
+    const items = Array.isArray(json.items) ? json.items : [];
+    const match = items.find(it => it && (it.playlistId === entry.id || it.label === name || it.label === entry.label));
+    if (!match) return false;
+    const tracks = Array.isArray(match.tracks) ? match.tracks : [];
+    const label = match.label || entry.label || name;
+    const image = match.image || entry.image || null;
+    PLAYLISTS[name] = { ...entry, id: match.playlistId || entry.id, label, image, local: true };
+    cache[name] = {
+      id: match.playlistId || entry.id,
+      label,
+      image,
+      loadedAt: Number(match.loadedAt) || Date.now(),
+      total: tracks.length,
+      tracks,
+      local: true
+    };
+    if (typeof writeCache === "function") writeCache();
+    return true;
+  }
   if (typeof OFFLINE !== "undefined" && OFFLINE) return false;
   if (force) {
     const playlistId = cache[name]?.id || entry?.id;
@@ -1409,10 +1452,10 @@ function migrateRatingListsToOwnStorage() {
   writeCache();
 }
 
-function rebuildRatingListsFromCache() {
+function rebuildRatingListsFromCache(sourceMap) {
   ratingListsCache = readRatingListsCache();
   migrateRatingListsToOwnStorage();
-  const map = ratingsMap();
+  const map = sourceMap && typeof sourceMap === "object" ? sourceMap : ratingsMap();
   const byUri = new Map();
   for (const entry of Object.values(cache)) {
     if (!entry || !Array.isArray(entry.tracks)) continue;
@@ -1503,11 +1546,20 @@ function syncRatedTrackLists(track, rating) {
   }
 }
 
-function hydrateRatingListsState() {
+async function hydrateRatingListsState(token) {
   ratingListsCache = readRatingListsCache();
   migrateRatingListsToOwnStorage();
+  if (typeof OFFLINE === "undefined" || !OFFLINE) {
+    try {
+      const map = await syncRatingsPull(token);
+      rebuildRatingListsFromCache(map);
+      applyRatingGridVisibility();
+      return map;
+    } catch (_) {}
+  }
   rebuildRatingListsFromCache();
   applyRatingGridVisibility();
+  return ratingsMap();
 }
 
 function getRatingListEntry(name) {
@@ -1633,26 +1685,14 @@ async function syncRatingsPull(token) {
   const authToken = token || (typeof getToken === "function" ? await getToken() : null);
   if (!authToken) return ratingsMap();
   await flushPendingRatings(authToken);
-  const res = await fetch(RATINGS_URL + "?accessToken=" + encodeURIComponent(authToken));
+  const res = await fetch(RATINGS_URL + "?accessToken=" + encodeURIComponent(authToken), { cache: "no-store" });
   if (!res.ok) throw new Error("ERROR ratings pull " + res.status);
   const data = await res.json();
   if (data.error) throw new Error("ERROR ratings pull " + data.error);
-  const items = data.items || [];
-  const local = ratingsMap();
-  const pending = readPendingRatings();
-  if (!items.length && Object.keys(local).length) return local;
-  const map = {};
-  for (const row of items) {
-    if (!row || !row.trackUri) continue;
-    const val = Number(row.rating);
-    map[row.trackUri] = val === 2 || val === 3 ? val : 1;
-  }
-  for (const [uri, r] of Object.entries(pending)) {
-    const val = Number(r);
-    map[uri] = val === 2 || val === 3 ? val : 1;
-  }
-  localStorage.setItem(RATINGS_KEY, JSON.stringify(map));
-  paintRatingPill();
+  const items = Array.isArray(data.items) ? data.items : [];
+  const map = applyRatingsFromWix(items);
+  rebuildRatingListsFromCache(map);
+  applyRatingGridVisibility();
   return map;
 }
 

@@ -992,12 +992,12 @@ function applyHue(h, s = 0.73, l = 0.42) {
   const leadL = l;
 
   if (sat === 0) {
-    const prmry1L = leadL * 1.15;
+    const prmry1L = leadL;
     const prmry1Rgb = hslToRgb(0, 0, prmry1L);
-    const prmry2Rgb = hslToRgb(0, 0, prmry1L * 0.72);
+    const prmry2Rgb = hslToRgb(0, 0, prmry1L * 0.68);
     root.style.setProperty("--prmry1", prmry1Rgb);
     root.style.setProperty("--prmry2", prmry2Rgb);
-    root.style.setProperty("--prmry3", hslToRgb(0, 0, prmry1L * 0.48));
+    root.style.setProperty("--prmry3", hslToRgb(0, 0, prmry1L * 0.44));
     root.style.setProperty("--prmry4", hslToRgb(0, 0, prmry1L * 0.24));
     root.style.setProperty("--line", hslToRgb(0, 0, 0.22));
     root.style.setProperty("--muted", hslToRgb(0, 0, 0.50));
@@ -1006,12 +1006,12 @@ function applyHue(h, s = 0.73, l = 0.42) {
     return;
   }
 
-  const prmry1L = leadL * 1.15;
+  const prmry1L = leadL;
   const prmry1Rgb = hslToRgb(h, sat, prmry1L);
-  const prmry2Rgb = hslToRgb(h, sat * 0.90, prmry1L * 0.72);
+  const prmry2Rgb = hslToRgb(h, sat * 0.90, prmry1L * 0.68);
   root.style.setProperty("--prmry1", prmry1Rgb);
   root.style.setProperty("--prmry2", prmry2Rgb);
-  root.style.setProperty("--prmry3", hslToRgb(h, sat * 0.80, prmry1L * 0.48));
+  root.style.setProperty("--prmry3", hslToRgb(h, sat * 0.80, prmry1L * 0.44));
   root.style.setProperty("--prmry4", hslToRgb(h, sat * 0.70, prmry1L * 0.24));
   root.style.setProperty("--line", hslToRgb(h, sat * 0.4, 0.13));
   root.style.setProperty("--muted", hslToRgb(h, sat * 0.55, 0.48));
@@ -3110,8 +3110,15 @@ async function ensureSourceTracksInMemory(name, token = "") {
     }
   }
 
-  if (!OFFLINE && token && typeof resolvePlaylistData === "function") {
-    await resolvePlaylistData(name, token);
+  const authToken = token || (!OFFLINE && typeof getToken === "function" ? await getToken() : "");
+  const meta = PLAYLISTS[name] || entry;
+  if (!OFFLINE && authToken && meta && meta.local && typeof syncPlaylist === "function") {
+    await syncPlaylist(name, authToken);
+    return cache[name] || null;
+  }
+
+  if (!OFFLINE && authToken && typeof resolvePlaylistData === "function") {
+    await resolvePlaylistData(name, authToken);
     return cache[name] || null;
   }
   return entry || null;
@@ -3522,13 +3529,19 @@ function renderTracks() {
     if (hidden) {
       const hideToggle = document.createElement("button");
       hideToggle.type = "button";
+      hideToggle.title = "Unhide song";
       hideToggle.className = "np-badge track-unhide";
       hideToggle.style.top = "0";
       hideToggle.style.right = "0";
       hideToggle.style.left = "auto";
       hideToggle.style.bottom = "auto";
       hideToggle.style.borderRadius = "0 0 0 5px";
-      hideToggle.textContent = "+";
+      hideToggle.style.display = "inline-flex";
+      hideToggle.style.alignItems = "center";
+      hideToggle.style.justifyContent = "center";
+      hideToggle.style.padding = "0";
+      hideToggle.style.lineHeight = "1";
+      hideToggle.innerHTML = '<i class="fa-solid fa-eye" style="font-size:10px;"></i>';
       hideToggle.addEventListener("click", ev => {
         ev.stopPropagation();
         setHidden(name, track.uri, false);
@@ -3727,15 +3740,25 @@ function gridOrder(gridKey = "target") {
     ? [...SOURCE_CANDIDATES]
     : Object.keys(PLAYLISTS).filter(n => !PLAYLISTS[n].extra);
   const raw = localStorage.getItem(storageKey);
-  if (!raw) return current;
-  try {
-    const stored = JSON.parse(raw);
-    const inStored = stored.filter(n => current.includes(n));
-    const newOnes = current.filter(n => !inStored.includes(n));
-    return [...inStored, ...newOnes];
-  } catch (_) {
-    return current;
-  }
+  const base = (() => {
+    if (!raw) return current;
+    try {
+      const stored = JSON.parse(raw);
+      const inStored = stored.filter(n => current.includes(n));
+      const newOnes = current.filter(n => !inStored.includes(n));
+      return [...inStored, ...newOnes];
+    } catch (_) {
+      return current;
+    }
+  })();
+  if (gridKey !== "source") return base;
+  const targetOrder = gridOrder("target");
+  const rank = new Map(targetOrder.map((n, i) => [n, i]));
+  return [...base].sort((a, b) => {
+    const ra = rank.has(a) ? rank.get(a) : Number.MAX_SAFE_INTEGER;
+    const rb = rank.has(b) ? rank.get(b) : Number.MAX_SAFE_INTEGER;
+    return ra - rb;
+  });
 }
 
 function moveInGridOrder(name, dir) {
@@ -3820,6 +3843,132 @@ function refreshSyncBadges(names) {
   writeCache();
   renderGrid("target");
   renderSourceGrid();
+}
+
+function syncHiddenGrid(name, hidden) {
+  hideGrid(name, hidden, "source");
+  hideGrid(name, hidden, "target");
+  syncGridOrder(name);
+  renderGrid("source");
+  renderGrid("target");
+  for (const gridId of ["source-grid", "target-grid"]) {
+    const grid = document.getElementById(gridId);
+    const btn = grid && grid.querySelector('button[data-name="' + CSS.escape(name) + '"]');
+    if (!btn) continue;
+    btn.classList.toggle("hidden-tile", Boolean(hidden));
+    const minus = btn.querySelector(".grid-minus");
+    if (minus) {
+      minus.textContent = hidden ? "+" : "-";
+      minus.title = hidden ? "Show playlist" : "Hide playlist";
+    }
+  }
+}
+
+function syncGridOrder(name) {
+  const sourceOrder = getGridOrder("source");
+  const targetOrder = getGridOrder("target");
+  const idx = sourceOrder.indexOf(name);
+  if (idx === -1) return;
+  const nextTarget = targetOrder.filter(item => item !== name);
+  const insertAt = Math.min(idx, nextTarget.length);
+  nextTarget.splice(insertAt, 0, name);
+  setGridOrder("target", nextTarget);
+}
+
+function syncGridOrder(name) {
+  const order = typeof getGridOrder === "function" ? getGridOrder() : [];
+  if (!Array.isArray(order) || !order.includes(name)) return;
+  const next = order.filter(item => item !== name);
+  next.push(name);
+  if (typeof setGridOrder === "function") setGridOrder(next);
+}
+
+function setBootPlaylistProgress(loaded, total) {
+  const rawLoaded = Number(loaded);
+  const rawTotal = Number(total);
+  const localCount = Array.isArray(window.localPlaylists)
+    ? window.localPlaylists.length
+    : Number(window._bootLocalCount) || 0;
+  const hasExplicitTotal = Number.isFinite(rawTotal) && rawTotal > 0;
+  const adjustedTotal = hasExplicitTotal
+    ? Math.max(1, rawTotal > localCount && rawTotal - localCount >= 1 ? rawTotal - localCount : rawTotal)
+    : 0;
+
+  const hasLoaded = Number.isFinite(rawLoaded) && rawLoaded >= 0;
+  const isComplete = hasExplicitTotal && hasLoaded && rawLoaded >= rawTotal;
+
+  if (rawLoaded === 0 && !isComplete) {
+    window._bootDone = false;
+    window._bootStepCount = 0;
+    window._bootStepTotal = 0;
+    window._bootMaxRatio = 0;
+  }
+
+  if (window._bootDone && !isComplete) {
+    return;
+  }
+
+  if (adjustedTotal > 0 && window._bootStepTotal !== adjustedTotal && !isComplete) {
+    window._bootStepTotal = adjustedTotal;
+    window._bootStepCount = Math.min(adjustedTotal - 1, Number(window._bootStepCount) || 0);
+  }
+
+  const stepTotal = Math.max(1, adjustedTotal || window._bootStepTotal || 1);
+  const prevSteps = Number(window._bootStepCount) || 0;
+  const nextStep = isComplete
+    ? stepTotal
+    : Math.min(stepTotal - 1, prevSteps + (hasLoaded ? 1 : 0));
+
+  window._bootStepCount = Math.max(prevSteps, nextStep);
+  const activeStep = isComplete ? stepTotal : window._bootStepCount;
+  const rawRatio = activeStep / stepTotal;
+  const prevRatio = Number(window._bootMaxRatio) || 0;
+  const ratio = isComplete ? 1 : Math.max(prevRatio, rawRatio);
+  window._bootMaxRatio = ratio;
+  const pctNum = isComplete ? 100 : Math.min(99, Math.round(ratio * 100));
+  const pct = (isComplete ? 100 : Math.min(99.9, ratio * 100)).toFixed(1) + "%";
+
+  const artWrap = document.querySelector("#player-view .np-art-wrap");
+  const logo = document.querySelector("#app-header .header-logo");
+  const playingFrom = document.getElementById("np-playing-from");
+  const targets = [artWrap, logo, document.documentElement].filter(Boolean);
+
+  for (const node of targets) {
+    node.style.setProperty("--boot-pct", pct);
+    node.classList.toggle("boot-loading", !isComplete && activeStep < stepTotal);
+  }
+  if (artWrap) {
+    artWrap.setAttribute("aria-busy", !isComplete && activeStep < stepTotal ? "true" : "false");
+    artWrap.dataset.bootProgress = `${pctNum}%`;
+  }
+  clearTimeout(window._bootAuraClearTimer);
+  if (!isComplete && activeStep < stepTotal) {
+    if (playingFrom) {
+      playingFrom.dataset.bootUpdating = "1";
+      playingFrom.style.setProperty("--boot-pct", pct);
+      playingFrom.textContent = `SYNCING ${pctNum}%`;
+    }
+  } else {
+    window._bootDone = true;
+    window._bootMaxRatio = 1;
+    if (playingFrom && playingFrom.dataset.bootUpdating === "1") {
+      playingFrom.style.setProperty("--boot-pct", "100%");
+      playingFrom.textContent = "SYNCING 100%";
+    }
+    window._bootAuraClearTimer = setTimeout(() => {
+      window._bootStepTotal = 0;
+      window._bootStepCount = 0;
+      window._bootMaxRatio = 0;
+      document.documentElement.classList.remove("boot-loading");
+      document.querySelectorAll(".boot-loading").forEach(n => n.classList.remove("boot-loading"));
+      if (artWrap) artWrap.removeAttribute("data-boot-progress");
+      if (playingFrom) {
+        delete playingFrom.dataset.bootUpdating;
+        playingFrom.style.removeProperty("--boot-pct");
+        if (typeof paintPlayingFromLabel === "function") paintPlayingFromLabel();
+      }
+    }, 350);
+  }
 }
 
 function renderGrid(gridKey = "target") {
@@ -3923,7 +4072,6 @@ function renderGrid(gridKey = "target") {
           ev.stopPropagation();
           if (sync.classList.contains("busy")) return;
 
-          let forceOverride = false;
           const icon = sync.querySelector("i");
           let spinAnim = null;
 
@@ -3945,6 +4093,36 @@ function renderGrid(gridKey = "target") {
             }
           };
 
+          const runSync = async forceOverride => {
+            startSyncSpin();
+            try {
+              const token = typeof getToken === "function" ? await getToken() : "";
+              const changed = await syncPlaylist(name, token, { force: forceOverride, override: forceOverride });
+              if (!entry.local && changed) {
+                try { await commitPlaylist(name, token); } catch (_) {}
+              }
+              if (cache[name] && !cache[name].ratingList && !cache[name].local) {
+                cache[name].partial = false;
+                cache[name].loadedAt = cache[name].loadedAt || Date.now();
+                writeCache();
+              }
+              renderGrid("target");
+              renderGrid("source");
+              renderTracks();
+              setFeedback(entry.local ? "pulled local " + name + " from Wix" : (changed ? "synced " + name : "synced " + name + " (unchanged)"), false);
+            } catch (err) {
+              setFeedback(err.message, true);
+            } finally {
+              stopSyncSpin();
+            }
+          };
+
+          if (entry.local) {
+            await runSync(true);
+            return;
+          }
+
+          let forceOverride = false;
           const overrideWrap = document.createElement("label");
           overrideWrap.id = "sp-sync-override";
           overrideWrap.style.cssText = "display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;cursor:pointer;color:var(--text);";
@@ -3965,29 +4143,7 @@ function renderGrid(gridKey = "target") {
             onConfirm: async () => {
               const dialogOverrideCb = document.querySelector("#sp-sync-override input[type='checkbox']");
               forceOverride = Boolean((dialogOverrideCb && dialogOverrideCb.checked) || cb.checked || forceOverride);
-              startSyncSpin();
-              try {
-                const token = await getToken();
-                const changed = await syncPlaylist(name, token, { force: forceOverride, override: forceOverride });
-                if (changed) {
-                  try { await commitPlaylist(name, token); } catch (_) {}
-                  setFeedback("synced " + name, false);
-                } else {
-                  setFeedback("synced " + name + " (unchanged)", false);
-                }
-                if (cache[name] && !cache[name].ratingList && !cache[name].local) {
-                  cache[name].partial = false;
-                  cache[name].loadedAt = cache[name].loadedAt || Date.now();
-                  writeCache();
-                }
-                renderGrid("target");
-                renderGrid("source");
-                renderTracks();
-              } catch (err) {
-                setFeedback(err.message, true);
-              } finally {
-                stopSyncSpin();
-              }
+              await runSync(forceOverride);
             }
           });
         });
@@ -4003,8 +4159,7 @@ function renderGrid(gridKey = "target") {
         minus.style.cssText = "position:absolute;top:6px;right:6px;left:auto;z-index:2;background:rgba(10,13,18,0.8);border:none;width:22px;height:22px;border-radius:4px;display:flex;align-items:center;justify-content:center;color:var(--text);font-weight:bold;cursor:pointer;";
         minus.addEventListener("click", ev => {
           ev.stopPropagation();
-          hideGrid(name, !isTileHidden, "source");
-          renderGrid("source");
+          syncHiddenGrid(name, !isTileHidden);
         });
         btn.append(minus, createSyncButton());
       }
@@ -4060,8 +4215,7 @@ function renderGrid(gridKey = "target") {
         badge.title = isTileHidden ? "Show playlist" : "Hide playlist";
         badge.addEventListener("click", async ev => {
           ev.stopPropagation();
-          hideGrid(name, !isTileHidden, "target");
-          renderGrid("target");
+          syncHiddenGrid(name, !isTileHidden);
         });
 
         const sync = createSyncButton();
@@ -4181,7 +4335,12 @@ function renderGrid(gridKey = "target") {
           const visible = [...gridEl.querySelectorAll("button[data-name]")].map(b => b.dataset.name);
           const previous = gridOrder(gridKey);
           const hiddenOnes = previous.filter(n => !visible.includes(n));
-          saveGridOrder([...visible, ...hiddenOnes], gridKey);
+          const nextOrder = [...visible, ...hiddenOnes];
+          saveGridOrder(nextOrder, gridKey);
+          if (!isSource) {
+            saveGridOrder(nextOrder, "source");
+            renderGrid("source");
+          }
         };
 
         document.addEventListener("pointermove", onMove, { passive: false });

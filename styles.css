@@ -768,9 +768,9 @@ select:focus, input:focus, textarea:focus {
   align-items: center;
   justify-content: center;
   font-size: 20px;
-  background: var(--scndry4);
+  background: var(--prmry1);
   border-color: transparent;
-  color: var(--white);
+  color: var(--bg);
   border-radius: 0 0 0 5px;
   cursor: pointer;
 }
@@ -1202,7 +1202,7 @@ input[type="range"]::-moz-range-thumb {
     padding: 12px 18px;
     gap: 10px;
     width: calc(100% + 28px);
-    height: 80px;
+    height: 50px;
     margin: -14px -14px 16px -14px;
   }
 
@@ -1211,7 +1211,7 @@ input[type="range"]::-moz-range-thumb {
   #app-header .header-logo { 
     margin: 0;
     width: 100%;
-    height: 60px;
+    height: 40px;
   }
 }
 
@@ -4244,4 +4244,144 @@ body.pip-body {
   font-size: 13px;
   color: var(--scndry1);
   line-height: 1.45;
+}
+
+
+
+
+
+
+.boot-loading #player-view .np-art-wrap::after,
+.boot-loading #app-header .header-logo::after {
+    content: "";
+    position: absolute;
+    inset: -26px;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: -1;
+    --c-0: var(--prmry1);
+    --x-0: 1%;
+    --y-0: 1%;
+    background-color: transparent;
+    background-image: radial-gradient(circle at var(--x-0) var(--y-0), var(--c-0) var(--s-start-0), transparent var(--s-end-0));
+    animation: ani-boot-aura 5s linear infinite normal;
+    filter: blur(18px);
+    opacity: 0.9;
+    will-change: transform, opacity;
+}
+
+@keyframes ani-boot-aura {
+    0% {
+        --c-0: var(--prmry1);
+        --x-0: 1%;
+        --y-0: 1%;
+        --s-start-0: 10%;
+        --s-end-0: 30%;
+        --b: 0px;
+    }
+
+    25% {
+        --c-0: var(--scndry1);
+        --x-0: 99%;
+        --y-0: 1%;
+        --s-start-0: 10%;
+        --s-end-0: 30%;
+        --b: 0px;
+    }
+
+    50% {
+        --c-0: var(--trtry1);
+        --x-0: 99%;
+        --y-0: 99%;
+        --s-start-0: 10%;
+        --s-end-0: 30%;
+        --b: 0px;
+    }
+
+    75% {
+        --c-0: var(--scndry1);
+        --x-0: 1%;
+        --y-0: 99%;
+        --s-start-0: 10%;
+        --s-end-0: 30%;
+        --b: 0px;
+    }
+
+    100% {
+        --c-0: var(--prmry1);
+        --x-0: 1%;
+        --y-0: 1%;
+        --s-start-0: 10%;
+        --s-end-0: 30%;
+        --b: 0px;
+    }
+}
+
+.boot-loading #player-view .np-art-wrap {
+    overflow: visible;
+    position: relative;
+}
+
+.boot-loading #player-view .np-art-wrap::after,
+.boot-loading #app-header .header-logo::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: -1;
+    --c-0: var(--prmry1);
+    --x-0: 1%;
+    --y-0: 1%;
+    --s-start-0: 10%;
+    --s-end-0: 30%;
+    --b: 0px;
+    background-color: transparent;
+    background-image: radial-gradient(circle at var(--x-0) var(--y-0), var(--c-0) var(--s-start-0), transparent var(--s-end-0));
+    animation: ani-boot-aura 5s linear infinite normal;
+    filter: blur(var(--b));
+    background-blend-mode: normal;
+    will-change: transform, opacity;
+    contain: paint;
+}
+
+.boot-loading #player-view .np-art-wrap::after,
+.boot-loading #app-header .header-logo::after {
+    inset: -12px;
+    border-radius: calc(var(--radius, 12px) + 12px);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    padding: 8px;
+}
+
+#np-playing-from[data-boot-updating="1"] {
+  position: relative;
+}
+
+#np-playing-from[data-boot-updating="1"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(-100%);
+  height: 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--trtry1, currentColor) 50%, transparent);
+  pointer-events: none;
+}
+
+#np-playing-from[data-boot-updating="1"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: calc(-100%);
+  width: var(--boot-pct, 0%);
+  height: 6px;
+  border-radius: 999px;
+  background: var(--scndry1, currentColor);
+  transition: width 180ms ease;
+  pointer-events: none;
+  z-index: 1;
 }

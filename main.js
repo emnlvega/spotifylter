@@ -150,6 +150,7 @@ async function boot() {
   buildHeader();
   buildAuthBox();
   syncTouchHoverState()
+  if (typeof setBootPlaylistProgress === "function") setBootPlaylistProgress(0, 23);
   el.redirect.textContent = redirectUri();
   el.clientId.value = getClientId();
   if (!document.getElementById("fa-css")) {
@@ -559,6 +560,102 @@ async function boot() {
   toolsHost.append(toolsGrid, panelHost);
   songsPanel.parentElement.insertBefore(toolsHost, songsPanel);
   createSongsPanelDock();
+  renderToolsGrid();
+
+  if (!OFFLINE && typeof getToken === "function") {
+    Promise.resolve(getToken()).then(async token => {
+      if (!token) return;
+      try {
+        const localNames = [];
+        if (typeof LOCAL_PLAYLISTS_URL === "string" && LOCAL_PLAYLISTS_URL) {
+          const lpRes = await fetch(LOCAL_PLAYLISTS_URL + "?accessToken=" + encodeURIComponent(token));
+          if (lpRes.ok) {
+            const lpJson = await lpRes.json().catch(() => ({}));
+            const items = Array.isArray(lpJson.items) ? lpJson.items : [];
+            for (const it of items) {
+              if (!it || !it.playlistId) continue;
+              const name = it.label || it.playlistId;
+              const tracks = Array.isArray(it.tracks) ? it.tracks : [];
+              PLAYLISTS[name] = { id: it.playlistId, label: name, image: it.image || null, local: true };
+              if (!SOURCE_CANDIDATES.includes(name)) SOURCE_CANDIDATES.push(name);
+              cache[name] = {
+                id: it.playlistId,
+                label: name,
+                image: it.image || null,
+                loadedAt: Number(it.loadedAt) || Date.now(),
+                total: tracks.length,
+                tracks,
+                local: true
+              };
+              localNames.push(name);
+            }
+            console.log("[boot] local playlists:", localNames.length);
+          }
+        }
+        for (const [name, entry] of Object.entries(PLAYLISTS)) {
+          if (!entry || !entry.local || entry.ratingList) continue;
+          if (cache[name] && Array.isArray(cache[name].tracks) && cache[name].tracks.length) continue;
+          if (typeof syncPlaylist === "function") {
+            await syncPlaylist(name, token, { force: true, override: true });
+          }
+        }
+        const cmsIndexUrl = typeof PLAYLIST_DATA_INDEX_URL === "string" && PLAYLIST_DATA_INDEX_URL
+          ? PLAYLIST_DATA_INDEX_URL
+          : (typeof PLAYLIST_DATA_URL === "string" ? PLAYLIST_DATA_URL : "");
+        if (cmsIndexUrl) {
+          const idxRes = await fetch(cmsIndexUrl + "?accessToken=" + encodeURIComponent(token));
+          if (idxRes.ok) {
+            const idxJson = await idxRes.json().catch(() => ({}));
+            const items = Array.isArray(idxJson.items) ? idxJson.items : [];
+            window.wixSnapshotMap = window.wixSnapshotMap || {};
+            const byId = {};
+            for (const [name, entry] of Object.entries(PLAYLISTS)) {
+              if (entry && entry.id && !entry.local && !entry.ratingList) byId[entry.id] = name;
+            }
+            let hydrated = 0;
+            const bootTotal = Math.max(items.length, 23);
+            if (typeof setBootPlaylistProgress === "function") setBootPlaylistProgress(0, bootTotal);
+            for (const item of items) {
+              if (!item || !item.playlistId) continue;
+              if (item.snapshotId) window.wixSnapshotMap[item.playlistId] = item.snapshotId;
+              const name = byId[item.playlistId];
+              if (!name) continue;
+              if (Array.isArray(item.tracks)) {
+                cache[name] = {
+                  ...(cache[name] || {}),
+                  id: item.playlistId,
+                  label: item.label || cache[name]?.label || name,
+                  image: item.image || cache[name]?.image || null,
+                  snapshot_id: item.snapshotId || cache[name]?.snapshot_id,
+                  loadedAt: Number(item.loadedAt) || Date.now(),
+                  total: item.tracks.length,
+                  tracks: item.tracks
+                };
+                hydrated++;
+                if (typeof setBootPlaylistProgress === "function") setBootPlaylistProgress(hydrated, bootTotal);
+              } else if (typeof applyPlaylistFromWix === "function") {
+                if (await applyPlaylistFromWix(name, token)) {
+                  hydrated++;
+                  if (typeof setBootPlaylistProgress === "function") setBootPlaylistProgress(hydrated, bootTotal);
+                }
+              }
+            }
+            if (typeof setBootPlaylistProgress === "function") setBootPlaylistProgress(hydrated, hydrated || bootTotal);
+            console.log("[boot] cms playlists:", hydrated);
+          }
+        }
+        if (typeof writeCache === "function") writeCache();
+        if (typeof renderSourceGrid === "function") renderSourceGrid();
+        if (typeof renderGrid === "function") renderGrid("target");
+        if (typeof renderTracks === "function") renderTracks();
+        if (typeof highlightTracks === "function") highlightTracks();
+        if (typeof markGridHasTrack === "function") markGridHasTrack();
+      } catch (err) {
+        if (typeof setBootPlaylistProgress === "function") setBootPlaylistProgress(23, 23);
+        console.warn("[boot] sync error:", err.message);
+      }
+    }).catch(() => {});
+  }
 
   const toolsBtn = document.createElement("button");
   toolsBtn.type = "button";
