@@ -109,6 +109,13 @@ async function togglePipMode(autoOpened = false) {
     }
 
     buildPipLayout(pipWindow.document);
+    if (typeof queueTabActive !== "undefined" && !queueTabActive) {
+      if (typeof queueTabButtonClick === "function") {
+        queueTabButtonClick(true);
+      } else {
+        queueTabActive = true;
+      }
+    }
     syncPipState();
 
     applyPipWindowSize(pipWindow, PIP_DEFAULT_SIZE.width, PIP_DEFAULT_SIZE.height);
@@ -555,7 +562,7 @@ function buildTrackListToolbar(doc) {
   queueBtn.style.cssText = "flex-shrink:0;min-height:35px;height:35px;display:inline-flex;align-items:center;justify-content:center;";
   queueBtn.addEventListener("click", () => {
     if (typeof queueTabButtonClick === "function") {
-      queueTabButtonClick();
+      queueTabButtonClick(true);
     }
     const pipTrackList = doc.getElementById("track-list");
     if (pipTrackList) delete pipTrackList.dataset.lastHtml;
@@ -852,14 +859,24 @@ function syncTrackListPip(forceSync = false) {
     document.body.classList.contains("queue-mode") ||
     document.body.dataset.queueView === "1"
   );
+  if (isQueueActive && pipTrackList.dataset.queueMode !== "1") {
+    delete pipTrackList.dataset.lastHtml;
+    forceSync = true;
+  }
 
   const activeSrcName = typeof sourceName === "function" ? sourceName() : "";
   const displayedTracks = !isQueueActive && typeof displayTracks === "function" ? displayTracks(activeSrcName) : [];
   const upcoming = isQueueActive && typeof queueUpcoming === "function" ? queueUpcoming(50) : [];
   const manualList = Array.isArray(manualQueue) ? manualQueue.filter(t => t && t.uri) : [];
+  const combinedQueueList = isQueueActive
+    ? [
+        ...manualList.map((t, idx) => ({ ...t, _queueKind: "manual", _manualIndex: idx })),
+        ...upcoming.filter(t => t && t.uri && t._queueKind !== "manual").map(t => ({ ...t, _queueKind: t._queueKind || "auto" }))
+      ]
+    : [];
 
   const queueSig = isQueueActive
-    ? upcoming.map((t, i) => `${i}:${t.uri}:${t._queueKind || ""}`).join("|")
+    ? combinedQueueList.map((t, i) => `${i}:${t.uri}:${t._queueKind || ""}:${t._manualIndex ?? ""}`).join("|")
     : "";
   const nextHtml = isQueueActive ? queueSig : sourceTrackList.innerHTML;
   const queueChanged = isQueueActive && pipTrackList.dataset.lastHtml !== nextHtml;
@@ -877,12 +894,17 @@ function syncTrackListPip(forceSync = false) {
 
     if (isQueueActive) {
       pipTrackList.innerHTML = "";
-      upcoming.forEach((t, i) => {
+      combinedQueueList.forEach((t, i) => {
+        const isManual = t._queueKind === "manual";
+        const isCurrent = Boolean(
+          (typeof currentTrack !== "undefined" && currentTrack && currentTrack.uri && t.uri === currentTrack.uri) ||
+          (typeof currentTrack !== "undefined" && currentTrack && typeof sameRecording === "function" && sameRecording(t, currentTrack))
+        );
         const item = doc.createElement("div");
-        item.className = "track";
+        item.className = "track" + (isCurrent ? " current playing" : "") + (isManual ? " pinned manual-queued" : "");
         item.dataset.uri = t.uri || "";
         item.dataset.index = String(i);
-        item.dataset.queueKind = t._queueKind || "auto";
+        item.dataset.queueKind = isManual ? "manual" : "auto";
         if (typeof t._manualIndex === "number") {
           item.dataset.manualIndex = String(t._manualIndex);
         }
@@ -904,12 +926,19 @@ function syncTrackListPip(forceSync = false) {
   const getTrackForItem = (item, fallbackIdx) => {
     const uri = item.dataset ? item.dataset.uri : "";
     const idx = item.dataset && item.dataset.index !== undefined ? Number(item.dataset.index) : fallbackIdx;
+    const kind = item.dataset ? item.dataset.queueKind : "";
+    const manIdx = item.dataset && item.dataset.manualIndex !== undefined ? Number(item.dataset.manualIndex) : -1;
     if (isQueueActive) {
-      if (Number.isInteger(idx) && upcoming[idx]) return upcoming[idx];
+      if (kind === "manual" && Number.isInteger(manIdx) && manualList[manIdx]) {
+        return { ...manualList[manIdx], _queueKind: "manual", _manualIndex: manIdx };
+      }
+      if (Number.isInteger(idx) && combinedQueueList[idx]) return combinedQueueList[idx];
+      const fromCombined = combinedQueueList.find(t => t && t.uri === uri) || null;
+      if (fromCombined) return fromCombined;
+      const fromMan = manualList.find(t => t.uri === uri) || null;
+      if (fromMan) return { ...fromMan, _queueKind: "manual" };
       const fromUp = upcoming.find(t => t && t.uri === uri) || null;
       if (fromUp) return fromUp;
-      const fromMan = manualList.find(t => t.uri === uri) || null;
-      if (fromMan) return fromMan;
     }
     if (!isQueueActive && Number.isInteger(idx) && displayedTracks[idx]) return displayedTracks[idx];
     if (typeof findTrackByUri === "function" && uri) {
@@ -1216,16 +1245,24 @@ function syncTrackListPip(forceSync = false) {
     }
 
     const trackMatch = getTrackForItem(child, idx);
-    const fromUpcoming = (Number.isInteger(idx) && upcoming[idx]) || upcoming.find(t => t && t.uri === uri) || null;
-    const fromManual = manualList.find(t => t.uri === uri) || null;
+    const slotKind = child.dataset ? child.dataset.queueKind : "";
+    const slotManIdx = child.dataset && child.dataset.manualIndex !== undefined ? Number(child.dataset.manualIndex) : -1;
+    const fromCombined = (Number.isInteger(idx) && combinedQueueList[idx]) || combinedQueueList.find(t => t && t.uri === uri) || null;
+    const fromManual = (Number.isInteger(slotManIdx) && manualList[slotManIdx]) || manualList.find(t => t.uri === uri) || null;
 
     if (isQueueActive) {
-      const isManual = fromUpcoming
-        ? fromUpcoming._queueKind === "manual"
-        : Boolean(fromManual) || Boolean(sourceCard && (sourceCard.classList.contains("manual-queued") || sourceCard.classList.contains("pinned")));
-      const slotTrack = trackMatch ? { ...trackMatch, _queueKind: isManual ? "manual" : "auto" } : null;
+      const isManual = slotKind === "manual" || (fromCombined && fromCombined._queueKind === "manual" && Number.isInteger(fromCombined._manualIndex));
+      const isCurrent = Boolean(
+        (activeUri && uri === activeUri) ||
+        (activeUri && typeof sameRecording === "function" && uri && sameRecording({ uri }, currentTrack)) ||
+        (activeName && ((child.querySelector(".track-name")?.textContent) || "").trim().toLowerCase() === activeName)
+      );
+      const slotTrack = trackMatch
+        ? { ...trackMatch, _queueKind: isManual ? "manual" : "auto", ...(isManual && Number.isInteger(slotManIdx) && slotManIdx >= 0 ? { _manualIndex: slotManIdx } : {}) }
+        : null;
       child.dataset.queueKind = isManual ? "manual" : "auto";
-      child.classList.toggle("current", isManual);
+      child.classList.toggle("current", isCurrent);
+      child.classList.toggle("playing", isCurrent);
       child.classList.toggle("pinned", isManual);
       child.classList.toggle("manual-queued", isManual);
       if (slotTrack && typeof attachQueueCardHandlers === "function") {
@@ -1777,6 +1814,14 @@ async function openPlayingSourcePlaylist() {
   const playSrc = typeof getPlaybackSource === "function" ? getPlaybackSource() : "";
   if (playSrc && typeof sourceName === "function" && typeof selectSource === "function" && sourceName() !== playSrc) {
     await selectSource(playSrc, false);
+  }
+  if (document.documentElement.classList.contains("pc-play-mode") && typeof openPlayerModeQueueModal === "function") {
+    openPlayerModeQueueModal();
+    return;
+  }
+  queueTabActive = true;
+  if (typeof renderQueueInTrackList === "function") {
+    renderQueueInTrackList();
   }
   await openTrackListPipToCurrent();
 }

@@ -72,30 +72,75 @@ function syncArtAuraPlaying(isPlaying) {
   wrap.classList.toggle("playing", Boolean(isPlaying));
 }
 
+function pickAuraColor({ prmry1, scndry1, trtry1 }) {
+  const parseRgb = str => {
+    if (!str || typeof str !== "string") return null;
+    const s = str.trim();
+    const rgb = s.match(/^rgba?\(\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)/i);
+    if (rgb) return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
+    const hex = s.match(/^#([0-9a-f]{6})$/i);
+    return hex ? [0, 2, 4].map(i => parseInt(hex[1].slice(i, i + 2), 16)) : null;
+  };
+  const lum = ([r, g, b]) => [r, g, b].reduce((acc, v, i) => {
+    const c = Math.max(0, Math.min(1, v / 255));
+    const lin = c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    return acc + lin * [0.2126, 0.7152, 0.0722][i];
+  }, 0);
+  const contrast = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+
+  const pRgb = parseRgb(prmry1);
+  const sRgb = parseRgb(scndry1);
+  const tRgb = parseRgb(trtry1);
+  const cands = [
+    { key: "prmry1", val: prmry1, rgb: pRgb },
+    { key: "scndry1", val: scndry1, rgb: sRgb },
+    { key: "trtry1", val: trtry1, rgb: tRgb }
+  ].filter(c => c.val && c.rgb);
+
+  if (!cands.length) return prmry1 || trtry1 || "";
+  if (!pRgb) return (cands.find(c => c.key === "trtry1") || cands[0]).val;
+
+  const pHsl = rgbToHslNormalized(pRgb[0] / 255, pRgb[1] / 255, pRgb[2] / 255);
+  const score = rgb => {
+    if (!rgb) return -1;
+    const hsl = rgbToHslNormalized(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255);
+    const satPen = hsl.s < 0.22 ? 0.72 : 1;
+    return contrast(pRgb, rgb) * (1 + circularHueDistance(pHsl.h, hsl.h) / 180) * (0.55 + Math.min(1, hsl.s) * 0.65) * satPen;
+  };
+
+  if (sRgb && tRgb) {
+    const dist = Math.hypot((sRgb[0] - tRgb[0]) / 255, (sRgb[1] - tRgb[1]) / 255, (sRgb[2] - tRgb[2]) / 255);
+    const maxCr = Math.max(contrast(pRgb, sRgb), contrast(pRgb, tRgb));
+    if (dist < 0.34 && maxCr < 3.4 && pHsl.s >= 0.12) return prmry1;
+  }
+
+  const bestSecondary = tRgb && score(tRgb) > score(sRgb) ? trtry1 : (sRgb ? scndry1 : (tRgb ? trtry1 : prmry1));
+  if (bestSecondary === prmry1) return prmry1;
+  const bestRgb = bestSecondary === trtry1 ? tRgb : sRgb;
+  if (bestRgb && contrast(pRgb, bestRgb) < 2.4 && pHsl.s >= 0.15) return prmry1;
+  return bestSecondary;
+}
+
 function refreshArtAuraColors(colors = {}) {
+  const root = document.documentElement;
   const wrap = document.querySelector("#player-view .np-art-wrap");
+  const apply = settled => {
+    const styles = settled ? getComputedStyle(root) : null;
+    const p1 = colors.prmry1 || styles?.getPropertyValue("--prmry1").trim() || "";
+    const p2 = colors.prmry2 || styles?.getPropertyValue("--prmry2").trim() || "";
+    const s1 = colors.scndry1 || styles?.getPropertyValue("--scndry1").trim() || "";
+    const t1 = colors.trtry1 || styles?.getPropertyValue("--trtry1").trim() || "";
+    const aura = pickAuraColor({ prmry1: p1, scndry1: s1, trtry1: t1 });
+    if (aura) root.style.setProperty("--auracolor", aura);
+    if (!wrap) return;
+    [["--aura-c0", p1], ["--aura-c1", s1], ["--aura-c2", settled ? p1 : p2], ["--aura-c3", t1]].forEach(([k, v]) => {
+      if (v) wrap.style.setProperty(k, "var(--auracolor)");
+    });
+  };
+  apply(false);
   if (!wrap) return;
-  const styles = getComputedStyle(document.documentElement);
-  const prmry1 = colors.prmry1 || styles.getPropertyValue("--prmry1").trim();
-  const prmry2 = colors.prmry2 || styles.getPropertyValue("--prmry2").trim();
-  const scndry1 = colors.scndry1 || styles.getPropertyValue("--scndry1").trim();
-  const trtry1 = colors.trtry1 || styles.getPropertyValue("--trtry1").trim();
-  if (prmry1) wrap.style.setProperty("--aura-c0", prmry1);
-  if (scndry1) wrap.style.setProperty("--aura-c1", scndry1);
-  if (prmry2) wrap.style.setProperty("--aura-c2", prmry2);
-  if (trtry1) wrap.style.setProperty("--aura-c3", trtry1);
   clearTimeout(wrap._auraSyncTimer);
-  wrap._auraSyncTimer = setTimeout(() => {
-    const settled = getComputedStyle(document.documentElement);
-    const sPrmry1 = settled.getPropertyValue("--prmry1").trim();
-    const sPrmry2 = settled.getPropertyValue("--prmry2").trim();
-    const sScndry1 = settled.getPropertyValue("--scndry1").trim();
-    const sTrtry1 = settled.getPropertyValue("--trtry1").trim();
-    if (sPrmry1) wrap.style.setProperty("--aura-c0", sPrmry1);
-    if (sScndry1) wrap.style.setProperty("--aura-c1", sScndry1);
-    if (sPrmry2) wrap.style.setProperty("--aura-c2", sPrmry2);
-    if (sTrtry1) wrap.style.setProperty("--aura-c3", sTrtry1);
-  }, 360);
+  wrap._auraSyncTimer = setTimeout(() => apply(true), 360);
 }
 
 
@@ -3883,7 +3928,1080 @@ function syncGridOrder(name) {
   if (typeof setGridOrder === "function") setGridOrder(next);
 }
 
+function openPlayerModeQueuePopup() {
+  queueTabActive = true;
+  const queueBtn = document.getElementById("songs-queue-tab-btn");
+  if (queueBtn) queueBtn.classList.add("active");
+
+  const npGrid = document.getElementById("np-grid");
+  if (npGrid) {
+    npGrid.style.display = "none";
+    npGrid.classList.remove("open", "is-open", "queue-mode", "is-queue");
+  }
+
+  if (typeof renderQueueInTrackList === "function") {
+    renderQueueInTrackList();
+  }
+
+  const pipWin = typeof trackListPipWindow !== "undefined" ? trackListPipWindow : null;
+  if (typeof toggleTrackListPip === "function") {
+    if (!pipWin || pipWin.closed) {
+      toggleTrackListPip(true);
+    }
+    setTimeout(() => {
+      queueTabActive = true;
+      if (typeof renderQueueInTrackList === "function") {
+        renderQueueInTrackList();
+      }
+      const activePip = typeof trackListPipWindow !== "undefined" ? trackListPipWindow : null;
+      const pipList = activePip && !activePip.closed
+        ? activePip.document.getElementById("track-list")
+        : null;
+      if (pipList) delete pipList.dataset.lastHtml;
+      if (typeof syncTrackListPip === "function") syncTrackListPip(true);
+    }, 60);
+  }
+}
+
+function closePlayerModeQueueModal() {
+  const modal = document.getElementById("play-mode-queue-modal");
+  if (modal) modal.remove();
+}
+
+function openPlayerModeQueueModal(initialMode = "queue") {
+  const forceTracks = initialMode === "tracks";
+  const npGrid = document.getElementById("np-grid");
+  if (npGrid) {
+    npGrid.style.display = "none";
+    npGrid.classList.remove("open", "is-open", "queue-mode", "is-queue");
+  }
+
+  if (forceTracks) {
+    queueTabActive = false;
+    const queueBtn = document.getElementById("songs-queue-tab-btn");
+    if (queueBtn) queueBtn.classList.remove("active");
+    if (typeof renderTracks === "function") renderTracks();
+  } else if (typeof queueTabButtonClick === "function") {
+    if (!queueTabActive) queueTabButtonClick(true);
+    else if (typeof renderQueueInTrackList === "function") renderQueueInTrackList();
+  } else {
+    queueTabActive = true;
+    if (typeof renderQueueInTrackList === "function") {
+      renderQueueInTrackList();
+    }
+  }
+
+  const queueBtn = document.getElementById("songs-queue-tab-btn");
+  if (queueBtn) queueBtn.classList.toggle("active", !forceTracks);
+
+  const existing = document.getElementById("play-mode-queue-modal");
+  if (existing) {
+    existing.remove();
+    return;
+  }
+
+  const pipW = (typeof pipWindow !== "undefined" && pipWindow && !pipWindow.closed)
+    ? (pipWindow.outerWidth || pipWindow.innerWidth || 584)
+    : 584;
+  const winW = Math.round(pipW);
+  const winH = 540;
+
+  const overlay = document.createElement("div");
+  overlay.id = "play-mode-queue-modal";
+  overlay.style.cssText = "position:fixed;inset:0;z-index:10050;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(6,8,12,0.72);backdrop-filter:blur(1px);";
+
+  const modal = document.createElement("div");
+  modal.className = "pip-body pm-queue-modal";
+  modal.style.cssText = `position:relative;width:min(${winW}px,96vw);height:min(${winH}px,92vh);border-radius:var(--r-md);border:1px solid var(--line);overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.8);display:flex;flex-direction:column;background:var(--backgroundGrad);`;
+
+  const modalStyle = document.createElement("style");
+  modalStyle.id = "pm-queue-modal-style";
+  modalStyle.textContent = `
+    #play-mode-queue-modal .pip-track-scroll {
+      overflow-y:auto !important;
+      overflow-x:hidden !important;
+    }
+    #play-mode-queue-modal .pip-track-scroll .np-grid-list,
+    #play-mode-queue-modal .pip-track-scroll #track-list {
+      display:grid !important;
+      grid-template-columns:repeat(auto-fill,minmax(60px,1fr)) !important;
+      gap:6px !important;
+      align-content:start;
+      width:100%;
+      min-height:0 !important;
+      height:auto !important;
+      max-height:none !important;
+      overflow:visible !important;
+      padding-bottom:12px;
+    }
+    #play-mode-queue-modal .pip-track-scroll .track img {
+      width:48px !important;
+      height:48px !important;
+      object-fit:cover;
+      border-radius:var(--r-sm);
+      flex-shrink:0;
+    }
+    #play-mode-queue-modal .pip-track-scroll .track-meta {
+      min-width:0;
+      overflow:hidden;
+    }
+    #play-mode-queue-modal .pip-track-scroll .track-name {
+      white-space:nowrap;
+      overflow:hidden;
+      text-overflow:ellipsis;
+      font-size:10px;
+      font-weight:600;
+      line-height:1.2;
+    }
+    #play-mode-queue-modal .pip-track-scroll .track-artists {
+      white-space:nowrap;
+      overflow:hidden;
+      text-overflow:ellipsis;
+      font-size:9px;
+      color:var(--scndry1);
+      line-height:1.2;
+    }
+  `;
+  modal.appendChild(modalStyle);
+
+  const wrap = document.createElement("div");
+  wrap.className = "pip-track-list-wrap";
+  wrap.style.cssText = "display:flex;flex-direction:column;gap:6px;width:100%;height:100%;min-height:0;padding:6px;overflow:hidden;background:var(--backgroundGrad);box-sizing:border-box;";
+
+  const titleBar = document.createElement("div");
+  titleBar.className = "pip-track-title-bar";
+  titleBar.style.cssText = "display:flex;align-items:center;gap:8px;min-width:0;width:100%;padding:5px 8px;border-radius:var(--r-sm);background:var(--prmry3rad);border:1px solid var(--line);flex-shrink:0;position:relative;";
+
+  const srcName = (typeof getPlaybackSource === "function" && getPlaybackSource()) || (typeof sourceName === "function" ? sourceName() : "");
+  const srcEntry = (typeof PLAYLISTS !== "undefined" && PLAYLISTS[srcName]) || (typeof cache !== "undefined" && cache[srcName]) || null;
+  const coverSrc = (srcEntry && srcEntry.image) || (typeof PLACEHOLDER !== "undefined" ? PLACEHOLDER : "");
+
+  const titleImg = document.createElement("img");
+  titleImg.alt = "";
+  titleImg.style.cssText = `width:22px;height:22px;border-radius:4px;object-fit:cover;flex-shrink:0;border:1px solid var(--line);display:${coverSrc ? "block" : "none"};`;
+  if (coverSrc) titleImg.src = coverSrc;
+
+  const titleText = document.createElement("span");
+  titleText.className = "pip-track-title-text";
+  titleText.textContent = "Queue";
+  titleText.style.cssText = "flex:1 1 0;min-width:0;font-size:12px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;";
+
+  const pickerBadge = document.createElement("button");
+  pickerBadge.type = "button";
+  pickerBadge.title = "Select playlist";
+  pickerBadge.style.cssText = "width:22px;height:22px;padding:0;border-radius:4px;border:1px solid var(--line);background:var(--surface-2);overflow:hidden;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;";
+
+  const pickerImg = document.createElement("img");
+  pickerImg.alt = "";
+  pickerImg.style.cssText = "width:100%;height:100%;object-fit:cover;display:block;";
+  const syncPickerCover = () => {
+    const activeName = typeof sourceName === "function" ? sourceName() : "";
+    const activeEntry = (typeof PLAYLISTS !== "undefined" && PLAYLISTS[activeName]) || (typeof cache !== "undefined" && cache[activeName]) || null;
+    const imgUrl = (activeEntry && activeEntry.image) || coverSrc || "";
+    pickerImg.src = imgUrl;
+    pickerImg.style.display = imgUrl ? "block" : "none";
+    titleImg.src = imgUrl;
+    titleImg.style.display = imgUrl ? "block" : "none";
+  };
+  syncPickerCover();
+  pickerBadge.appendChild(pickerImg);
+
+  pickerBadge.addEventListener("click", ev => {
+    ev.stopPropagation();
+    const oldPicker = modal.querySelector("#pm-playlist-picker");
+    if (oldPicker) {
+      oldPicker.remove();
+      return;
+    }
+    const picker = document.createElement("div");
+    picker.id = "pm-playlist-picker";
+    picker.style.cssText = "position:absolute;top:38px;right:38px;z-index:9999;display:grid;grid-template-columns:repeat(auto-fill,minmax(34px,1fr));gap:4px;padding:6px;width:min(240px,calc(100% - 48px));max-height:190px;overflow-y:auto;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-sm);";
+
+    const names = typeof gridOrder === "function"
+      ? [...new Set([...gridOrder("source"), ...(typeof SOURCE_CANDIDATES !== "undefined" ? SOURCE_CANDIDATES : [])])]
+      : Object.keys(typeof PLAYLISTS !== "undefined" ? PLAYLISTS : {});
+    const currentListName = typeof sourceName === "function" ? sourceName() : "";
+
+    for (const name of names) {
+      const entry = (typeof PLAYLISTS !== "undefined" && PLAYLISTS[name]) || (typeof cache !== "undefined" && cache[name]);
+      if (!entry) continue;
+      const pBtn = document.createElement("button");
+      pBtn.type = "button";
+      pBtn.title = entry.label || name;
+      pBtn.style.cssText = `width:34px;height:34px;padding:0;border-radius:4px;overflow:hidden;cursor:pointer;background:var(--bg);border:1px solid ${name === currentListName ? "var(--prmry1)" : "var(--line)"};`;
+      const pImg = document.createElement("img");
+      pImg.alt = "";
+      pImg.style.cssText = "width:100%;height:100%;object-fit:cover;display:block;";
+      const imgUrl = entry.image || (typeof cache !== "undefined" && cache[name] && cache[name].image) || (typeof PLACEHOLDER !== "undefined" ? PLACEHOLDER : "");
+      if (imgUrl) pImg.src = imgUrl;
+      pBtn.appendChild(pImg);
+      pBtn.addEventListener("click", async e => {
+        e.stopPropagation();
+        picker.remove();
+        if (typeof selectSource === "function") {
+          await selectSource(name, false, false);
+        }
+        syncPickerCover();
+        paintModalContent();
+      });
+      picker.appendChild(pBtn);
+    }
+
+    modal.appendChild(picker);
+    const closePicker = closeEv => {
+      if (!picker.contains(closeEv.target) && !pickerBadge.contains(closeEv.target)) {
+        picker.remove();
+        document.removeEventListener("click", closePicker);
+      }
+    };
+    setTimeout(() => document.addEventListener("click", closePicker), 0);
+  });
+
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.className = "outline-btn";
+  closeBtn.style.cssText = "width:24px;height:24px;padding:0;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;";
+  closeBtn.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+  closeBtn.addEventListener("click", closePlayerModeQueueModal);
+
+  titleBar.append(titleImg, titleText, pickerBadge, closeBtn);
+
+  const toolbar = typeof buildTrackListToolbar === "function" ? buildTrackListToolbar(document) : null;
+  if (toolbar) toolbar.style.flexShrink = "0";
+
+  const scroller = document.createElement("div");
+  scroller.id = "pip-track-scroll";
+  scroller.className = "pip-track-scroll";
+  scroller.style.cssText = "flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;display:block;";
+
+  const list = document.createElement("div");
+  list.id = "track-list";
+  list.className = "np-grid-list";
+  list.style.cssText = "display:grid;grid-template-columns:repeat(auto-fill,minmax(60px,1fr));gap:6px;align-content:start;width:100%;min-height:0;height:auto;max-height:none;overflow:visible;padding-bottom:12px;box-sizing:border-box;";
+
+  const selectedCards = new Set();
+  const selectedTracks = new Map();
+  let rangeAnchorIdx = null;
+  let selecting = false;
+  let justSelected = false;
+  let dismissBatchMenu = null;
+
+  const paintCardSelected = (card, isSel) => {
+    card.classList.toggle("batch-selected", isSel);
+    card.style.outline = isSel ? "2px solid var(--prmry1)" : "";
+    card.style.outlineOffset = isSel ? "-2px" : "";
+    card.style.background = isSel ? "var(--surface-2)" : "";
+  };
+
+  const clearBatchSelection = () => {
+    for (const c of selectedCards) paintCardSelected(c, false);
+    selectedCards.clear();
+    selectedTracks.clear();
+    modal.querySelectorAll("#batch-context-menu").forEach(m => m.remove());
+    if (dismissBatchMenu) {
+      document.removeEventListener("click", dismissBatchMenu);
+      document.removeEventListener("contextmenu", dismissBatchMenu);
+      dismissBatchMenu = null;
+    }
+  };
+
+  const openBatchContextMenu = (x, y, activeName) => {
+    modal.querySelectorAll("#batch-context-menu").forEach(m => m.remove());
+    const items = [...selectedTracks.values()];
+    if (!items.length) return;
+
+    const menu = document.createElement("div");
+    menu.id = "batch-context-menu";
+    menu.className = "track-context-menu";
+    menu.style.cssText = "position:fixed;z-index:10070;";
+
+    const header = document.createElement("div");
+    header.style.cssText = "padding:6px 12px;font-size:12px;font-weight:600;color:var(--muted);border-bottom:1px solid var(--line);";
+    header.textContent = items.length + (items.length === 1 ? " song selected" : " songs selected");
+
+    const addBtn = document.createElement("button");
+    addBtn.type = "button";
+    addBtn.innerHTML = '<i class="fa-solid fa-plus"></i><span>Add to queue</span>';
+    addBtn.addEventListener("click", ev => {
+      ev.stopPropagation();
+      for (let i = items.length - 1; i >= 0; i--) {
+        if (typeof enqueueNext === "function") enqueueNext({ ...items[i], _queueKind: "manual" });
+      }
+      if (typeof setFeedback === "function") setFeedback("added " + items.length + " songs to queue", false);
+      clearBatchSelection();
+      paintModalContent();
+    });
+
+    const hideBtn = document.createElement("button");
+    hideBtn.type = "button";
+    hideBtn.innerHTML = '<i class="fa-solid fa-eye-slash"></i><span>Filter songs</span>';
+    hideBtn.addEventListener("click", ev => {
+      ev.stopPropagation();
+      for (const t of items) {
+        if (typeof setHidden === "function") setHidden(activeName, t.uri, true);
+      }
+      clearBatchSelection();
+      if (typeof renderTracks === "function") renderTracks();
+      if (typeof renderGrid === "function") renderGrid();
+      paintModalContent();
+    });
+
+    menu.append(header, addBtn, hideBtn);
+
+    if (items.some(t => typeof isHidden === "function" && isHidden(activeName, t.uri))) {
+      const unhideBtn = document.createElement("button");
+      unhideBtn.type = "button";
+      unhideBtn.innerHTML = '<i class="fa-solid fa-eye"></i><span>Unfilter songs</span>';
+      unhideBtn.addEventListener("click", ev => {
+        ev.stopPropagation();
+        for (const t of items) {
+          if (typeof setHidden === "function") setHidden(activeName, t.uri, false);
+        }
+        clearBatchSelection();
+        if (typeof renderTracks === "function") renderTracks();
+        if (typeof renderGrid === "function") renderGrid();
+        paintModalContent();
+      });
+      menu.appendChild(unhideBtn);
+    }
+
+    modal.appendChild(menu);
+    const rect = menu.getBoundingClientRect();
+    const mRect = modal.getBoundingClientRect();
+    const left = Math.min(x - mRect.left, mRect.width - rect.width - 8);
+    const top = Math.min(y - mRect.top, mRect.height - rect.height - 8);
+    menu.style.left = Math.max(8, left) + "px";
+    menu.style.top = Math.max(8, top) + "px";
+
+    dismissBatchMenu = closeEv => {
+      if (!menu.contains(closeEv.target)) clearBatchSelection();
+    };
+    setTimeout(() => {
+      if (!dismissBatchMenu) return;
+      document.addEventListener("click", dismissBatchMenu);
+      document.addEventListener("contextmenu", dismissBatchMenu);
+    }, 50);
+  };
+
+  const bindAddBadge = (card, track, activeName) => {
+    const addBadge = document.createElement("button");
+    addBadge.type = "button";
+    addBadge.title = "Add to queue";
+    addBadge.innerHTML = '<i class="fa-solid fa-plus"></i>';
+    addBadge.className = "np-badge np-badge-dark-left queue-add-badge";
+    addBadge.style.cssText = "left:0;right:auto;border-radius:0 0 5px 0;z-index:3;";
+    addBadge.addEventListener("pointerdown", ev => {
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      ev.stopImmediatePropagation();
+      justSelected = true;
+      if (typeof enqueueNext === "function") enqueueNext({ ...track, _queueKind: "manual" });
+      if (typeof syncTrackListPip === "function") syncTrackListPip(true);
+      paintModalContent();
+      setTimeout(() => { justSelected = false; }, 150);
+    });
+    addBadge.addEventListener("click", ev => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      ev.stopImmediatePropagation();
+    });
+    card.appendChild(addBadge);
+    if (activeName && typeof isHidden === "function" && isHidden(activeName, track.uri)) {
+      addBadge.style.display = "none";
+    }
+  };
+
+  const readDotRatingFilter = () => {
+    if (typeof ratingDot3Filter !== "undefined" && ratingDot3Filter) return "dot3";
+    if (typeof ratingDot2Filter !== "undefined" && ratingDot2Filter) return "dot2";
+    return "all";
+  };
+
+  const matchesDotRating = (track, filterVal) => {
+    if (!filterVal || filterVal === "all") return true;
+    const listName = filterVal === "dot3"
+      ? (typeof RATING_LIST_3_NAME !== "undefined" ? RATING_LIST_3_NAME : "")
+      : (typeof RATING_LIST_2_NAME !== "undefined" ? RATING_LIST_2_NAME : "");
+    if (!listName) return true;
+    if (typeof getRatingListEntry === "function") {
+      const entry = getRatingListEntry(listName);
+      const tracks = (entry && Array.isArray(entry.tracks)) ? entry.tracks : [];
+      return tracks.some(t => t && (t.uri === track.uri || (typeof sameRecording === "function" && sameRecording(t, track))));
+    }
+    if (typeof getSongRating === "function") {
+      return getSongRating(track.uri) >= (filterVal === "dot3" ? 3 : 2);
+    }
+    return true;
+  };
+
+  const paintModalContent = () => {
+    clearBatchSelection();
+    const isQueue = typeof queueTabActive !== "undefined" && Boolean(queueTabActive);
+    const activeName = typeof sourceName === "function" ? sourceName() : "";
+    titleText.textContent = isQueue ? "Queue" : (activeName || "Tracks");
+
+    const slot = toolbar ? toolbar.querySelector("#pip-queue-toolbar-slot") : null;
+    const qBtn = toolbar ? toolbar.querySelector("#pip-queue-view-btn") : null;
+    if (qBtn) {
+      qBtn.classList.toggle("on", isQueue);
+      qBtn.classList.toggle("active", isQueue);
+    }
+
+    const filterStageVal = typeof songHiddenFilter !== "undefined"
+      ? songHiddenFilter
+      : (toolbar && toolbar.querySelector("#pip-track-filter")?.value) || "all";
+    toolbar?.querySelectorAll("#pip-track-filter-stages button").forEach(b => {
+      b.classList.toggle("active", b.dataset.value === filterStageVal);
+    });
+
+    const dotFilterVal = readDotRatingFilter();
+    const searchVal = (toolbar && toolbar.querySelector(".songs-filter-input")?.value || "").trim().toLowerCase();
+    list.innerHTML = "";
+
+    if (isQueue) {
+      if (slot) {
+        slot.style.display = "flex";
+        slot.innerHTML = "";
+        if (typeof renderQueueToolbar === "function") {
+          renderQueueToolbar(slot, document);
+          const prepended = slot.querySelector(".queue-toolbar");
+          if (prepended) {
+            prepended.style.cssText = "display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px;width:100%;";
+            prepended.querySelectorAll("button").forEach(b => {
+              const txt = (b.textContent || "").trim().toLowerCase();
+              if (txt.includes("bulk")) {
+                b.addEventListener("click", ev => {
+                  ev.preventDefault();
+                  ev.stopPropagation();
+                  if (typeof openAddToQueuePanel === "function") openAddToQueuePanel(document);
+                }, { capture: true });
+              } else if (txt.includes("clear")) {
+                b.addEventListener("click", () => {
+                  setTimeout(paintModalContent, 20);
+                });
+              }
+            });
+          }
+        }
+      }
+
+      const upcoming = typeof queueUpcoming === "function" ? queueUpcoming(50) : [];
+      const manualList = Array.isArray(manualQueue) ? manualQueue.filter(t => t && t.uri) : [];
+      const items = [
+        ...manualList.map((t, idx) => ({ ...t, _queueKind: "manual", _manualIndex: idx })),
+        ...upcoming
+          .filter(t => t && t.uri && t._queueKind !== "manual")
+          .map((t, idx) => ({ ...t, _queueKind: t._queueKind || "auto", _autoIndex: idx }))
+      ];
+
+      items.forEach((t, i) => {
+        const text = `${t.name || ""} ${t.artists || ""}`.toLowerCase();
+        if (searchVal && !text.includes(searchVal)) return;
+        const hidden = typeof isHidden === "function" && t.uri ? isHidden(activeName, t.uri) : false;
+        if (filterStageVal === "hidden" && !hidden) return;
+        if (filterStageVal === "unhidden" && hidden) return;
+        if (!matchesDotRating(t, dotFilterVal)) return;
+        const isManual = t._queueKind === "manual";
+        const isCurrent = Boolean(
+          (typeof currentTrack !== "undefined" && currentTrack && currentTrack.uri && t.uri === currentTrack.uri) ||
+          (typeof currentTrack !== "undefined" && currentTrack && typeof sameRecording === "function" && sameRecording(t, currentTrack))
+        );
+        const card = document.createElement("div");
+        card.className = "track" + (isCurrent ? " current" : "") + (isManual ? " pinned manual-queued" : "") + (hidden ? " dimmed" : "");
+        card.dataset.uri = t.uri || "";
+        card.dataset.index = String(i);
+        card.innerHTML =
+          (t.image ? `<img src="${t.image}" alt="" loading="lazy">` : "") +
+          `<div class="track-meta"><div class="track-name">${t.name || ""}</div><div class="track-artists">${t.artists || ""}</div></div>`;
+        const itemTrack = { ...t, _queueKind: isManual ? "manual" : "auto" };
+        if (typeof attachQueueCardHandlers === "function") {
+          attachQueueCardHandlers(card, itemTrack, list, document, window);
+        }
+        const remBadge = document.createElement("button");
+        remBadge.type = "button";
+        remBadge.title = "Remove from queue";
+        remBadge.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+        remBadge.className = "np-badge queue-remove-badge";
+        remBadge.style.cssText = "top:0;right:0;left:auto;bottom:auto;border-radius:0 0 0 5px;z-index:3;";
+        remBadge.addEventListener("pointerdown", ev => {
+          if (ev.button !== 0) return;
+          ev.preventDefault();
+          ev.stopPropagation();
+          ev.stopImmediatePropagation();
+          const src = (typeof getPlaybackSource === "function" && getPlaybackSource()) || (typeof sourceName === "function" ? sourceName() : "");
+          if (!window._removedQueueUris) window._removedQueueUris = new Set();
+          if (isManual) {
+            if (Array.isArray(manualQueue)) {
+              if (Number.isInteger(t._manualIndex) && manualQueue[t._manualIndex]) {
+                manualQueue.splice(t._manualIndex, 1);
+              } else {
+                const mIdx = manualQueue.findIndex(x => x && x.uri === itemTrack.uri);
+                if (mIdx !== -1) manualQueue.splice(mIdx, 1);
+              }
+              if (typeof saveManualQueue === "function") saveManualQueue();
+            }
+          } else {
+            window._removedQueueUris.add(itemTrack.uri);
+            if (typeof shuffleQueue !== "undefined" && Array.isArray(shuffleQueue)) {
+              shuffleQueue = shuffleQueue.filter(u => u !== itemTrack.uri);
+            }
+            if (typeof removeUriFromUpcoming === "function") {
+              removeUriFromUpcoming(src, itemTrack.uri);
+            }
+          }
+          if (typeof syncQueueViews === "function") syncQueueViews();
+          if (typeof syncTrackListPip === "function") syncTrackListPip(true);
+          paintModalContent();
+        });
+        remBadge.addEventListener("click", ev => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          ev.stopImmediatePropagation();
+        });
+        card.appendChild(remBadge);
+        list.appendChild(card);
+      });
+    } else {
+      if (slot) {
+        slot.style.display = "none";
+        slot.innerHTML = "";
+      }
+
+      const rawTracks = (typeof cache !== "undefined" && cache[activeName] && Array.isArray(cache[activeName].tracks))
+        ? cache[activeName].tracks
+        : (typeof getDisplayTracks === "function" ? getDisplayTracks(activeName) : []);
+      const curUri = typeof currentTrackUri === "function" ? currentTrackUri() : "";
+
+      rawTracks.forEach((t, i) => {
+        if (!t || !t.uri) return;
+        const isLocalFile = typeof isSpotifyLocalTrack === "function" && isSpotifyLocalTrack(t);
+        const hidden = (typeof isHidden === "function" && isHidden(activeName, t.uri)) || isLocalFile;
+        if (filterStageVal === "hidden" && !hidden) return;
+        if (filterStageVal === "unhidden" && hidden) return;
+        if (!matchesDotRating(t, dotFilterVal)) return;
+        const text = `${t.name || ""} ${t.artists || ""}`.toLowerCase();
+        if (searchVal && !text.includes(searchVal)) return;
+
+        const isCurrent = Boolean(
+          t.uri === curUri ||
+          (typeof currentTrack !== "undefined" && currentTrack && typeof sameRecording === "function" && sameRecording(t, currentTrack))
+        );
+        const card = document.createElement("div");
+        card.className = "track" + (isCurrent ? " current" : "") + (hidden ? " dimmed" : "");
+        card.dataset.uri = t.uri;
+        card.dataset.index = String(i);
+        card.innerHTML =
+          (t.image ? `<img src="${t.image}" alt="" loading="lazy">` : "") +
+          `<div class="track-meta"><div class="track-name">${t.name || ""}</div><div class="track-artists">${t.artists || ""}</div></div>`;
+
+        if (!hidden) {
+          bindAddBadge(card, t, activeName);
+        } else {
+          const hideToggle = document.createElement("button");
+          hideToggle.type = "button";
+          hideToggle.title = "Unhide song";
+          hideToggle.className = "np-badge track-unhide";
+          hideToggle.style.cssText = "top:0;right:0;left:auto;bottom:auto;border-radius:0 0 0 5px;display:inline-flex;align-items:center;justify-content:center;padding:0;line-height:1;z-index:3;";
+          hideToggle.innerHTML = '<i class="fa-solid fa-eye" style="font-size:10px;"></i>';
+          hideToggle.addEventListener("click", ev => {
+            ev.stopPropagation();
+            if (typeof setHidden === "function") setHidden(activeName, t.uri, false);
+            if (typeof renderTracks === "function") renderTracks();
+            if (typeof renderGrid === "function") renderGrid();
+            paintModalContent();
+          });
+          card.appendChild(hideToggle);
+        }
+
+        card.addEventListener("pointerdown", ev => {
+          if (ev.button !== 0 || ev.target.closest(".track-unhide, .queue-add-badge, .queue-remove-badge")) return;
+          const startX = ev.clientX;
+          const startY = ev.clientY;
+          let dragging = false;
+          let lastX = ev.clientX;
+          let lastY = ev.clientY;
+          const visited = new Set();
+
+          const toggleSel = (c, tr) => {
+            if (selectedCards.has(c)) {
+              paintCardSelected(c, false);
+              selectedCards.delete(c);
+              selectedTracks.delete(tr.uri);
+            } else {
+              paintCardSelected(c, true);
+              selectedCards.add(c);
+              selectedTracks.set(tr.uri, tr);
+            }
+          };
+
+          const onMove = moveEv => {
+            lastX = moveEv.clientX;
+            lastY = moveEv.clientY;
+            if (!dragging) {
+              if (Math.hypot(moveEv.clientX - startX, moveEv.clientY - startY) < 8) return;
+              clearBatchSelection();
+              dragging = true;
+              selecting = true;
+              justSelected = true;
+              toggleSel(card, t);
+              visited.add(card);
+            }
+            if (moveEv.cancelable) moveEv.preventDefault();
+            const under = document.elementFromPoint(lastX, lastY);
+            const targetCard = under && under.closest("#play-mode-queue-modal #track-list .track");
+            if (targetCard && !visited.has(targetCard)) {
+              const tIdx = Number(targetCard.dataset.index);
+              const tTrack = rawTracks[tIdx];
+              if (tTrack) {
+                visited.add(targetCard);
+                toggleSel(targetCard, tTrack);
+              }
+            }
+          };
+
+          const onUp = () => {
+            document.removeEventListener("pointermove", onMove);
+            document.removeEventListener("pointerup", onUp);
+            document.removeEventListener("pointercancel", onUp);
+            if (selecting) {
+              selecting = false;
+              if (selectedTracks.size > 0) openBatchContextMenu(lastX, lastY, activeName);
+              setTimeout(() => { justSelected = false; }, 150);
+            }
+          };
+
+          document.addEventListener("pointermove", onMove, { passive: false });
+          document.addEventListener("pointerup", onUp);
+          document.addEventListener("pointercancel", onUp);
+        });
+
+        card.addEventListener("dblclick", ev => {
+          if (ev.target.closest(".track-unhide, .queue-add-badge, .queue-remove-badge")) return;
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (rangeAnchorIdx === null) {
+            rangeAnchorIdx = i;
+            clearBatchSelection();
+            paintCardSelected(card, true);
+            selectedCards.add(card);
+            selectedTracks.set(t.uri, t);
+            if (typeof setFeedback === "function") setFeedback("Range start set at #" + (i + 1) + " — double-tap another song", false);
+          } else {
+            const from = Math.max(0, Math.min(rangeAnchorIdx, i));
+            const to = Math.min(rawTracks.length - 1, Math.max(rangeAnchorIdx, i));
+            rangeAnchorIdx = null;
+            clearBatchSelection();
+            list.querySelectorAll(".track").forEach(c => {
+              const ci = Number(c.dataset.index);
+              const ct = rawTracks[ci];
+              if (ci >= from && ci <= to && ct) {
+                paintCardSelected(c, true);
+                selectedCards.add(c);
+                selectedTracks.set(ct.uri, ct);
+              }
+            });
+            openBatchContextMenu(ev.clientX, ev.clientY, activeName);
+          }
+        });
+
+        card.addEventListener("contextmenu", ev => {
+          ev.preventDefault();
+          if (selecting || justSelected || selectedTracks.size > 0) return;
+          if (typeof openTrackContextMenu === "function") {
+            openTrackContextMenu(ev.clientX, ev.clientY, t);
+          }
+        });
+
+        if (typeof attachTrackTouchHold === "function") {
+          attachTrackTouchHold(card, t);
+        }
+
+        card.addEventListener("click", async () => {
+          if (justSelected) return;
+          try {
+            if (typeof setPlaybackSource === "function") setPlaybackSource(activeName);
+            if (typeof resetShuffleQueue === "function") resetShuffleQueue(activeName, t.uri);
+            if (typeof changedPlayingNow === "function") changedPlayingNow();
+            const token = typeof getToken === "function" ? await getToken() : "";
+            currentTrack = t;
+            if (typeof playFromGesture === "function") await playFromGesture(t, token);
+            if (typeof updatePlayerBar === "function") updatePlayerBar(t);
+            if (typeof highlightTracks === "function") highlightTracks();
+            if (typeof markGridHasTrack === "function") markGridHasTrack();
+            if (typeof schedulePreviewAfterPlay === "function") schedulePreviewAfterPlay(t);
+            paintModalContent();
+          } catch (err) {
+            if (typeof setFeedback === "function") setFeedback(err.message, true);
+          }
+        });
+
+        list.appendChild(card);
+      });
+    }
+  };
+
+  if (toolbar) {
+    const qBtn = toolbar.querySelector("#pip-queue-view-btn");
+    if (qBtn) {
+      qBtn.addEventListener("click", e => {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const nextQueue = !(typeof queueTabActive !== "undefined" && queueTabActive);
+        queueTabActive = nextQueue;
+        const mainQueueBtn = document.getElementById("songs-queue-tab-btn");
+        if (mainQueueBtn) mainQueueBtn.classList.toggle("active", nextQueue);
+        if (nextQueue && typeof renderQueueInTrackList === "function") {
+          renderQueueInTrackList();
+        } else if (!nextQueue && typeof renderTracks === "function") {
+          renderTracks();
+        }
+        paintModalContent();
+      }, { capture: true });
+    }
+
+    toolbar.querySelectorAll("#pip-track-filter-stages button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        if (typeof songHiddenFilter !== "undefined") songHiddenFilter = btn.dataset.value;
+        const sel = toolbar.querySelector("#pip-track-filter");
+        if (sel) sel.value = btn.dataset.value;
+        paintModalContent();
+      }, { capture: true });
+    });
+
+    toolbar.querySelectorAll("[data-rating], [data-dots], .rating-dot, .dots-filter button, select[id*='rating'], select[id*='dot']").forEach(el => {
+      const evName = el.tagName === "SELECT" ? "change" : "click";
+      el.addEventListener(evName, () => {
+        const val = el.dataset.rating ?? el.dataset.dots ?? el.dataset.value ?? el.value ?? "";
+        if (typeof ratingFilter !== "undefined") ratingFilter = val;
+        if (typeof songRatingFilter !== "undefined") songRatingFilter = val;
+        if (typeof dotsFilter !== "undefined") dotsFilter = val;
+        setTimeout(paintModalContent, 0);
+      });
+    });
+
+    const dotBtn = toolbar.querySelector("#pip-cycle-dots-btn");
+    if (dotBtn) {
+      dotBtn.addEventListener("click", () => {
+        setTimeout(paintModalContent, 0);
+      });
+    }
+
+    const searchInput = toolbar.querySelector(".songs-filter-input");
+    if (searchInput) searchInput.addEventListener("input", paintModalContent);
+    const clearBtn = toolbar.querySelector(".songs-filter-clear");
+    if (clearBtn) {
+      clearBtn.addEventListener("click", () => {
+        if (searchInput) searchInput.value = "";
+        paintModalContent();
+      });
+    }
+  }
+
+  paintModalContent();
+
+  const queueSyncHooks = ["enqueueNext", "removeFromQueue", "clearManualQueue", "syncQueueViews"];
+  const restoredHooks = [];
+  for (const fnName of queueSyncHooks) {
+    const orig = window[fnName];
+    if (typeof orig !== "function" || orig._pmHooked) continue;
+    const wrapped = function (...args) {
+      const res = orig.apply(this, args);
+      if (overlay.isConnected) paintModalContent();
+      return res;
+    };
+    wrapped._pmHooked = true;
+    window[fnName] = wrapped;
+    restoredHooks.push([fnName, orig]);
+  }
+
+  const onQueueUpdated = () => {
+    if (overlay.isConnected) {
+      paintModalContent();
+    }
+  };
+  document.addEventListener("queue:updated", onQueueUpdated);
+  window.addEventListener("queue:updated", onQueueUpdated);
+  const origCloseModal = closePlayerModeQueueModal;
+  closePlayerModeQueueModal = () => {
+    document.removeEventListener("queue:updated", onQueueUpdated);
+    window.removeEventListener("queue:updated", onQueueUpdated);
+    for (const [fnName, orig] of restoredHooks) {
+      if (window[fnName] && window[fnName]._pmHooked) window[fnName] = orig;
+    }
+    origCloseModal();
+  };
+
+  scroller.appendChild(list);
+  wrap.append(titleBar);
+  if (toolbar) wrap.appendChild(toolbar);
+  wrap.appendChild(scroller);
+  modal.appendChild(wrap);
+  overlay.appendChild(modal);
+
+  overlay.addEventListener("click", ev => {
+    if (ev.target === overlay) closePlayerModeQueueModal();
+  });
+
+  document.body.appendChild(overlay);
+}
+
+function handleDequeueClick() {
+  const inPlayerMode = document.documentElement.classList.contains("pc-play-mode");
+  if (!inPlayerMode) {
+    if (typeof toggleNpPanel === "function") toggleNpPanel();
+    return;
+  }
+  openPlayerModeQueueModal();
+}
+
+
+function setPlayModeState(active) {
+  const isDesktop = window.matchMedia("(min-width: 641px)").matches;
+  const enabled = Boolean(active && isDesktop);
+  document.documentElement.classList.toggle("pc-play-mode", enabled);
+
+  let coverBg = document.getElementById("play-mode-cover-bg");
+  if (enabled) {
+    if (!coverBg) {
+      coverBg = document.createElement("div");
+      coverBg.id = "play-mode-cover-bg";
+      document.body.prepend(coverBg);
+    }
+    const syncCoverBg = () => {
+      const node = document.getElementById("play-mode-cover-bg");
+      if (!node || !document.documentElement.classList.contains("pc-play-mode")) return;
+      const imgUrl = (typeof currentTrack !== "undefined" && currentTrack && currentTrack.image) || "";
+      const nextBg = imgUrl ? `url("${imgUrl.replace(/"/g, "%22")}")` : "none";
+      if (node.dataset.bgUrl !== nextBg) {
+        node.dataset.bgUrl = nextBg;
+        node.style.backgroundImage = nextBg;
+      }
+      node.style.display = "block";
+    };
+    syncCoverBg();
+    if (!window._playModeCoverSyncBound) {
+      window._playModeCoverSyncBound = true;
+      const watchCoverBg = () => syncCoverBg();
+      document.addEventListener("track:changed", watchCoverBg);
+      window.addEventListener("track:changed", watchCoverBg);
+      window._playModeCoverTimer = setInterval(watchCoverBg, 2000);
+    }
+  } else {
+    if (window._playModeCoverTimer) {
+      clearInterval(window._playModeCoverTimer);
+      window._playModeCoverTimer = null;
+    }
+    window._playModeCoverSyncBound = false;
+    if (coverBg) {
+      coverBg.style.backgroundImage = "none";
+      delete coverBg.dataset.bgUrl;
+      coverBg.remove();
+    }
+  }
+
+  const hideTimers = window._playModeTimers || (window._playModeTimers = {});
+  const clearActivityTimers = () => {
+    clearTimeout(hideTimers.idle);
+    if (hideTimers.cleanup) {
+      hideTimers.cleanup();
+      hideTimers.cleanup = null;
+    }
+  };
+
+  if (enabled) {
+    if (typeof npPanel !== "undefined" && npPanel && typeof toggleNpPanel === "function") {
+      toggleNpPanel();
+    }
+    const npGridOpen = document.getElementById("np-grid");
+    if (npGridOpen) {
+      npGridOpen.style.display = "none";
+      npGridOpen.classList.remove("open", "is-open", "queue-mode", "is-queue");
+    }
+
+    sourcesCollapsed = true;
+    localStorage.setItem("sp_sources_collapsed", "1");
+    const sourceGrid = document.getElementById("source-grid");
+    if (sourceGrid) sourceGrid.style.display = "none";
+    const sourceBar = document.querySelector("#source-container .sources-bar");
+    if (sourceBar && typeof sourceBar._paintEdit === "function") sourceBar._paintEdit();
+
+    setTracksOpen(false);
+    const songsToggle = document.querySelector(".songs-row .fill-btn");
+    if (songsToggle) {
+      songsToggle.classList.remove("active");
+      songsToggle.innerHTML = '<span style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1;"><span style="display:inline-flex;align-items:center;gap:2px;"><i class="fa-solid fa-list"></i><i class="fa-solid fa-chevron-down"></i></span><span style="font-size:8px;line-height:1;text-align:center;">Songs</span></span>';
+    }
+    const closeSongsBtn = document.querySelector(".songs-header .preview-close-btn");
+    if (closeSongsBtn) closeSongsBtn.style.display = "none";
+
+    document.querySelectorAll(".preview-settings.open, .preview-settings.is-open, .preview-settings[data-open='true']").forEach(panel => {
+      panel.classList.remove("open", "is-open");
+      panel.dataset.prevDisplay = panel.style.display || "";
+      panel.style.display = "none";
+    });
+    const previewToggle = document.querySelector("[data-preview-settings-toggle], .preview-settings-toggle, #preview-settings-btn");
+    if (previewToggle) previewToggle.setAttribute("aria-expanded", "false");
+
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    }
+  } else if (document.fullscreenElement && document.exitFullscreen) {
+    closePlayerModeQueueModal();
+    document.exitFullscreen().catch(() => {});
+  }
+
+  const targets = [
+    document.getElementById("app-header"),
+    document.querySelector(".sources-bar"),
+    document.querySelector(".songs-header"),
+    ...document.querySelectorAll(".np-preset-pill, .np-preset-adj, .np-preset-fwd, .np-preset-back, .np-preview-badge"),
+    document.querySelector(".target-bar:not(.target-bottom)"),
+    document.getElementById("target-grid"),
+    document.querySelector(".target-bar.target-bottom"),
+    document.getElementById("bottom-version-footer")
+  ];
+
+  for (const node of targets) {
+    if (!node) continue;
+    if (enabled) {
+      if (!node.dataset.prevDisplay) {
+        node.dataset.prevDisplay = node.style.display || "";
+      }
+      node.style.display = "none";
+    } else if (Object.prototype.hasOwnProperty.call(node.dataset, "prevDisplay")) {
+      node.style.display = node.dataset.prevDisplay;
+      delete node.dataset.prevDisplay;
+    } else {
+      node.style.display = "";
+    }
+  }
+
+  const host = (el && el.main) || document.body;
+  if (enabled) {
+    if (!host.dataset.prevPlayStyle) {
+      host.dataset.prevPlayStyle = host.getAttribute("style") || "";
+    }
+    host.style.position = "fixed";
+    host.style.inset = "0";
+    host.style.width = "100vw";
+    host.style.height = "100dvh";
+    host.style.minHeight = "100dvh";
+    host.style.overflow = "hidden";
+    host.style.display = "flex";
+    host.style.flexDirection = "column";
+    host.style.justifyContent = "center";
+    host.style.alignItems = "center";
+    host.style.background = "transparent";
+    host.style.backgroundColor = "transparent";
+  } else if (Object.prototype.hasOwnProperty.call(host.dataset, "prevPlayStyle")) {
+    if (host.dataset.prevPlayStyle) {
+      host.setAttribute("style", host.dataset.prevPlayStyle);
+    } else {
+      host.removeAttribute("style");
+    }
+    delete host.dataset.prevPlayStyle;
+  }
+
+  document.querySelectorAll("#np-grid, .np-grid, .queue-drawer, .queue-panel, [data-queue-panel], .preview-settings").forEach(overlay => {
+    if (enabled) {
+      if (!overlay.dataset.prevOverlayStyle) {
+        overlay.dataset.prevOverlayStyle = overlay.getAttribute("style") || "";
+      }
+      overlay.style.position = "fixed";
+      overlay.style.zIndex = "9500";
+    } else if (Object.prototype.hasOwnProperty.call(overlay.dataset, "prevOverlayStyle")) {
+      if (overlay.dataset.prevOverlayStyle) {
+        overlay.setAttribute("style", overlay.dataset.prevOverlayStyle);
+      } else {
+        overlay.removeAttribute("style");
+      }
+      delete overlay.dataset.prevOverlayStyle;
+    }
+  });
+
+  let exitBtn = document.getElementById("play-mode-exit-btn");
+  clearActivityTimers();
+
+  if (enabled) {
+    if (!exitBtn) {
+      exitBtn = document.createElement("button");
+      exitBtn.type = "button";
+      exitBtn.id = "play-mode-exit-btn";
+      exitBtn.className = "preview-close-btn modalButtonTertiary";
+      exitBtn.innerHTML = '<i class="fa-solid fa-arrow-left"></i>';
+      exitBtn.title = "Exit Player Mode (Esc)";
+      exitBtn.addEventListener("click", () => setPlayModeState(false));
+    }
+    exitBtn.style.cssText = "position:fixed;left:16px;right:16px;bottom:16px;width:calc(100% - 32px);max-width:640px;margin:0 auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;z-index:9999;opacity:0;pointer-events:none;transition:opacity 0.2s ease;";
+    document.body.appendChild(exitBtn);
+
+    const revealExitBtn = () => {
+      exitBtn.style.opacity = "1";
+      exitBtn.style.pointerEvents = "auto";
+      document.documentElement.classList.remove("pc-play-mode-cursor-hidden");
+      clearTimeout(hideTimers.idle);
+      hideTimers.idle = setTimeout(() => {
+        exitBtn.style.opacity = "0";
+        exitBtn.style.pointerEvents = "none";
+        document.documentElement.classList.add("pc-play-mode-cursor-hidden");
+      }, 6000);
+    };
+
+    const onMouseMove = () => revealExitBtn();
+    const onKeyDown = e => {
+      if (e.key === "Escape") {
+        setPlayModeState(false);
+      } else {
+        revealExitBtn();
+      }
+    };
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement && document.documentElement.classList.contains("pc-play-mode")) {
+        setPlayModeState(false);
+      }
+    };
+
+    document.addEventListener("mousemove", onMouseMove, { passive: true });
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    hideTimers.cleanup = () => {
+      document.removeEventListener("mousemove", onMouseMove);
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
+      document.documentElement.classList.remove("pc-play-mode-cursor-hidden");
+    };
+  } else if (exitBtn) {
+    exitBtn.remove();
+    document.documentElement.classList.remove("pc-play-mode-cursor-hidden");
+  }
+
+  const playModeBtn = document.getElementById("play-mode-btn");
+  if (playModeBtn) playModeBtn.classList.toggle("on", enabled);
+}
+
 function setBootPlaylistProgress(loaded, total) {
+  if (typeof OFFLINE !== "undefined" && OFFLINE) {
+    window._bootDone = true;
+    window._bootStepTotal = 0;
+    window._bootStepCount = 0;
+    window._bootMaxRatio = 1;
+    clearTimeout(window._bootAuraClearTimer);
+    document.documentElement.classList.remove("boot-loading");
+    document.querySelectorAll(".boot-loading").forEach(n => n.classList.remove("boot-loading"));
+    const artWrap = document.querySelector("#player-view .np-art-wrap");
+    const playingFrom = document.getElementById("np-playing-from");
+    if (artWrap) {
+      artWrap.setAttribute("aria-busy", "false");
+      artWrap.removeAttribute("data-boot-progress");
+    }
+    if (playingFrom) {
+      delete playingFrom.dataset.bootUpdating;
+      playingFrom.style.removeProperty("--boot-pct");
+      if (typeof paintPlayingFromLabel === "function") paintPlayingFromLabel();
+    }
+    return;
+  }
   const rawLoaded = Number(loaded);
   const rawTotal = Number(total);
   const localCount = Array.isArray(window.localPlaylists)

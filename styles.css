@@ -1,5 +1,6 @@
 :root {
   --bg: #080808;
+  --bg-layer: var(--bg);
   --surface: #070708;
   --surface-2: #0f1013;
   --line: rgb(24, 44, 30);
@@ -56,6 +57,49 @@
   color-scheme: dark;
 }
 
+html.pc-play-mode {
+    --bg-layer: transparent;
+    background-color: transparent;
+    animation: none;
+}
+
+html.pc-play-mode,
+html.pc-play-mode body {
+    background: transparent;
+}
+
+#play-mode-cover-bg {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: -2;
+    pointer-events: none;
+    background-size: cover;
+    background-position: center;
+    filter: blur(28px) saturate(1.35) brightness(0.65);
+    transform: translate3d(0, 0, 0) scale(1.18);
+    contain: strict;
+    backface-visibility: hidden;
+}
+
+html.pc-play-mode #play-mode-cover-bg {
+    display: block;
+    animation: cover-drift 24s ease-in-out infinite alternate;
+    will-change: transform;
+}
+
+@keyframes cover-drift {
+    0% {
+        transform: translate3d(-1.5%, -1%, 0) scale(1.18);
+    }
+    50% {
+        transform: translate3d(1.2%, 1.5%, 0) scale(1.21);
+    }
+    100% {
+        transform: translate3d(1.5%, -1.2%, 0) scale(1.2);
+    }
+}
+
 @keyframes ani-your_css_selector_here {
     0% {
         --x-0: 93%;
@@ -98,6 +142,65 @@
         --y-9: 19%;
         --s-start-9: 18.597054544690312%;
         --s-end-9: 31%;
+        --c-2: var(--prmry3);
+        --c-3: var(--prmry3);
+        --c-4: var(--scndry2);
+        --c-5: var(--prmry3);
+        --c-6: var(--trtry2);
+        --c-7: var(--scndry2);
+        --c-8: var(--prmry3);
+        --c-9: var(--prmry4);
+    }
+
+    50% {
+        --x-0: 42%;
+        --y-0: 36%;
+        --s-start-0: 6%;
+        --s-end-0: 52%;
+        --x-1: 78%;
+        --y-1: 68%;
+        --s-start-1: 5%;
+        --s-end-1: 52%;
+        --x-2: 4%;
+        --y-2: 96%;
+        --s-start-2: 3%;
+        --s-end-2: 28%;
+        --x-3: 35%;
+        --y-3: 89%;
+        --s-start-3: 3%;
+        --s-end-3: 38%;
+        --x-4: 28%;
+        --y-4: 76%;
+        --s-start-4: 3.5%;
+        --s-end-4: 36%;
+        --x-5: 66%;
+        --y-5: 84%;
+        --s-start-5: 3%;
+        --s-end-5: 30%;
+        --x-6: 103%;
+        --y-6: 35%;
+        --s-start-6: 8%;
+        --s-end-6: 40%;
+        --x-7: 101%;
+        --y-7: -10%;
+        --s-start-7: 4%;
+        --s-end-7: 18%;
+        --x-8: 99%;
+        --y-8: 38%;
+        --s-start-8: 3%;
+        --s-end-8: 25%;
+        --x-9: 83%;
+        --y-9: 7%;
+        --s-start-9: 8%;
+        --s-end-9: 24%;
+        --c-2: var(--scndry2);
+        --c-3: var(--prmry4);
+        --c-4: var(--prmry3);
+        --c-5: var(--trtry2);
+        --c-6: var(--prmry3);
+        --c-7: var(--prmry4);
+        --c-8: var(--scndry2);
+        --c-9: var(--trtry2);
     }
 
     100% {
@@ -141,10 +244,17 @@
         --y-9: 4%;
         --s-start-9: 5%;
         --s-end-9: 21.32164536610654%;
+        --c-2: var(--trtry2);
+        --c-3: var(--scndry2);
+        --c-4: var(--prmry4);
+        --c-5: var(--scndry2);
+        --c-6: var(--prmry4);
+        --c-7: var(--prmry3);
+        --c-8: var(--trtry2);
+        --c-9: var(--prmry3);
     }
 }
 
-/* Retain property definitions only for coordinates/percentages so animation works smoothly */
 @property --x-0 { syntax: '<percentage>'; inherits: false; initial-value: 93%; }
 @property --y-0 { syntax: '<percentage>'; inherits: false; initial-value: 93%; }
 @property --s-start-0 { syntax: '<percentage>'; inherits: false; initial-value: 14.49%; }
@@ -195,20 +305,29 @@
 @property --s-start-9 { syntax: '<percentage>'; inherits: false; initial-value: 18.60%; }
 @property --s-end-9 { syntax: '<percentage>'; inherits: false; initial-value: 31%; }
 
+@property --c-2 { syntax: '<color>'; inherits: false; initial-value: transparent; }
+@property --c-3 { syntax: '<color>'; inherits: false; initial-value: transparent; }
+@property --c-4 { syntax: '<color>'; inherits: false; initial-value: transparent; }
+@property --c-5 { syntax: '<color>'; inherits: false; initial-value: transparent; }
+@property --c-6 { syntax: '<color>'; inherits: false; initial-value: transparent; }
+@property --c-7 { syntax: '<color>'; inherits: false; initial-value: transparent; }
+@property --c-8 { syntax: '<color>'; inherits: false; initial-value: transparent; }
+@property --c-9 { syntax: '<color>'; inherits: false; initial-value: transparent; }
+
 html {
-    background-color: var(--bg);
-    background-image: 
-        radial-gradient(circle at var(--x-0) var(--y-0), var(--bg) var(--s-start-0), transparent var(--s-end-0)), 
-        radial-gradient(circle at var(--x-1) var(--y-1), var(--bg) var(--s-start-1), transparent var(--s-end-1)), 
-        radial-gradient(circle at var(--x-2) var(--y-2), var(--prmry3) var(--s-start-2), transparent var(--s-end-2)), 
-        radial-gradient(circle at var(--x-3) var(--y-3), var(--prmry3) var(--s-start-3), transparent var(--s-end-3)), 
-        radial-gradient(circle at var(--x-4) var(--y-4), var(--scndry2) var(--s-start-4), transparent var(--s-end-4)), 
-        radial-gradient(circle at var(--x-5) var(--y-5), var(--prmry3) var(--s-start-5), transparent var(--s-end-5)), 
-        radial-gradient(circle at var(--x-6) var(--y-6), var(--trtry2) var(--s-start-6), transparent var(--s-end-6)), 
-        radial-gradient(circle at var(--x-7) var(--y-7), var(--scndry2) var(--s-start-7), transparent var(--s-end-7)), 
-        radial-gradient(circle at var(--x-8) var(--y-8), var(--prmry3) var(--s-start-8), transparent var(--s-end-8)), 
-        radial-gradient(circle at var(--x-9) var(--y-9), var(--prmry4) var(--s-start-9), transparent var(--s-end-9));
-    animation: ani-your_css_selector_here 15s linear infinite alternate;
+    background-color: var(--bg-layer);
+    background-image:
+        radial-gradient(circle at var(--x-0) var(--y-0), var(--bg-layer) var(--s-start-0), transparent var(--s-end-0)),
+        radial-gradient(circle at var(--x-1) var(--y-1), var(--bg-layer) var(--s-start-1), transparent var(--s-end-1)),
+        radial-gradient(circle at var(--x-2) var(--y-2), var(--c-2) var(--s-start-2), transparent var(--s-end-2)),
+        radial-gradient(circle at var(--x-3) var(--y-3), var(--c-3) var(--s-start-3), transparent var(--s-end-3)),
+        radial-gradient(circle at var(--x-4) var(--y-4), var(--c-4) var(--s-start-4), transparent var(--s-end-4)),
+        radial-gradient(circle at var(--x-5) var(--y-5), var(--c-5) var(--s-start-5), transparent var(--s-end-5)),
+        radial-gradient(circle at var(--x-6) var(--y-6), var(--c-6) var(--s-start-6), transparent var(--s-end-6)),
+        radial-gradient(circle at var(--x-7) var(--y-7), var(--c-7) var(--s-start-7), transparent var(--s-end-7)),
+        radial-gradient(circle at var(--x-8) var(--y-8), var(--c-8) var(--s-start-8), transparent var(--s-end-8)),
+        radial-gradient(circle at var(--x-9) var(--y-9), var(--c-9) var(--s-start-9), transparent var(--s-end-9));
+    animation: ani-your_css_selector_here 14s ease-in-out infinite alternate;
     background-blend-mode: normal;
     background-attachment: fixed;
     contain: none;
@@ -528,7 +647,7 @@ select:focus, input:focus, textarea:focus {
     --c-0: var(--aura-c0);
     --x-0: 1%;
     --y-0: 1%;
-    background-color: var(--scndry4);
+    background-color: transparent;
     background-image: radial-gradient(circle at var(--x-0) var(--y-0), var(--c-0) var(--s-start-0), transparent var(--s-end-0));
     animation: ani-player-view-np-art 15s linear infinite normal;
     animation-play-state: paused;
@@ -653,7 +772,7 @@ select:focus, input:focus, textarea:focus {
   box-shadow: none;
   position: absolute;
   top: calc(var(--np-art) + 50px);
-  transform: translateY(-120%);
+  translate: var(--np-nav-x, 0px) -120%;
   height: 270px;
   min-width: 50px;
   display: flex;
@@ -669,11 +788,12 @@ select:focus, input:focus, textarea:focus {
 #player-view .np-controls .np-nav:hover,
 #player-view .np-controls .np-nav:active {
   color: var(--scndry2);
-  transform: translateY(-120%);
+  transform: none;
+  translate: var(--np-nav-x, 0px) -120%;
 }
 
-#player-view .np-nav-prev { left: 0; }
-#player-view .np-nav-next { right: 0; }
+#player-view .np-nav-prev { left: 0; --np-nav-x: var(--np-nav-inset, 0px); }
+#player-view .np-nav-next { right: 0; --np-nav-x: calc(var(--np-nav-inset, 0px) * -1); }
 
 #track-list {
   display: grid;
@@ -926,16 +1046,17 @@ input[type="range"]::-moz-range-thumb {
   #offline-mode-badge { width: 100vw; }
 #player-view .np-controls .np-nav {
     position: absolute;
-    top: 159px; 
-    transform: translateY(-50%);
+    top: 159px;
+    translate: var(--np-nav-x, 0px) -50%;
     height: 240px;
     min-width: 50px;
     padding: 10px 8px;
     font-size: 14px;
   }
-  #player-view .np-controls .np-nav:hover,
-  #player-view .np-controls .np-nav:active { 
-    transform: translateY(-50%); 
+ #player-view .np-controls .np-nav:hover,
+  #player-view .np-controls .np-nav:active {
+    transform: none;
+    translate: var(--np-nav-x, 0px) -50%;
     color: var(--white);
   }
   :root { --np-art: 250px; }
@@ -1147,7 +1268,7 @@ input[type="range"]::-moz-range-thumb {
     radial-gradient(circle at var(--x-7) var(--y-7), var(--scndry1) var(--s-start-7), transparent var(--s-end-7)),
     radial-gradient(circle at var(--x-8) var(--y-8), var(--trtry1) var(--s-start-8), transparent var(--s-end-8)),
     radial-gradient(circle at var(--x-9) var(--y-9), var(--prmry1) var(--s-start-9), transparent var(--s-end-9));
-  animation: ani-your_css_selector_here 25s linear infinite alternate;
+  animation: ani-your_css_selector_here 15s linear infinite alternate;
   background-blend-mode: normal;
   background-attachment: fixed;
   contain: none;
@@ -1161,16 +1282,16 @@ input[type="range"]::-moz-range-thumb {
   flex-shrink: 0;
   background-color: var(--surface-2);
   background-image:
-    radial-gradient(circle at var(--x-0) var(--y-0), var(--prmry3) var(--s-start-0), transparent var(--s-end-0)),
-    radial-gradient(circle at var(--x-1) var(--y-1), var(--prmry3) var(--s-start-1), transparent var(--s-end-1)),
-    radial-gradient(circle at var(--x-2) var(--y-2), var(--scndry3) var(--s-start-2), transparent var(--s-end-2)),
-    radial-gradient(circle at var(--x-3) var(--y-3), var(--scndry3) var(--s-start-3), transparent var(--s-end-3)),
-    radial-gradient(circle at var(--x-4) var(--y-4), var(--scndry3) var(--s-start-4), transparent var(--s-end-4)),
-    radial-gradient(circle at var(--x-5) var(--y-5), var(--prmry3) var(--s-start-5), transparent var(--s-end-5)),
-    radial-gradient(circle at var(--x-6) var(--y-6), var(--trtry3) var(--s-start-6), transparent var(--s-end-6)),
-    radial-gradient(circle at var(--x-7) var(--y-7), var(--scndry3) var(--s-start-7), transparent var(--s-end-7)),
-    radial-gradient(circle at var(--x-8) var(--y-8), var(--prmry3) var(--s-start-8), transparent var(--s-end-8)),
-    radial-gradient(circle at var(--x-9) var(--y-9), var(--prmry3) var(--s-start-9), transparent var(--s-end-9));
+    radial-gradient(circle at var(--x-0) var(--y-0), var(--prmry1) var(--s-start-0), transparent var(--s-end-0)),
+    radial-gradient(circle at var(--x-1) var(--y-1), var(--prmry1) var(--s-start-1), transparent var(--s-end-1)),
+    radial-gradient(circle at var(--x-2) var(--y-2), var(--scndry1) var(--s-start-2), transparent var(--s-end-2)),
+    radial-gradient(circle at var(--x-3) var(--y-3), var(--scndry1) var(--s-start-3), transparent var(--s-end-3)),
+    radial-gradient(circle at var(--x-4) var(--y-4), var(--scndry1) var(--s-start-4), transparent var(--s-end-4)),
+    radial-gradient(circle at var(--x-5) var(--y-5), var(--prmry1) var(--s-start-5), transparent var(--s-end-5)),
+    radial-gradient(circle at var(--x-6) var(--y-6), var(--trtry1) var(--s-start-6), transparent var(--s-end-6)),
+    radial-gradient(circle at var(--x-7) var(--y-7), var(--scndry1) var(--s-start-7), transparent var(--s-end-7)),
+    radial-gradient(circle at var(--x-8) var(--y-8), var(--prmry1) var(--s-start-8), transparent var(--s-end-8)),
+    radial-gradient(circle at var(--x-9) var(--y-9), var(--prmry1) var(--s-start-9), transparent var(--s-end-9));
   animation: ani-your_css_selector_here 15s linear infinite alternate;
   background-attachment: fixed;
   -webkit-mask: var(--logo-mask) center / contain no-repeat;
@@ -3959,10 +4080,12 @@ body.pip-body {
 }
 .close-tile:hover {
   background: var(--btnGradprimaryOFF);
+  border: 0px solid var(--prmry1);
 }
 .close-tile i {
   font-size: 22px;
   color: var(--white);
+  
 }
 
 
@@ -4384,4 +4507,9 @@ body.pip-body {
   transition: width 180ms ease;
   pointer-events: none;
   z-index: 1;
+}
+
+html.pc-play-mode.pc-play-mode-cursor-hidden,
+html.pc-play-mode.pc-play-mode-cursor-hidden * {
+  cursor: none !important;
 }

@@ -732,12 +732,12 @@ function renderQueueInTrackList() {
   if (typeof syncTrackListPip === "function") syncTrackListPip();
 }
 
-function queueTabButtonClick() {
+function queueTabButtonClick(skipAutoOpen = false) {
   queueTabActive = !queueTabActive;
   const btn = document.getElementById("songs-queue-tab-btn");
   if (btn) btn.classList.toggle("active", queueTabActive);
   if (queueTabActive) {
-    if (typeof setTracksOpen === "function") setTracksOpen(true);
+    if (!skipAutoOpen && typeof setTracksOpen === "function") setTracksOpen(true);
     renderQueueInTrackList();
   } else if (typeof renderTracks === "function") {
     _lastDisplayKey = "";
@@ -2828,9 +2828,24 @@ function bindArtWrapGesture(artWrap) {
     }
     clearTimeout(clickTimer);
     clickTimer = setTimeout(async () => {
-      const playSrc = getPlaybackSource();
-      if (playSrc && sourceName() !== playSrc) {
-        await selectSource(playSrc, false);
+      const playSrc = typeof getPlaybackSource === "function" ? getPlaybackSource() : "";
+      if (playSrc && typeof sourceName === "function" && sourceName() !== playSrc && typeof selectSource === "function") {
+        await selectSource(playSrc, false, false);
+      }
+      if (document.documentElement.classList.contains("pc-play-mode") && typeof openPlayerModeQueueModal === "function") {
+        openPlayerModeQueueModal("tracks");
+        requestAnimationFrame(() => {
+          const modal = document.getElementById("play-mode-queue-modal");
+          const scroller = modal && modal.querySelector("#pip-track-scroll");
+          const target = modal && (
+            (currentTrack && currentTrack.uri && modal.querySelector(`.track[data-uri="${CSS.escape(currentTrack.uri)}"]`)) ||
+            modal.querySelector(".track.current")
+          );
+          if (scroller && target) {
+            scroller.scrollTop = Math.max(0, target.offsetTop - scroller.clientHeight / 2 + target.clientHeight / 2);
+          }
+        });
+        return;
       }
       scrollMainTrackListToCurrent();
     }, 200);
@@ -3195,7 +3210,7 @@ function buildPlayer() {
   queueBtn.className = "playerBtn3";
   queueBtn.innerHTML = '<i class="fa-solid fa-bars"></i>';
   queueBtn.title = "Queue / Recent";
-  queueBtn.addEventListener("click", toggleNpPanel);
+  queueBtn.addEventListener("click", handleDequeueClick);
 
   const queuePlusBadge = document.createElement("span");
   queuePlusBadge.className = "np-badge";

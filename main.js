@@ -210,6 +210,33 @@ async function boot() {
     }
   };
 
+  const syncPlayerNavInset = () => {
+    const scale = Number(localStorage.getItem(pKey) || 1);
+    const delta = Math.max(-180, Math.min(260, Math.round((1 - scale) * 320)));
+    const playerView = document.getElementById("player-view");
+    const art = playerView && playerView.querySelector(".np-art-wrap");
+    const prevBtn = playerView && playerView.querySelector(".np-nav-prev");
+    const nextBtn = playerView && playerView.querySelector(".np-nav-next");
+    let inset = delta;
+    if (art && prevBtn && nextBtn) {
+      const prevBaseX = parseFloat(getComputedStyle(prevBtn).translate) || 0;
+      const nextBaseX = parseFloat(getComputedStyle(nextBtn).translate) || 0;
+      const artRect = art.getBoundingClientRect();
+      const prevRect = prevBtn.getBoundingClientRect();
+      const nextRect = nextBtn.getBoundingClientRect();
+      const prevZeroRight = prevRect.right - prevBaseX;
+      const nextZeroLeft = nextRect.left - nextBaseX;
+      const minGap = 5;
+      const maxGap = 20;
+      const maxPrev = Math.max(0, Math.floor(artRect.left - minGap - prevZeroRight));
+      const maxNext = Math.max(0, Math.floor(nextZeroLeft - (artRect.right + minGap)));
+      const minPrev = Math.floor(artRect.left - maxGap - prevZeroRight);
+      const minNext = Math.floor(nextZeroLeft - (artRect.right + maxGap));
+      inset = Math.max(minPrev, minNext, Math.min(delta, maxPrev, maxNext));
+    }
+    if (playerView) playerView.style.setProperty("--np-nav-inset", `${inset}px`);
+  };
+
   const playerZoom = document.createElement("div");
   playerZoom.className = "zoom-group";
   const playerZoomIcon = document.createElement("i");
@@ -239,6 +266,7 @@ async function boot() {
       const v = Math.max(0.6, Number(localStorage.getItem(pKey) || 1) - 0.1);
       localStorage.setItem(pKey, String(v));
       applyPlayerScale(v);
+      syncPlayerNavInset();
     }
   });
   pUp.addEventListener("click", () => {
@@ -249,10 +277,12 @@ async function boot() {
       const v = Math.min(2, Number(localStorage.getItem(pKey) || 1) + 0.1);
       localStorage.setItem(pKey, String(v));
       applyPlayerScale(v);
+      syncPlayerNavInset();
     }
   });
   playerZoom.append(playerZoomIcon, pDown, pUp);
   applyPlayerScale(localStorage.getItem(pKey) || 1);
+  syncPlayerNavInset();
   applyZoom();
   syncZoomMode();
 
@@ -644,7 +674,34 @@ async function boot() {
             console.log("[boot] cms playlists:", hydrated);
           }
         }
+        if (typeof RATINGS_URL === "string" && RATINGS_URL) {
+          const rRes = await fetch(RATINGS_URL + "?accessToken=" + encodeURIComponent(token));
+          if (rRes.ok) {
+            const rJson = await rRes.json().catch(() => ({}));
+            const rItems = Array.isArray(rJson.items) ? rJson.items : [];
+            if (typeof applyRatingsFromWix === "function") {
+              applyRatingsFromWix(rItems);
+            } else if (typeof ratingsMap === "object" && ratingsMap) {
+              for (const it of rItems) {
+                if (it && it.trackUri) ratingsMap[it.trackUri] = Number(it.rating) || 1;
+              }
+            }
+            if (typeof hydrateRatingListsState === "function") hydrateRatingListsState();
+          }
+        }
         if (typeof writeCache === "function") writeCache();
+        try {
+          localStorage.setItem(PLAYLIST_INDEX_CACHE_KEY, JSON.stringify({
+            items: Object.entries(PLAYLISTS).map(([name, entry]) => ({
+              id: entry.id,
+              label: (cache[name] && cache[name].label) || entry.label || name,
+              image: (cache[name] && cache[name].image) || entry.image || null,
+              owner: entry.owner || null,
+              total: (cache[name] && Array.isArray(cache[name].tracks)) ? cache[name].tracks.length : (entry.total ?? null)
+            })),
+            expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000
+          }));
+        } catch (_) {}
         if (typeof renderSourceGrid === "function") renderSourceGrid();
         if (typeof renderGrid === "function") renderGrid("target");
         if (typeof renderTracks === "function") renderTracks();
@@ -706,6 +763,32 @@ async function boot() {
     if (typeof togglePipMode === "function") togglePipMode();
   });
   songsRow.appendChild(pipBtn);
+
+  const playModeBtn = document.createElement("button");
+  playModeBtn.type = "button";
+  playModeBtn.id = "play-mode-btn";
+  playModeBtn.className = "outline-btn-scndry pc-only-play-mode";
+  playModeBtn.innerHTML = '<i class="fa-solid fa-desktop"></i><span>Player Mode</span>';
+  playModeBtn.title = "Player Mode";
+  playModeBtn.style.display = window.matchMedia("(min-width: 641px)").matches ? "" : "none";
+  playModeBtn.addEventListener("click", () => {
+    if (typeof setPlayModeState === "function") setPlayModeState(true);
+  });
+  songsRow.appendChild(playModeBtn);
+
+  window.addEventListener("resize", () => {
+    const isDesktop = window.matchMedia("(min-width: 641px)").matches;
+    playModeBtn.style.display = isDesktop ? "" : "none";
+    if (!isDesktop && document.documentElement.classList.contains("pc-play-mode") && typeof setPlayModeState === "function") {
+      setPlayModeState(false);
+    }
+  });
+
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && document.documentElement.classList.contains("pc-play-mode") && typeof setPlayModeState === "function") {
+      setPlayModeState(false);
+    }
+  });
 
   toolbar.remove();
 
